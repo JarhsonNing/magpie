@@ -445,8 +445,8 @@ func Run(version string, showMain bool, link string) error {
 		// second launch); it hands its arguments to the running one and quits.
 		// The Mac sends the link to the running app itself.
 		SingleInstance: singleInstance(h),
-		Name:           "magpie",
-		Description:    "one place to pick every agent's model",
+		Name:           "BitTunnel",
+		Description:    "BitTunnel desktop gateway for coding agents",
 		Icon:           appIconFor(),
 		Assets:         application.AssetOptions{Handler: ownWindow(handler)},
 		Mac:            application.MacOptions{ActivationPolicy: policy},
@@ -491,7 +491,9 @@ func Run(version string, showMain bool, link string) error {
 			// gone they still go on (LukeMa on X)
 			agent.PortCodexRollouts(3 * time.Second)
 			restoreAgentsOnQuit()
-			updates.install(false)
+			if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+				updates.install(false)
+			}
 		},
 		// Wails exits on some webview errors; say why before it does.
 		ErrorHandler: func(err error) { webView2Failed(h.app, err) },
@@ -511,11 +513,11 @@ func Run(version string, showMain bool, link string) error {
 		appMenu := application.DefaultApplicationMenu()
 		help := appMenu.FindByRole(application.HelpMenu).GetSubmenu()
 		help.Clear()
-		help.Add("Learn More").OnClick(func(*application.Context) { _ = h.OpenURL("https://usemagpie.ai") })
+		help.Add("Learn More").OnClick(func(*application.Context) { _ = h.OpenURL("https://model.bittunnel.cc") })
 		// Command-Q asks first while agents are connected (quitask.go). The
 		// role's item sends terminate:, which logging out and shutting down
 		// send too, so it is replaced rather than the app's ShouldQuit set
-		appQuit = askingQuit(appMenu, trayText(trayLang(settings.Shared().Lang, systemLang), "Quit magpie"), func() { go h.AskQuit() })
+		appQuit = askingQuit(appMenu, trayText(trayLang(settings.Shared().Lang, systemLang), "Quit BitTunnel"), func() { go h.AskQuit() })
 		h.app.Menu.Set(appMenu)
 	}
 	if Started != nil {
@@ -630,8 +632,10 @@ func Run(version string, showMain bool, link string) error {
 		}
 		return false
 	}
-	updates.start()
-	news.start()
+	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+		updates.start()
+		news.start()
+	}
 	// the library written into the agents again, once: one installed or
 	// updated since (or an edit by hand) gets it without a visit to the page
 	go func() {
@@ -922,7 +926,7 @@ func (h *host) setBird(b []byte) {
 func panelOptions(goos, theme string) application.WebviewWindowOptions {
 	o := application.WebviewWindowOptions{
 		Name:            "panel",
-		Title:           "magpie",
+		Title:           "BitTunnel",
 		URL:             "/?mode=panel" + theme,
 		Width:           panelWidth,
 		Height:          520,

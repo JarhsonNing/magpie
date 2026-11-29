@@ -142,7 +142,7 @@ func TestWebAppIconsTakeTheAccent(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &mf); err != nil || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 			t.Fatalf("%s: manifest %q %v", a, rec.Header().Get("Content-Type"), err)
 		}
-		if mf.Name != "magpie" || mf.ThemeColor != ground(lightBg, c, false).hex() || len(mf.Icons) != 2 {
+		if mf.Name != "BitTunnel" || mf.ThemeColor != ground(lightBg, c, false).hex() || len(mf.Icons) != 2 {
 			t.Errorf("%s: manifest %+v", a, mf)
 		}
 		for _, ic := range mf.Icons {

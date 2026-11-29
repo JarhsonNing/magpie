@@ -29,6 +29,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/awake"
+	"github.com/yetone/magpie/internal/btauth"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/egress"
@@ -1162,7 +1163,28 @@ func (s *Server) Handler() http.Handler {
 	// on (dumpFirst)
 	// a socket's turns go through all of it again (socketEntry); the
 	// agent's Retry-After is bounded on the way out (retryCapped)
-	return socketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(agentHeld(s.keySlots(mux, mux)))))))))))))))
+	return socketEntry(s.dumpFirst(btAuthGuard(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(agentHeld(s.keySlots(mux, mux))))))))))))))))
+}
+
+// btAuthGuard blocks model and tool forwarding on the local gateway until the
+// user signs in to BitTunnel, while keeping internal liveness/concurrency
+// probes working for single-instance and health checks.
+func btAuthGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !btauth.GateOpen() && !btGatewayProbe(r.URL.Path) {
+			writeError(w, provider.Chat, http.StatusUnauthorized, "BitTunnel 尚未登录：请先打开 BitTunnel 客户端完成账号登录，或在终端执行 login 命令")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func btGatewayProbe(path string) bool {
+	switch path {
+	case "/", "/v1", "/v1/", "/api/hello", "/v1/magpie/concurrency", provider.RemoteProvePath:
+		return true
+	}
+	return false
 }
 
 // routes are the client APIs, each by its pattern: readOnlyGuard reads

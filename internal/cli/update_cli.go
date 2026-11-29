@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -195,6 +196,10 @@ func updateFlagsForce(args []string) (rest []string, proxy, mirror string, force
 // updateCmd is `magpie update [check] [--proxy <url>] [--mirror <prefix>]`:
 // the app replaces its bundle, the terminal build its binary.
 func updateCmd(args []string) error {
+	if os.Getenv("MAGPIE_UPDATE_FEED") == "" && (len(args) <= 1 || args[1] == "check") {
+		fmt.Println(green.Render("✓"), "BitTunnel", version, muted.Render("· 官方自动更新已禁用，请通过 BitTunnel 官方渠道获取新版安装包"))
+		return nil
+	}
 	args, proxy, mirror, force, err := updateFlagsForce(args)
 	if err != nil {
 		return err

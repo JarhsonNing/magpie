@@ -1929,10 +1929,19 @@ func ShowAccount(id string) error {
 	return nil
 }
 
+// ProtectedChange is an optional hook (set by internal/btauth) that rejects
+// deleting or renaming a managed built-in provider while managed auth is on.
+var ProtectedChange func(id, op string) error
+
 // Delete removes a provider. An account, a built-in's or a plugin's, is
 // only hidden from magpie (its accounts and model picks kept, shown again
 // from Hidden or by signing in); signing out is each account's Remove.
 func Delete(id string) error {
+	if ProtectedChange != nil {
+		if err := ProtectedChange(id, "delete"); err != nil {
+			return err
+		}
+	}
 	f, err := read()
 	if err != nil {
 		return err

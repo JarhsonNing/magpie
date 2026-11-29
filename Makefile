@@ -41,7 +41,7 @@ ifeq ($(shell go env GOOS),android)
   TAGS = nogui
 endif
 
-.PHONY: assets-pack conpty-pair build-release build cli install test test-ui app icons release release-cli release-windows release-linux clean dev dev-once
+.PHONY: assets-pack conpty-pair build-release build cli install test test-ui app package-darwin package-windows package-linux icons release release-cli release-windows release-linux clean dev dev-once
 
 # A release build embeds the UI's files as one zip instead of the tree
 # (internal/gui/assets_packed.go): a Windows or Linux download is the raw
@@ -60,7 +60,7 @@ conpty-pair:
 # release of build/darwin/footprint-overlay.sh: with Go's own, heap Go
 # gave back stayed in Activity Monitor's Memory on macOS 27. It replaces
 # a darwin-only file, so other systems' builds are the same with it.
-OVERLAY = F=$$(sh build/darwin/footprint-overlay.sh .overlay) || exit 1;
+OVERLAY = case "$$(go env GOROOT)" in "$$(go env GOMODCACHE)"*) F="";; *) F=$$(sh build/darwin/footprint-overlay.sh .overlay) || exit 1;; esac;
 
 build:
 	$(OVERLAY) go build $$F -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
@@ -88,15 +88,38 @@ test-ui:
 	node --test --test-concurrency=$(UI_TEST_CONCURRENCY) $(UI_TESTS)
 
 # macOS bundle: menu bar app with no Dock icon (LSUIElement).
+# Note: Assets.car is omitted unless built by actool so macOS renders our custom
+# full-color BitTunnel.icns & appIconLarge rather than upstream's old Assets.car.
 app: build-release
-	@rm -rf magpie.app
-	@mkdir -p magpie.app/Contents/MacOS magpie.app/Contents/Resources
-	@cp magpie magpie.app/Contents/MacOS/magpie
-	@cp build/darwin/magpie.icns magpie.app/Contents/Resources/magpie.icns
-	@cp build/darwin/Assets.car magpie.app/Contents/Resources/Assets.car
-	@cp THIRD_PARTY_NOTICES magpie.app/Contents/Resources/THIRD_PARTY_NOTICES
-	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > magpie.app/Contents/Info.plist
-	@echo "  magpie.app"
+	@rm -rf BitTunnel.app
+	@mkdir -p BitTunnel.app/Contents/MacOS BitTunnel.app/Contents/Resources
+	@cp magpie BitTunnel.app/Contents/MacOS/bittunnel
+	@cp build/darwin/magpie.icns BitTunnel.app/Contents/Resources/magpie.icns
+	@cp THIRD_PARTY_NOTICES BitTunnel.app/Contents/Resources/THIRD_PARTY_NOTICES
+	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > BitTunnel.app/Contents/Info.plist
+	@codesign --force --deep -s - BitTunnel.app >/dev/null 2>&1 || true
+	@echo "  BitTunnel.app"
+
+package-darwin: app
+	@mkdir -p dist
+	@rm -rf dist/BitTunnel.app dist/BitTunnel-darwin-$(shell go env GOARCH).zip dist/BitTunnel-darwin-$(shell go env GOARCH).dmg dist/.dmg-stage
+	@cp -R BitTunnel.app dist/BitTunnel.app
+	@ditto -c -k --keepParent dist/BitTunnel.app dist/BitTunnel-darwin-$(shell go env GOARCH).zip
+	@mkdir -p dist/.dmg-stage && cp -R dist/BitTunnel.app dist/.dmg-stage/BitTunnel.app && ln -s /Applications dist/.dmg-stage/Applications
+	@hdiutil create -volname "BitTunnel" -srcfolder dist/.dmg-stage -ov -format UDZO dist/BitTunnel-darwin-$(shell go env GOARCH).dmg >/dev/null
+	@rm -rf dist/.dmg-stage
+	@echo "  dist/BitTunnel-darwin-$(shell go env GOARCH).dmg"
+	@echo "  dist/BitTunnel-darwin-$(shell go env GOARCH).zip"
+
+package-windows: release-windows
+	@for arch in amd64 arm64; do \
+		cp dist/magpie-windows-$$arch.exe dist/BitTunnel-windows-$$arch.exe; \
+		echo "  dist/BitTunnel-windows-$$arch.exe"; \
+	done
+
+package-linux: release-linux
+	@cp dist/magpie-linux-$(shell go env GOARCH) dist/BitTunnel-linux-$(shell go env GOARCH)
+	@echo "  dist/BitTunnel-linux-$(shell go env GOARCH)"
 
 icons:
 	@go run build/icon/gen.go tray internal/gui/tray.png
@@ -109,20 +132,21 @@ icons:
 	@go run build/icon/gen.go win-ico internal/gui/icon-windows.ico
 	@go run build/icon/gen.go app 1024 internal/gui/icon-1024.png
 	@go run build/icon/gen.go app 256 internal/gui/icon-256.png
+	@go run build/icon/gen.go pwa 180 internal/gui/assets/icons/apple-touch-icon.png
+	@go run build/icon/gen.go pwa 512 internal/gui/assets/icons/icon-512.png
 	@rm -rf build/darwin/magpie.iconset && mkdir -p build/darwin/magpie.iconset
 	@for s in 16 32 128 256 512; do \
 		go run build/icon/gen.go app $$s build/darwin/magpie.iconset/icon_$${s}x$${s}.png; \
 		go run build/icon/gen.go app $$((s*2)) build/darwin/magpie.iconset/icon_$${s}x$${s}@2x.png; \
 	done
 	@iconutil -c icns build/darwin/magpie.iconset -o build/darwin/magpie.icns && rm -rf build/darwin/magpie.iconset
-	@# macOS 26 draws the Dock icon from AppIcon.icon (Xcode 26's actool) in every icon
-	@# style: light, dark, and clear or tinted, where the bird's luminance takes the tint;
-	@# the compiled Assets.car is kept in the tree so a release needn't have it
 	@go run build/icon/gen.go glyph 1024 build/darwin/AppIcon.icon/Assets/magpie.png
-	@rm -rf build/darwin/actool && mkdir -p build/darwin/actool
-	@xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
-		--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist >/dev/null
-	@mv build/darwin/actool/Assets.car build/darwin/Assets.car && rm -rf build/darwin/actool
+	@if xcrun -f actool >/dev/null 2>&1; then \
+		rm -rf build/darwin/actool && mkdir -p build/darwin/actool; \
+		xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
+			--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist >/dev/null; \
+		mv build/darwin/actool/Assets.car build/darwin/Assets.car && rm -rf build/darwin/actool; \
+	fi
 
 release: clean build-release
 	@mkdir -p dist
@@ -165,7 +189,7 @@ release-linux: assets-pack
 	@go build -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-linux-$(shell go env GOARCH) .
 
 clean:
-	rm -rf magpie magpie.exe magpie.app dist .overlay internal/gui/assets.zip rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
+	rm -rf magpie bittunnel magpie.exe magpie.app BitTunnel.app dist .overlay internal/gui/assets.zip rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
 
 # Development: the UI is served from internal/gui/assets and the window
 # reloads itself when a file there is saved. With fswatch installed, the

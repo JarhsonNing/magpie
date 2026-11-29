@@ -249,9 +249,14 @@ var cliForRoute = map[string]string{
 	"POST /api/update/install":             "magpie update",
 	"GET /api/model-price":                 "magpie model price",
 	"POST /api/model-price":                "magpie model price",
+	"GET /api/bittunnel/auth":              "magpie whoami",
+	"POST /api/bittunnel/login":            "magpie login",
+	"POST /api/bittunnel/logout":           "magpie logout",
 }
 
 var notYet = map[string]string{
+	"GET /api/bittunnel/overview":                W,  // bittunnel.go: Home dashboard wallet, plans and usage summary
+	"GET /api/bittunnel/logs":                    W,  // bittunnel.go: Home dashboard paginated request logs
 	"POST /api/agent-fast":                       A,  // agent_models.go
 	"POST /api/agent-models/{id}":                A,  // agent_models.go
 	"GET /api/agents-off":                        A,  // agents_off.go

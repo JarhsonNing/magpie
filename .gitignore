@@ -1,6 +1,9 @@
+.DS_Store
 /magpie
+/bittunnel
 /magpie.exe
 /magpie.app/
+/BitTunnel.app/
 /dist/
 /magpie-dev
 /rsrc_windows_*.syso

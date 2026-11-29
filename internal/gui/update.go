@@ -971,6 +971,10 @@ func updateRoutes(mux *http.ServeMux, w Windows) {
 		rw.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/update", func(rw http.ResponseWriter, r *http.Request) {
+		if os.Getenv("MAGPIE_UPDATE_FEED") == "" {
+			writeJSON(rw, updateJSON{State: "latest", Current: Version})
+			return
+		}
 		if r.URL.Query().Get("fresh") == "1" { // the Version row
 			updates.refreshLatest(settings.Load())
 		}
@@ -1014,6 +1018,10 @@ func updateRoutes(mux *http.ServeMux, w Windows) {
 		writeJSON(rw, out)
 	})
 	mux.HandleFunc("POST /api/update/check", func(rw http.ResponseWriter, r *http.Request) {
+		if os.Getenv("MAGPIE_UPDATE_FEED") == "" {
+			writeJSON(rw, updateJSON{State: "latest", Current: Version})
+			return
+		}
 		lang := askedLang(r)
 		updates.inLang(lang) // the check's notes are in the page's language
 		updates.check()

@@ -226,8 +226,8 @@ func TestResolveMovedDownloadsKeepsData(t *testing.T) {
 		t.Errorf("nothing installed: %q, want %q", got, data)
 	}
 	// the setup of long ago, in the installed folder
-	os.MkdirAll(filepath.Join(h, ".config", "magpie"), 0o700)
-	os.WriteFile(filepath.Join(h, ".config", "magpie", "settings.json"), []byte("{}"), 0o600)
+	os.MkdirAll(filepath.Join(h, ".config", AppName), 0o700)
+	os.WriteFile(filepath.Join(h, ".config", AppName, "settings.json"), []byte("{}"), 0o600)
 	if got := Resolve(exe); got != data {
 		t.Errorf("installed has old files: %q, want the data folder %q", got, data)
 	}

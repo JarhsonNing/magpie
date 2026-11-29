@@ -11,12 +11,12 @@ import (
 // (i18n.js), and these few are all the menu and the icon's tooltip show
 // (#301).
 var trayZh = map[string]string{
-	"Restart magpie":                       "重启 magpie",
-	"Open magpie":                          "打开 magpie",
+	"Restart BitTunnel":                    "重启 BitTunnel",
+	"Open BitTunnel":                       "打开 BitTunnel",
 	"Version %s":                           "版本 %s",
 	"Restart to Update":                    "重启以更新",
 	"Restart to Update to %s":              "重启以更新到 %s",
-	"Quit magpie":                          "退出 magpie",
+	"Quit BitTunnel":                       "退出 BitTunnel",
 	"Restart Now to Update":                "立即重启以更新",
 	"Restart Now to Update (%d in flight)": "立即重启以更新（%d 个进行中）",
 	// the gateway paused from the menu (gatewaypause.go)
@@ -50,12 +50,12 @@ var trayZh = map[string]string{
 
 // trayZhTW is the tray menu in Traditional Chinese, with Taiwan's words.
 var trayZhTW = map[string]string{
-	"Restart magpie":                       "重新啟動 magpie",
-	"Open magpie":                          "開啟 magpie",
+	"Restart BitTunnel":                    "重新啟動 BitTunnel",
+	"Open BitTunnel":                       "開啟 BitTunnel",
 	"Version %s":                           "版本 %s",
 	"Restart to Update":                    "重新啟動以更新",
 	"Restart to Update to %s":              "重新啟動以更新到 %s",
-	"Quit magpie":                          "結束 magpie",
+	"Quit BitTunnel":                       "結束 BitTunnel",
 	"Restart Now to Update":                "立即重新啟動以更新",
 	"Restart Now to Update (%d in flight)": "立即重新啟動以更新（%d 個進行中）",
 	// the gateway paused from the menu (gatewaypause.go)
@@ -89,12 +89,12 @@ var trayZhTW = map[string]string{
 
 // trayJa is the tray menu in Japanese.
 var trayJa = map[string]string{
-	"Restart magpie":                       "magpie を再起動",
-	"Open magpie":                          "magpie を開く",
+	"Restart BitTunnel":                    "BitTunnel を再起動",
+	"Open BitTunnel":                       "BitTunnel を開く",
 	"Version %s":                           "バージョン %s",
 	"Restart to Update":                    "再起動してアップデート",
 	"Restart to Update to %s":              "再起動して %s にアップデート",
-	"Quit magpie":                          "magpie を終了",
+	"Quit BitTunnel":                       "BitTunnel を終了",
 	"Restart Now to Update":                "今すぐ再起動してアップデート",
 	"Restart Now to Update (%d in flight)": "今すぐ再起動してアップデート（%d 件処理中）",
 	// the gateway paused from the menu (gatewaypause.go)
@@ -128,12 +128,12 @@ var trayJa = map[string]string{
 
 // trayDe is the tray menu in German.
 var trayDe = map[string]string{
-	"Restart magpie":                       "magpie neu starten",
-	"Open magpie":                          "magpie öffnen",
+	"Restart BitTunnel":                    "BitTunnel neu starten",
+	"Open BitTunnel":                       "BitTunnel öffnen",
 	"Version %s":                           "Version %s",
 	"Restart to Update":                    "Zum Aktualisieren neu starten",
 	"Restart to Update to %s":              "Zum Aktualisieren auf %s neu starten",
-	"Quit magpie":                          "magpie beenden",
+	"Quit BitTunnel":                       "BitTunnel beenden",
 	"Restart Now to Update":                "Jetzt neu starten und aktualisieren",
 	"Restart Now to Update (%d in flight)": "Jetzt neu starten und aktualisieren (%d laufend)",
 	// the gateway paused from the menu (gatewaypause.go)
@@ -212,12 +212,12 @@ type trayLabels struct{ open, pause, version, restart, quit string }
 // waiting for a restart, if there is one; paused, the gateway is.
 func trayMenuLabels(lang, version, update string, paused bool) trayLabels {
 	l := trayLabels{
-		open:    trayText(lang, "Open magpie"),
+		open:    trayText(lang, "Open BitTunnel"),
 		pause:   trayText(lang, "Pause Gateway"),
 		version: trayText(lang, "Version %s", version),
-		// no update waiting: magpie restarts as it is (restart.go)
-		restart: trayText(lang, "Restart magpie"),
-		quit:    trayText(lang, "Quit magpie"),
+		// no update waiting: restarts as it is (restart.go)
+		restart: trayText(lang, "Restart BitTunnel"),
+		quit:    trayText(lang, "Quit BitTunnel"),
 	}
 	if update != "" {
 		l.restart = trayText(lang, "Restart to Update to %s", update)

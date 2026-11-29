@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
-const label = "com.yetone.magpie"
+const label = "cc.bittunnel.app"
 
 func record() string {
 	home, _ := os.UserHomeDir()

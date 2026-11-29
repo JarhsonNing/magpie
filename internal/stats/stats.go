@@ -28,7 +28,6 @@ import (
 	"github.com/yetone/magpie/internal/groupshare"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // Key is the Magpie project's key on PostHog: it can send events there and
@@ -55,10 +54,11 @@ func Off() bool {
 }
 
 // Run sends the day's event while magpie runs, as what ("app", "serve"): at
-// start, and then whenever a new day (UTC) has begun. Only releases send
-// it, unless MAGPIE_STATS_HOST is set.
+// start, and then whenever a new day (UTC) has begun.
+// In BitTunnel custom builds, background telemetry to PostHog/usemagpie.ai is
+// disabled unless MAGPIE_STATS_HOST is explicitly set for testing.
 func Run(version, what string) {
-	if !update.Released(version) && os.Getenv("MAGPIE_STATS_HOST") == "" {
+	if os.Getenv("MAGPIE_STATS_HOST") == "" {
 		return
 	}
 	for {

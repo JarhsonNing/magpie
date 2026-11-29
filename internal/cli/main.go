@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"golang.org/x/term"
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/backup"
 	"github.com/yetone/magpie/internal/browsermcp"
+	"github.com/yetone/magpie/internal/btauth"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/ccswitchlink"
 	"github.com/yetone/magpie/internal/claudebridge"
@@ -50,7 +52,9 @@ var version = "dev"
 
 const usage = `magpie — one place to pick every agent's model
 
-  magpie                          open the app: a window plus a menu bar icon
+  magpie                          open BitTunnel: a window plus a menu bar icon
+  magpie login [--username <u>]   sign in to BitTunnel (model.bittunnel.cc) and provision the magpie key
+  magpie logout | whoami          sign out of BitTunnel or show the signed-in account
   magpie tray                     start in the menu bar only
   magpie panel                    open the menu bar icon's quick panel, or close it
   magpie autostart [on|off]       open magpie (in the menu bar) when you log in, or say whether it does
@@ -545,6 +549,27 @@ func run(args []string) error {
 		movePending()
 	}
 	startUp()
+	btauth.EnsureSynced()
+	if len(args) > 0 {
+		switch args[0] {
+		case "login":
+			return loginCmd(args[1:])
+		case "logout":
+			return logoutCmd(args[1:])
+		case "whoami":
+			return whoamiCmd(args[1:])
+		}
+	}
+	if !btauth.GateOpen() && !cliBypassesAuthGate(args) {
+		if (len(args) == 0 || args[0] == "tui") && term.IsTerminal(int(os.Stdin.Fd())) {
+			fmt.Println(bold.Render("BitTunnel 需要登录后使用"))
+			if err := loginCmd(nil); err != nil {
+				return err
+			}
+		} else {
+			return fmt.Errorf("BitTunnel 尚未登录：请先打开桌面客户端登录，或在终端运行 `bittunnel login`")
+		}
+	}
 	// a provider added, edited or removed, or a list fetched anew, reaches
 	// the model lists agents keep in files of their own, behind the save
 	// that changed it (agent.SyncCatalogSoon)

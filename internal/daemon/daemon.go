@@ -27,8 +27,8 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 )
 
-// Name is the service's name: magpie.service, com.yetone.magpie.serve.
-const Name = "magpie"
+// Name is the service's name: bittunnel.service, cc.bittunnel.app.serve.
+const Name = "bittunnel"
 
 // Status is what the system says of the service.
 type Status struct {

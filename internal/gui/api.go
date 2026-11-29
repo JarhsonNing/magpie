@@ -1257,6 +1257,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	pluginPageRoutes(mux, isWeb(w))
 	feedbackRoutes(mux)
 	appearanceRoutes(mux)
+	bittunnelRoutes(mux)
 	// the app's page closed or hidden: what its pages keep goes soon
 	// (awayPage); a write of nothing, so held's Changed passes it by
 	mux.HandleFunc("POST /api/page-away", func(rw http.ResponseWriter, r *http.Request) {
@@ -1373,15 +1374,17 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		if s.TimeZone != "" && settings.ValidTimeZone(s.TimeZone) {
 			boot["timeZone"] = s.TimeZone
 		}
+		btBootState(boot)
 		b, _ := json.Marshal(boot)
 		rw.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		rw.Header().Set("Cache-Control", "no-store")
 		out := append(append([]byte("window.bootPrefs = "), b...), ";\n"...)
+		out = append(out, btBootPrelude(boot)...)
 		// a browser tab's title says the name from the first paint, set
 		// here so app.js's core carries no code for it (applyPrefs keeps
 		// it current); the app's windows keep "magpie"
 		if n, ok := boot["name"].(string); ok && isWeb(w) {
-			t, _ := json.Marshal(n + " · magpie")
+			t, _ := json.Marshal(n + " · BitTunnel")
 			out = append(append(append(out, "document.title = "...), t...), ";\n"...)
 		}
 		// and the icons and window colours in the accent (webappmark.go)
@@ -3500,7 +3503,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	speedsAPI(mux)
 	modelPriceRoutes(mux)
 	devListen(mux)
-	return noFramedAPI(held(mux))
+	return noFramedAPI(wrapBitTunnelAuth(held(mux)))
 }
 
 // noFramedAPI turns away a request for /api that no page of the window's

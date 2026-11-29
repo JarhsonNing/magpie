@@ -154,8 +154,10 @@ func StartWeb(addr, version string) (*Web, error) {
 		}
 		return false
 	}
-	updates.start()
-	news.start()
+	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+		updates.start()
+		news.start()
+	}
 	return w, nil
 }
 

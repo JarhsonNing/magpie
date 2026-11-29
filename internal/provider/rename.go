@@ -30,6 +30,11 @@ import (
 func Rename(from, to string) error {
 	from = strings.ToLower(strings.TrimSpace(from))
 	to = strings.ToLower(strings.TrimSpace(to))
+	if ProtectedChange != nil {
+		if err := ProtectedChange(from, "rename"); err != nil {
+			return err
+		}
+	}
 	if to == "" || to != Slug(to) {
 		return fmt.Errorf("a provider's id must be lowercase letters, digits and dashes, not %q", to)
 	}
