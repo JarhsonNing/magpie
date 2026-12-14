@@ -274,7 +274,7 @@ func parseGemini(body []byte) (*Request, error) {
 	if err := json.Unmarshal(body, &g); err != nil {
 		return nil, fmt.Errorf("invalid request: %v", err)
 	}
-	r := &Request{Model: g.Model, Stream: g.Stream}
+	r := &Request{Model: g.Model, Stream: g.Stream, hideThoughts: true}
 	r.System = geminiText(g.SystemInstruction)
 	if r.System != "" {
 		r.systemParts = []string{r.System}
@@ -284,6 +284,7 @@ func parseGemini(body []byte) (*Request, error) {
 		if tc := gc.ThinkingConfig; tc != nil {
 			r.Effort = tc.effort()
 			r.Thinking = r.Effort != ""
+			r.hideThoughts = !tc.IncludeThoughts
 		}
 		// the size and shape of the image asked for, which only an
 		// upstream that speaks Gemini takes (#3820)
@@ -338,6 +339,7 @@ func parseGemini(body []byte) (*Request, error) {
 			role = "assistant"
 		}
 		msg := Message{Role: role}
+		responseTurn := false
 		// a function's result is the user's side of the turn whatever role
 		// it came under: Antigravity CLI sends its tools' results as
 		// "model" (#650), and kept there the request ends with the model's
@@ -352,6 +354,14 @@ func parseGemini(body []byte) (*Request, error) {
 		}
 		for _, p := range c.Parts {
 			if p.FunctionResponse != nil {
+				responseTurn = true
+				turn("user")
+			} else if responseTurn && p.FunctionCall == nil {
+				// Antigravity may append the background task's status text
+				// after its functionResponse while retaining role=model. The
+				// whole content is the user's tool-result turn; keeping the
+				// trailing text as a model turn makes Vertex reject the next
+				// request (#8872). A call is still the model's.
 				turn("user")
 			} else {
 				turn(role)
@@ -778,7 +788,7 @@ func (e *geminiEncoder) chunk(parts []map[string]any, finish string, usage map[s
 	if finish != "" {
 		cand["finishReason"] = finish
 	}
-	msg := map[string]any{"candidates": []map[string]any{cand}, "modelVersion": e.model, "responseId": e.id}
+	msg := map[string]any{"candidates": []map[string]any{cand}, "modelVersion": e.w.modelName(e.model), "responseId": e.id}
 	if usage != nil {
 		msg["usageMetadata"] = usage
 	}
@@ -848,11 +858,18 @@ func (e *geminiEncoder) event(ev Event) {
 		e.flushTool()
 		if g := grounding([]Part{{Kind: Search, Text: ev.Text, Hits: ev.Hits}}); g != nil {
 			e.w.event("", map[string]any{"candidates": []map[string]any{{"content": map[string]any{"role": "model", "parts": []map[string]any{}},
-				"index": 0, "groundingMetadata": g}}, "modelVersion": e.model, "responseId": e.id})
+				"index": 0, "groundingMetadata": g}}, "modelVersion": e.w.modelName(e.model), "responseId": e.id})
 		}
 	case KError:
 		code := cmp.Or(ev.Status, 502)
-		e.w.event("", map[string]any{"error": map[string]any{"code": code, "message": ev.Text, "status": geminiStatus(code)}})
+		failed := map[string]any{"code": code, "message": ev.Text, "status": geminiStatus(code)}
+		if ev.VendorCode != "" {
+			// the vendor's own code, as Google says its own reason
+			// (google.rpc.ErrorInfo): insufficient_quota is an account out
+			// of credit, where 429 alone said a rate limit (#9421)
+			failed["details"] = []any{map[string]any{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": ev.VendorCode}}
+		}
+		e.w.event("", map[string]any{"error": failed})
 	}
 	e.col.add(ev)
 }
@@ -925,8 +942,8 @@ func grounding(parts []Part) map[string]any {
 	return g
 }
 
-// geminiModels is GET /v1beta/models: the catalog in Google's shape.
-func geminiModel(id, name string) map[string]any {
-	return map[string]any{"name": "models/" + id, "displayName": name, "description": name + " via magpie",
+// geminiModel is a model of GET /v1beta/models, in Google's shape.
+func geminiModel(id, name, description string) map[string]any {
+	return map[string]any{"name": "models/" + id, "displayName": name, "description": description,
 		"supportedGenerationMethods": []string{"generateContent", "streamGenerateContent", "countTokens"}}
 }

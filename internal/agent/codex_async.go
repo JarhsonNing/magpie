@@ -32,11 +32,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/yetone/magpie/internal/codexcat"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/lazyre"
 )
@@ -180,6 +182,16 @@ func bundledCodexVersion(bundle, id string) (v string, ok bool) {
 	}
 	m := plistIDRe.FindSubmatch(b)
 	return "", m != nil && strings.TrimSpace(string(m[1])) == id
+}
+
+// codexAudioAt says whether every Codex that reads the config at at knows
+// "audio" as a model's input kind (codexcat.TakesAudio, from
+// codexcat.AudioFrom): only then does magpie's catalog say a model takes
+// audio, as a word one Codex doesn't know fails its whole config. None
+// found is unknown, as for codexAsyncBlocked.
+func codexAudioAt(at place) bool {
+	rs := codexReaders(at)
+	return len(rs) > 0 && !slices.ContainsFunc(rs, func(r CodexReader) bool { return !codexcat.TakesAudio(r.Version) })
 }
 
 // codexAsyncBlocked are the readers that keep the table out: one older
@@ -439,38 +451,5 @@ func CodexAsyncHeldHere(home string) []CodexReader {
 // in it, or a threshold of their own. "" when magpie's threshold is what
 // Codex would read.
 func codexAsyncOwn(home string) string {
-	at := here(tuneHome(home))
-	path := filepath.Join(at.codexHome(), "config.toml")
-	feature, _, err := codexAsyncNow(path)
-	if err != nil || feature == nil {
-		return ""
-	}
-	var st codexAsyncStash
-	if raw := stashShared()[at.key("codex.async")]; raw != "" {
-		json.Unmarshal([]byte(raw), &st)
-	}
-	bare := "features.async_compaction"
-	switch f := feature.(type) {
-	case bool:
-		if f && st.Bool {
-			return ""
-		}
-		return bare
-	case map[string]any:
-		if t, err := edit.GetTOMLTable(path, codexAsyncTable); err != nil || t == nil {
-			return bare
-		}
-		if e, has := f["enabled"]; has {
-			if on, _ := e.(bool); !on {
-				return codexAsyncTable + ".enabled"
-			}
-		}
-		if p, has := f[codexAsyncPercent]; has {
-			if n, _ := p.(int64); st.Percent == 0 || int64(st.Percent) != n {
-				return codexAsyncTable + "." + codexAsyncPercent
-			}
-		}
-		return ""
-	}
-	return bare
+	return codexAsyncOwnAt(hostCodexConfig(home), hostCodexSyncKey(home))
 }

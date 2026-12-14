@@ -73,14 +73,17 @@ const pageCapLeast = 4 << 20
 
 // pageOverSize is a proxy's refusal of a large body said as its own page:
 // an nginx or CDN "502 Bad Gateway" (or 413, 500, 503, 504, 520 to 524)
-// page or an empty body, in place of the API's answer, to a request of
-// pageCapLeast or more. chenxiang0010's relay (an OpenAI-compatible one
-// in front of DeepSeek) answered an 8.2 MB Claude Code turn so: magpie
-// passed the 502 on, Claude Code asked the same body again nine times
-// and every --resume of the session met the same page. Said as a 413 it
-// goes to the route's next member, isn't asked again unchanged, and tells
-// the user to compact. A small request's page is the relay's own fault
-// and stays what it was.
+// web page in place of the API's answer, to a request of pageCapLeast or
+// more. chenxiang0010's relay (an OpenAI-compatible one in front of
+// DeepSeek) answered an 8.2 MB Claude Code turn so: magpie passed the 502
+// on, Claude Code asked the same body again nine times and every --resume
+// of the session met the same page. Said as a 413 it goes to the route's
+// next member, isn't asked again unchanged, and tells the user to compact.
+// A small request's page is the relay's own fault and stays what it was.
+// An empty body says nothing of size: an upstream that went away answers
+// a large request with one as it does a small one, and said as a 413 it
+// had Codex compact a session that never was too large (#9084). It stays
+// the gateway error it was.
 func pageOverSize(status int, errBody []byte, sent int) bool {
 	if sent < pageCapLeast {
 		return false
@@ -92,7 +95,7 @@ func pageOverSize(status int, errBody []byte, sent int) bool {
 	default:
 		return false
 	}
-	_, ok := provider.Unsaid(errBody)
+	_, ok := provider.WebPage(errBody)
 	return ok
 }
 
@@ -243,7 +246,7 @@ func (s *Server) refitOverCap(ctx context.Context, p provider.Provider, to provi
 
 // capSent is how many bytes forwardOnce sent for body.
 func (s *Server) capSent(p provider.Provider, to provider.Protocol, path string, body []byte) int {
-	was, _ := s.capFit(p, to, path, codexImagesFit(p, to, body))
+	was, _ := s.capFit(p, to, path, imagesShrunk(p, to, codexImagesFit(p, to, body)))
 	return len(was)
 }
 
@@ -263,10 +266,7 @@ func peekError(res *http.Response) []byte {
 func overCap(res *http.Response, errBody []byte, p provider.Provider, size, n, imgs int, page bool) *http.Response {
 	said := provider.APIError(errBody, http.StatusText(res.StatusCode))
 	if page {
-		what := "an empty reply"
-		if w, ok := provider.WebPage(errBody); ok {
-			what = w
-		}
+		what, _ := provider.WebPage(errBody)
 		said = fmt.Sprintf("%s answered %s; a proxy in front of it answers so for a request larger than it takes", p.Name, what)
 	}
 	limit := "what " + p.Name + " takes in one request"
@@ -394,26 +394,35 @@ func historyImages(to provider.Protocol, body []byte) []capImage {
 // least bytes or more, with what said would put in its place; the latest
 // user message's only with all.
 func bodyImages(to provider.Protocol, body []byte, least int, all bool, said string) []capImage {
+	var out []capImage
+	historyParts(to, body, historyOf(to), all, func(v gjson.Result) {
+		end := v.Index + len(v.Raw)
+		if len(v.Raw) >= least && v.Index > 0 && end <= len(body) && string(body[v.Index:end]) == v.Raw {
+			out = append(out, capImage{at: v.Index, end: end, with: imageWithText(to, v, said)})
+		}
+	})
+	return out
+}
+
+// historyParts calls fn with each image part of the history at path in
+// body, read as kind's parts are, oldest first, wherever it sits in an
+// item (a tool's result's images too); the latest user message's only
+// with all.
+func historyParts(kind provider.Protocol, body []byte, path string, all bool, fn func(part gjson.Result)) {
 	var items []gjson.Result
-	getIn(body, historyOf(to)).ForEach(func(_, it gjson.Result) bool {
+	getIn(body, path).ForEach(func(_, it gjson.Result) bool {
 		items = append(items, it)
 		return true
 	})
-	keep := latestUser(to, items)
-	var out []capImage
+	keep := latestUser(kind, items)
 	var walk func(v gjson.Result, depth int)
 	walk = func(v gjson.Result, depth int) {
 		if depth > 6 || !v.IsObject() && !v.IsArray() {
 			return
 		}
-		if v.IsObject() {
-			if with := imageWithText(to, v, said); with != "" {
-				end := v.Index + len(v.Raw)
-				if len(v.Raw) >= least && v.Index > 0 && end <= len(body) && string(body[v.Index:end]) == v.Raw {
-					out = append(out, capImage{at: v.Index, end: end, with: with})
-				}
-				return
-			}
+		if v.IsObject() && imageWithText(kind, v, "") != "" {
+			fn(v)
+			return
 		}
 		v.ForEach(func(_, c gjson.Result) bool {
 			walk(c, depth+1)
@@ -425,7 +434,6 @@ func bodyImages(to provider.Protocol, body []byte, least int, all bool, said str
 			walk(it, 0)
 		}
 	}
-	return out
 }
 
 // images counts what historyImages finds.

@@ -90,8 +90,8 @@ func sameList(a, b []Option) bool {
 func sameOption(a, b Option) bool {
 	return a.Value == b.Value && a.Label == b.Label && a.Note == b.Note && a.Icon == b.Icon &&
 		slices.Equal(a.Icons, b.Icons) && a.Group == b.Group && a.GroupIcon == b.GroupIcon &&
-		a.Ref == b.Ref && a.Free == b.Free && a.Zero == b.Zero && a.Rate == b.Rate && a.RateWas == b.RateWas &&
-		a.Context == b.Context && a.Takes == b.Takes && a.Direct == b.Direct && a.Via == b.Via &&
+		a.Ref == b.Ref && a.Free == b.Free && a.Zero == b.Zero && a.Rate == b.Rate && a.RateWas == b.RateWas && a.Tag == b.Tag &&
+		a.Context == b.Context && a.Whole == b.Whole && a.Takes == b.Takes && a.Direct == b.Direct && a.Via == b.Via &&
 		a.Same == b.Same && a.Served == b.Served && a.Alias == b.Alias && a.FastFor == b.FastFor &&
 		a.Fast == b.Fast && a.OwnFast == b.OwnFast && a.UltraOK == b.UltraOK && a.Ultra == b.Ultra &&
 		a.own == b.own && a.sub == b.sub
@@ -107,7 +107,7 @@ var builtOptions stampedLists[Option]
 // buildVia is viaMagpie built afresh.
 func buildVia(agent, prefix string) []Option {
 	var out, groups []Option
-	shown, _ := provider.CatalogFor(agent)
+	agent, shown := catalogShown(agent)
 	// each provider's models the newest release first, unless the user put
 	// the agent's models in an order of their own (elis_pina on X: a model
 	// added late listed before the newer ones). CatalogFor itself stays in
@@ -138,7 +138,8 @@ func buildVia(agent, prefix string) []Option {
 	// requests go to the first in magpie's order: another one when that
 	// one is paused, or when the agent is kept signed in to an account
 	// that isn't first (#1957, parkavenue9639: every codex/gpt-* read
-	// "A · via magpie" while each went to B). Asked once a provider.
+	// "A · via magpie" while each went to B). Asked once a provider. The
+	// note names it as the user named it (AccountShown).
 	firsts := map[string]string{}
 	firstUser := func(p provider.Provider) string {
 		a := p.Account
@@ -163,10 +164,10 @@ func buildVia(agent, prefix string) []Option {
 		}
 		note := e.Provider.Name + " · via magpie"
 		if a := e.Provider.Account; a != nil {
-			note = firstUser(*e.Provider) + " · via magpie"
+			note = e.Provider.AccountShown(firstUser(*e.Provider)) + " · via magpie"
 		}
 		o := Option{Value: prefix + e.ID, Label: e.Name, Note: note,
-			Icon: e.Provider.Icon, Group: e.Provider.Name, Ref: e.ID, Free: e.Free, Rate: e.Rate, RateWas: e.RateWas, Context: e.Context, own: own[e.Provider.ID],
+			Icon: e.Provider.Icon, Group: e.Provider.Name, Ref: e.ID, Free: e.Free, Rate: e.Rate, RateWas: e.RateWas, Tag: e.Tag, Context: e.Context, Whole: wholeOf(e.ID, e.Context), own: own[e.Provider.ID],
 			sub: e.Provider.Account != nil && (e.Provider.Account.Agent != "claude" || agent == "claude")}
 		if !e.Free {
 			o.Zero = e.Provider.PricedFree(set, e.Model)
@@ -187,11 +188,36 @@ func buildVia(agent, prefix string) []Option {
 	return append(groups, out...)
 }
 
+// pickerNote is the description an agent's model list gives o, one of
+// magpie's, beside label (#8645, imty42): its provider (or "routing
+// group") unless the label says it, then "via magpie". A subscription's
+// account goes after the provider only when another row has the same
+// label: it tells two subscriptions of one vendor apart (#1136,
+// cjyrainbow), and otherwise every row of the subscription said the
+// user's email again, in a file of the agent's, while what it says (the
+// account tried first) changes as magpie rotates. magpie's own picker
+// still says it (Option.Note).
+func pickerNote(o Option, label string, alike bool) string {
+	by, ok := strings.CutSuffix(o.Note, " · "+provider.ViaMagpie)
+	if !ok {
+		return o.Note
+	}
+	if o.Group == "" || o.Group == RoutingGroups {
+		return provider.ViaNoteOf(label, "", by)
+	}
+	id, _, _ := strings.Cut(o.Ref, "/")
+	acct := ""
+	if alike && by != o.Group {
+		acct = by
+	}
+	return provider.ViaNoteOf(label, id, o.Group, acct)
+}
+
 // listLabels are the names the agent's own list calls the catalog's models
 // by, by id: provider.Labels, which follows the Provider in model names
 // setting, where an Option's Label is the name alone for magpie's picker.
 func listLabels(agent string) map[string]string {
-	shown, _ := provider.CatalogFor(agent)
+	agent, shown := catalogShown(agent)
 	labels := provider.LabelsFor(agent, shown)
 	out := make(map[string]string, len(shown))
 	for i, e := range shown {
@@ -371,7 +397,7 @@ func buildModels(agent string) []catalog.Model {
 	// dsh's round at every start built them for each of hundreds
 	defer provider.Hold()()
 	var out []catalog.Model
-	shown, _ := provider.CatalogFor(agent)
+	agent, shown := catalogShown(agent)
 	labels := provider.LabelsFor(agent, shown)
 	// a model magpie describes images to takes them (provider.Described)
 	seen := describedNow()
@@ -384,18 +410,41 @@ func buildModels(agent string) []catalog.Model {
 	}
 	// the models Codex's accounts offer Ultrafast on, read once a list
 	ultra := sync.OnceValue(provider.UltraModels)
+	// dsh's picker heads its models by route, so with Provider before
+	// model names it gets a route per provider (dshRouteOf)
+	headed := (agent == "dsh" || agent == dsbotID) && provider.SuffixModeFor(agent) == provider.SuffixFirst
+	// one heading per name the prefix says: a vendor added twice, by its
+	// OpenAI-compatible URL and by its Anthropic one, under one name, is
+	// one heading, keyed by the first of them (Kanade_01022 on X)
+	headingKey := map[string]string{}
 	for i, e := range shown {
-		efforts := e.Efforts
-		if agent == "codex" {
-			// the levels Codex's picker offers, a model magpie has no
-			// word on included (provider.CodexEfforts)
-			efforts = provider.CodexEfforts(e)
-		}
+		efforts := entryEfforts(agent, e)
 		// the kinds the model's source listed (a video, say), which an
 		// agent that can send them is told of (zcodeInputs, #5098)
 		inputs, outputs := e.Modalities()
 		m := catalog.Model{ID: e.ID, Name: labels[i], Provider: firstOf(e.Provider.Catalogs()), Efforts: efforts, Images: e.Images || seen, ImageInput: e.ImageInput, InputModalities: inputs, OutputModalities: outputs, Context: e.Context, Output: e.Output, OutputSet: e.OutputSet, AgentsV2: e.AgentsV2, Reasoning: e.Thinks(),
 			AlwaysThinks: e.AlwaysThinks, DynamicTools: e.DynamicTools, DefaultEffort: e.DefaultEffort}
+		if headed {
+			m.Heading = dshGroupsHeading
+			if e.Group == "" && e.Provider != nil {
+				m.Heading = cmp.Or(e.Provider.Name, e.Provider.ID)
+				name := strings.ToLower(strings.TrimSpace(m.Heading))
+				if _, ok := headingKey[name]; !ok {
+					headingKey[name] = e.Provider.ID
+				}
+				m.HeadingKey = headingKey[name]
+			}
+		}
+		if e.Group == "" {
+			m.ImageCountBudget = e.Provider.ImageCapOf(e.Provider.ListedModelID(e.Model))
+		} else {
+			for _, member := range members(e.ID) {
+				cap := member.Provider.ImageCapOf(member.Provider.ListedModelID(member.Model))
+				if cap > 0 && (m.ImageCountBudget == 0 || cap < m.ImageCountBudget) {
+					m.ImageCountBudget = cap
+				}
+			}
+		}
 		// where Codex and Claude Code compact it (#876): a threshold the
 		// user set on the model or on its provider, else a window they
 		// typed whole (#1809), else the one for every model, which codexcat
@@ -410,22 +459,8 @@ func buildModels(agent string) []catalog.Model {
 			m.ImageInput = &yes
 		}
 		// APIs is the preferred client protocol, preserving the vendor's
-		// own content where possible. A group's members may differ, so a
-		// group has Responses when one member is best there and every
-		// other takes it as it is too (provider.GroupAPI; #1594,
-		// ObsidianArch02): Pi, omp, droid and dsh then ask it there, and a
-		// GPT group's tool-call arguments stream as the member sends them
-		// instead of being held for a Chat answer
-		if e.Group == "" {
-			m.APIs = modelAPIs(e.Provider, e.Model)
-		} else if api := provider.GroupAPI(members(e.ID)); api != "" {
-			m.APIs = []string{string(api)}
-		} else if agent == "dsh" || agent == dsbotID {
-			// dsh has a route per API, so a group every member of which
-			// is best on Messages or Gemini's goes on that route, as
-			// each member alone would (01huadalang on Discord)
-			m.APIs, m.AsksAdaptively = dshGroupAPIs(members(e.ID))
-		}
+		// own content where possible (entryAPIs)
+		m.APIs, m.AsksAdaptively = entryAPIs(agent, e, members)
 		// the service tiers Codex is offered on it, as the gateway's own
 		// lists offer them: Fast in the Codex CLI magpie writes
 		// magpie-models.json for (#1530)
@@ -459,6 +494,38 @@ func buildModels(agent string) []catalog.Model {
 		out = append(out, m)
 	}
 	return out
+}
+
+// entryEfforts are e's levels in agent's list.
+func entryEfforts(agent string, e provider.Entry) []string {
+	if agent == "codex" {
+		// the levels Codex's picker offers, a model magpie has no word
+		// on included (provider.CodexEfforts)
+		return provider.CodexEfforts(e)
+	}
+	return e.Efforts
+}
+
+// entryAPIs are e's APIs in agent's list (catalog.Model.APIs), and for
+// dsh whether it asks adaptively. A group's members may differ, so a
+// group has Responses when one member is best there and every other takes
+// it as it is too (provider.GroupAPI; #1594, ObsidianArch02): Pi, omp,
+// droid and dsh then ask it there, and a GPT group's tool-call arguments
+// stream as the member sends them instead of being held for a Chat answer.
+func entryAPIs(agent string, e provider.Entry, members func(string) []provider.Member) ([]string, bool) {
+	if e.Group == "" {
+		return modelAPIs(e.Provider, e.Model), false
+	}
+	if api := provider.GroupAPI(members(e.ID)); api != "" {
+		return []string{string(api)}, false
+	}
+	if agent == "dsh" || agent == dsbotID {
+		// dsh has a route per API, so a group every member of which is
+		// best on Messages or Gemini's goes on that route, as each member
+		// alone would (01huadalang on Discord)
+		return dshGroupAPIs(members(e.ID))
+	}
+	return nil, false
 }
 
 // modelAPIs are a model's APIs in an agent's list (catalog.Model.APIs):
@@ -537,3 +604,14 @@ func gatewayV1() string { return gateway.URL() + "/v1" }
 // set for every model (settings.ContextCap) like every window that is known
 // (ul3140773077392 on X, #6259).
 func unknownWindow(n int) int { return settings.Shared().Capped(n) }
+
+// wholeOf is a picker option's Whole: the window prompt and reply share
+// that models.dev gives model ref beside an input limit of window, when it
+// is larger; 0 when models.dev pairs that window with none (most windows a
+// user types, a vendor's own list's).
+func wholeOf(ref string, window int) int {
+	if w := catalog.WholeOf(ref, window); w > window {
+		return w
+	}
+	return 0
+}

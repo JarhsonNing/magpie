@@ -34,6 +34,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/appdir"
@@ -109,6 +110,10 @@ type shim struct {
 	// what Claude Code is given for it
 	tap *tap
 	env []string
+
+	// statusLine reads the usage Claude Code's status line tells (status.go),
+	// nil with none
+	statusLine *status
 
 	// listed is the file magpie's tool server writes once Claude Code has
 	// listed its tools (mcpListed), "" for a run without it
@@ -193,6 +198,14 @@ func Run(args []string) error {
 		s.tap.out, s.tap.sid = s, s.sid
 	}
 	defer s.tap.drop()
+	// a Claude Code in WSL runs its status line there, where the helper's
+	// file and magpie aren't what it names
+	if s.tap != nil && wsl == nil {
+		if exe, err := os.Executable(); err == nil {
+			s.statusLine, args = newStatus(s.tap.dir, exe, args)
+		}
+	}
+	defer s.statusLine.drop()
 	if err := s.Start(path, append(slices.Clone(wslArgs(wsl)), args...), childEnv(s.env...)); err != nil {
 		s.tap.drop()
 		return fail(fmt.Sprintf("Claude Code's interactive mode could not start (%v)", err))
@@ -361,6 +374,20 @@ var (
 	bypassAsk = "Bypass Permissions mode"
 	chromeAsk = "keep browser tools off"
 	themeAsk  = "Choose the text style"
+	// Claude Code's resume dialogs: the cold-resume quota confirmation
+	// ("Resume this conversation?", tengu_amber_tally) and the
+	// older-session summary offer ("We recommend resuming from a
+	// summary.", tengu_gleaming_fair). Both are matched by their option
+	// rows at the foot of the screen so a resumed history quoting them is
+	// never mistaken for a live dialog.
+	resumeRow      = lazyre.New(`(?:1\.|❯)\s*Resume\b`)
+	newConvRow     = lazyre.New(`Start a new conversation`)
+	resumeAsk      = "Resume this conversation?"
+	summaryRow     = lazyre.New(`Resume from summary`)
+	fullSessionRow = lazyre.New(`Resume full session as-is`)
+	olderResumeAsk = "We recommend resuming from a summary."
+	// the summary offer's wording from Claude Code 2.1.332 on
+	summaryResumeAsk = "Resuming from a summary uses less."
 	// the most a dialog draws under its option rows: its footer
 	// ("Enter to confirm · Esc to cancel"). A resumed conversation that
 	// talks of the dialog has its prompt box and status line there.
@@ -379,19 +406,42 @@ func optionDialog(words, ask string, yes *lazyre.RE) bool {
 	return dialog.Options(words, ask, noRow, yes)
 }
 
+// resumeDialog is whether words end on one of Claude Code's resume
+// confirmation dialogs (cold-resume quota warning or older-session
+// summary offer), both of which resume the full conversation as-is on
+// Esc without starting a new conversation or compacting.
+func resumeDialog(words string) bool {
+	return dialog.Options(words, resumeAsk, resumeRow, newConvRow) ||
+		dialog.Options(words, olderResumeAsk, summaryRow, fullSessionRow) ||
+		dialog.Options(words, summaryResumeAsk, summaryRow, fullSessionRow)
+}
+
 // headingDialog is whether words end on a screen drawn under heading ask
 // (an onboarding screen, the Claude in Chrome offer, sign-in).
 func headingDialog(words, ask string) bool { return dialog.Heading(words, ask) }
 
 // late is why the run ends at its caller's deadline (DeadlineEnv), d
-// after it started: what Claude Code hadn't done by then, and what it
-// last drew.
+// after it started: what Claude Code hadn't done by then, and the rows
+// under its prompt (status), as messageUntaken says them, or that nothing
+// was drawn. Never the screen's words (LastScreen): at a deadline the
+// prompt and the transcript hold the message pasted and the answer under
+// way, and this line, unlike the screen| rows say writes after it, is in
+// the stderr tail the gateway puts into the 502 (#9355, after e07ea01f37).
 func (s *shim) late(d time.Duration) string {
 	doing, _ := s.doing.Load().(string)
 	if doing == "" {
 		doing = "showed no prompt"
 	}
-	return fmt.Sprintf("Claude Code %s in the %s its caller waits for it: %s", doing, d.Round(100*time.Millisecond), s.LastScreen())
+	why := fmt.Sprintf("Claude Code %s in the %s its caller waits for it", doing, d.Round(100*time.Millisecond))
+	if s.Term == nil || strings.TrimSpace(s.Plain()+s.Now()) == "" {
+		// nothing drawn: LastScreen says so, with the bytes read and
+		// why (Undrawn), and holds no one's words
+		return why + ": " + s.LastScreen()
+	}
+	if st := s.status(); st != "" {
+		why += "; under the prompt: " + st
+	}
+	return why
 }
 
 var errUntrusted = errors.New(Untrusted + ", which only its user answers")
@@ -449,6 +499,7 @@ func (s *shim) ready() error {
 	asking := "asked whether to trust " + folder + unanswered
 	bypassAsking := "asked to accept running in Bypass Permissions mode" + unanswered
 	chromeAsking := "asked whether to use Claude in Chrome" + unanswered
+	resumeAsking := "asked whether to resume the conversation" + unanswered
 	onboard := func(screen, key string) error {
 		if shownAt[screen].IsZero() {
 			shownAt[screen] = time.Now()
@@ -479,14 +530,25 @@ func (s *shim) ready() error {
 			doing = bypassAsking
 		} else if headingDialog(nowWords, chromeAsk) {
 			doing = chromeAsking
+		} else if resumeDialog(nowWords) {
+			doing = resumeAsking
 		}
 		s.doing.Store(doing)
+		if !resumeDialog(words) {
+			delete(shownAt, "resume")
+		}
+		// the input, drawn between the screen's last two rules (prompt):
+		// what was drawn before it is the conversation a resumed run
+		// shows, and a reply in it that quotes one of these screens is
+		// not the screen
+		atPrompt := strings.HasPrefix(s.prompt(), "❯")
 		// a question only its user answers ends the run once it has
 		// stayed drawn endSettle: a long history reaches the helper in
 		// pieces, and the dialogs' words in one at the foot of what was
 		// drawn so far ended every resumed run at once (#7341)
 		var ends error
 		switch {
+		case atPrompt:
 		case optionDialog(words, trustAsk, trustRow) && os.Getenv(TrustEnv) != "1":
 			ends = errUntrusted
 		case optionDialog(words, bypassAsk, bypassRow) && os.Getenv(BypassEnv) != "1":
@@ -500,6 +562,7 @@ func (s *shim) ready() error {
 			endsAt = time.Now()
 		}
 		switch {
+		case atPrompt:
 		case ends != nil:
 			if time.Since(endsAt) >= endSettle {
 				return ends
@@ -553,19 +616,30 @@ func (s *shim) ready() error {
 			if err := onboard("theme", "\r"); err != nil {
 				return err
 			}
+		case resumeDialog(words):
+			// Resume confirmation on an inactive/long session: Esc
+			// dismisses both the cold-resume quota warning ("Esc to
+			// resume") and the older-session summary offer without
+			// starting a new conversation or compacting.
+			if err := onboard("resume", "\x1b"); err != nil {
+				return fmt.Errorf("Claude Code's interactive mode asks whether to resume the conversation and takes no answer: %s", s.LastScreen())
+			}
 		case strings.Contains(p, "❯ "):
+			atPrompt = true
+		}
+		if atPrompt {
 			if !s.toolsListed() {
 				// drawn before Claude Code has its MCP servers' tools: it
 				// connects them as the prompt shows, and a message sent
 				// now is answered without the agent's tools, which
 				// magpie's tool server carries (MinhuWang on X)
 				prompted = true
-				break
+			} else {
+				// drawn: a moment for its input to be listened to, and for
+				// the tools just listed to be taken up
+				time.Sleep(300 * time.Millisecond)
+				return nil
 			}
-			// drawn: a moment for its input to be listened to, and for
-			// the tools just listed to be taken up
-			time.Sleep(300 * time.Millisecond)
-			return nil
 		}
 		select {
 		case <-s.Changed():
@@ -727,10 +801,12 @@ func (s *shim) take(in *inLines) error {
 			s.dropImages()
 			var unpasted *imageUnpasted
 			var cut *messageCut
-			if errors.As(err, &unpasted) || errors.As(err, &cut) {
-				// the prompt holds the path as words: the turn is told
-				// it failed, for the bridge to ask it as claude -p, and
-				// this Claude Code ends with it
+			var untaken *messageUntaken
+			if errors.As(err, &unpasted) || errors.As(err, &cut) || errors.As(err, &untaken) {
+				// the prompt holds the path as words, the message didn't
+				// arrive whole, or it wasn't sent: the turn is told it
+				// failed, for the bridge to ask it as claude -p, and this
+				// Claude Code ends with it
 				s.tell(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": s.sid,
 					"result": Unpastable + err.Error()})
 			}
@@ -1174,24 +1250,247 @@ func pasteable(text string, busy bool) string {
 }
 
 // pasteClean is text without an escape that would end a paste early, nor
-// other control characters, its lines ended by \n.
+// other control characters (C0, DEL and C1) or bidi marks, its lines
+// ended by \n (U+2028 and U+2029 too, which Claude Code would remove).
 func pasteClean(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	return strings.Map(func(r rune) rune {
 		switch {
-		case r == '\r':
+		case r == '\r', r == 0x2028, r == 0x2029:
 			return '\n'
 		case r == '\n', r == '\t':
 			return r
-		case r < 0x20, r == 0x7f:
+		case r < 0x20, 0x7f <= r && r <= 0x9f, bidiMark(r):
 			return -1
 		}
 		return r
 	}, text)
 }
 
-// send pastes a message's pieces into Claude Code's prompt, each once the
-// prompt shows the one before, and presses Enter, again while the message
+// bidiMark is a bidi mark or control: U+061C, U+200E, U+200F, U+202A to
+// U+202E, U+2066 to U+2069. Claude Code 2.1.332 removes these on Enter and
+// holds the message for review instead of sending it.
+func bidiMark(r rune) bool {
+	return r == 0x061c || r == 0x200e || r == 0x200f ||
+		0x202a <= r && r <= 0x202e || 0x2066 <= r && r <= 0x2069
+}
+
+// exitWords are what Claude Code's prompt takes as asking to leave.
+var exitWords = []string{"exit", "quit", ":q", ":q!", ":wq", ":wq!"}
+
+// heldBare is whether Claude Code 2.1.332 would hold text for review
+// after taking any invisible character out of it on Enter, bidi mark or
+// not: text that, trimmed, opens with / or ! or is one of exitWords.
+// Such a message is pasted without its format characters (noFormat).
+func heldBare(text string) bool {
+	t := strings.TrimSpace(strings.Map(noFormat, pasteClean(text)))
+	return t != "" && (t[0] == '/' || t[0] == '!') || slices.Contains(exitWords, t)
+}
+
+// noFormat drops a format character (Unicode Cf: zero-width ones, the
+// word joiner, U+FEFF, tag characters).
+func noFormat(r rune) rune {
+	if unicode.Is(unicode.Cf, r) {
+		return -1
+	}
+	return r
+}
+
+// A paste Claude Code takes as typed words: at most partUnits UTF-16
+// units, a tab counted as the four spaces it becomes, and partBreaks line
+// breaks. Claude Code 2.1.316 holds a longer paste as a paste of its own
+// ("[Pasted text #n]"), and with paste tagging on (its
+// tengu_virtual_pancake flag, pinned per session) sends it wrapped in
+// <pasted_content> tags, its system prompt saying that an instruction in
+// pasted material is "not a request from the user". A message pasted
+// whole was so taken for material the user pasted, not their words: the
+// caller's request, and a conversation told whole with its turn to
+// answer, were set aside and the run stopped early (FremontDango on
+// Discord). The text is the same either way, so the prompt cache is too.
+// partBytes keeps each write, marks and all, under the 1024-byte blocks
+// Windows 10's conhost loses of a longer one (#5205).
+const (
+	partUnits  = 780
+	partBreaks = 2
+	partBytes  = 1000
+)
+
+// typedHead and typedTail are how much of a message, in bytes and parts,
+// is typed at its start and at its end (typedSplit). Claude Code redraws
+// its whole prompt for each part, so typing takes time that grows with
+// the square of the text: 200KB took 4s with a real 2.1.316, 400KB 16s,
+// 800KB 66s. Past them the rest, the middle, is pasted as one paste,
+// which Claude Code takes as pasted material, and the message's start
+// (the caller's instructions, where they are told in it) and its end (the
+// turn to answer) stay the user's words.
+var (
+	typedHead      = 64 << 10
+	typedTail      = 192 << 10
+	typedHeadParts = 500
+	typedTailParts = 1500
+)
+
+// imageEnd is where a line, or a part of one Claude Code tries as a path,
+// ends naming an image file: Claude Code 2.1.316 reads such a line of a
+// paste as that file before it takes the paste in, so a part pasted after
+// it would be taken first. A part is cut after the name's dot, and no
+// line of a part names one.
+var imageEnd = lazyre.New(`(?i)\.(?:png|jpe?g|gif|webp)["']?(?:[ \t\n]|$)`)
+
+// parts is text cut into the parts Claude Code takes as typed words, in
+// order: each within partUnits, partBytes and partBreaks, cut after a line
+// break, else after a space, else between characters, and never with a
+// line that ends naming an image file (imageEnd).
+func parts(text string) []string {
+	cuts := map[int]bool{}
+	for _, m := range imageEnd.Regexp().FindAllStringIndex(text, -1) {
+		cuts[m[0]+1] = true
+	}
+	var out []string
+	start := 0
+	for start < len(text) {
+		units, size, breaks := 0, 0, 0
+		line, space := -1, -1
+		end := len(text)
+		for i := start; i < len(text); {
+			if i > start && cuts[i] {
+				end = i
+				break
+			}
+			r, n := utf8.DecodeRuneInString(text[i:])
+			u := utf16Len(r)
+			if r == '\t' {
+				u = 4
+			}
+			if r == '\n' && breaks == partBreaks {
+				end = i
+				break
+			}
+			if units+u > partUnits || size+n > partBytes {
+				switch {
+				case line > start:
+					end = line
+				case space > start:
+					end = space
+				default:
+					end = charEnd(text, start, i)
+				}
+				break
+			}
+			units, size = units+u, size+n
+			i += n
+			switch r {
+			case '\n':
+				breaks++
+				line = i
+			case ' ', '\t':
+				space = i
+			}
+		}
+		out = append(out, text[start:end])
+		start = end
+	}
+	return out
+}
+
+// utf16Len is how many UTF-16 units r is, as a JavaScript string counts
+// it.
+func utf16Len(r rune) int {
+	if r >= 0x10000 {
+		return 2
+	}
+	return 1
+}
+
+// charEnd is where to cut text between start and i, in the middle of a
+// word: before i, stepped back past marks that join what follows to what
+// comes before (combining marks, joiners, variation selectors), so a
+// character drawn as one isn't cut in two while it can be helped.
+func charEnd(text string, start, i int) int {
+	end := i
+	for end > start {
+		r, _ := utf8.DecodeRuneInString(text[end:])
+		p, n := utf8.DecodeLastRuneInString(text[:end])
+		if !unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) && !unicode.In(p, unicode.Cf) {
+			return end
+		}
+		end -= n
+	}
+	return i
+}
+
+// typedSplit is a message's parts as they are written: the head and the
+// tail typed, part by part, and the middle between them as one paste, ""
+// for a message within typedHead and typedTail.
+func typedSplit(ps []string) (head []string, middle string, tail []string) {
+	h, n := 0, 0
+	for h < len(ps) && h < typedHeadParts && n+len(ps[h]) <= typedHead {
+		n += len(ps[h])
+		h++
+	}
+	t, n := len(ps), 0
+	for t > h && len(ps)-t < typedTailParts && n+len(ps[t-1]) <= typedTail {
+		t--
+		n += len(ps[t])
+	}
+	if t == h {
+		return ps, "", nil
+	}
+	return ps[:h], strings.Join(ps[h:t], ""), ps[t:]
+}
+
+// typeText pastes text into Claude Code's prompt as the words it takes
+// as typed (parts), each part a bracketed paste of its own, and a middle
+// past typedHead and typedTail as one paste (typedSplit), and waits for
+// the prompt to show its end as shown does. A middle is waited for before
+// the tail, as any paste Claude Code may take in late. after is as for
+// shown.
+func (s *shim) typeText(text string, after int) (int, error) {
+	head, middle, tail := typedSplit(parts(text))
+	write := func(ps []string) error {
+		for i, p := range ps {
+			if i == len(ps)-1 {
+				s.ClearScreen()
+			}
+			if _, err := io.WriteString(s.Term, "\x1b[200~"+p+"\x1b[201~"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := write(head); err != nil {
+		return 0, err
+	}
+	if middle == "" {
+		return s.shown(text, after, typedWait(len(text)))
+	}
+	s.ClearScreen()
+	if _, err := io.WriteString(s.Term, "\x1b[200~"+middle+"\x1b[201~"); err != nil {
+		return 0, err
+	}
+	// the head's typing, then the paste's
+	headText := strings.Join(head, "")
+	after, err := s.shown(middle, after, typedWait(len(headText))+shownWait(len(middle))-pasteWait)
+	if err != nil {
+		return 0, err
+	}
+	if err := write(tail); err != nil {
+		return 0, err
+	}
+	rest := strings.Join(tail, "")
+	return s.shown(rest, after, typedWait(len(rest)))
+}
+
+// typedWait is how long n bytes typed part by part (typeText) may take to
+// show: pasteWait and a second for every 16KB. A real 2.1.316 showed
+// 200KB in 4s, which this gives 22s.
+func typedWait(n int) time.Duration {
+	return pasteWait + time.Duration(n/(16<<10))*time.Second
+}
+
+// send pastes a message's pieces into Claude Code's prompt, words typed
+// in parts (typeText), each piece once the prompt shows the one before,
+// and presses Enter, again while the message
 // hasn't reached the transcript: an Enter that lands while the paste is
 // still being taken in is part of it. A piece is taken in a moment after
 // it is pasted where Claude Code reads a file for it: an image's path, and
@@ -1211,6 +1510,7 @@ func (s *shim) send(pieces []piece) error {
 	var pasted strings.Builder // the words pasted, to check them whole
 	images := 0
 	marker := 0
+	bare := false
 	for i, p := range pieces {
 		var err error
 		if p.image != "" {
@@ -1219,6 +1519,12 @@ func (s *shim) send(pieces []piece) error {
 				return err
 			}
 			continue
+		}
+		if i == 0 {
+			bare = heldBare(p.text)
+		}
+		if bare {
+			p.text = strings.Map(noFormat, p.text)
 		}
 		if i == 0 {
 			p.text = pasteable(p.text, busy)
@@ -1230,16 +1536,13 @@ func (s *shim) send(pieces []piece) error {
 		}
 		pasted.WriteString(p.text)
 		pasted.WriteByte('\n')
-		s.ClearScreen()
-		if _, err := io.WriteString(s.Term, "\x1b[200~"+p.text+"\x1b[201~"); err != nil {
-			return err
-		}
-		if marker, err = s.shown(p.text, marker); err != nil {
+		if marker, err = s.typeText(p.text, marker); err != nil {
 			return err
 		}
 	}
 	time.Sleep(150 * time.Millisecond)
-	for try := 0; try < 4; try++ {
+	tries, start := sentTries(pasted.Len()), time.Now()
+	for try := 0; try < tries; try++ {
 		if _, err := io.WriteString(s.Term, "\r"); err != nil {
 			return err
 		}
@@ -1256,12 +1559,72 @@ func (s *shim) send(pieces []piece) error {
 				continue
 			case <-by:
 			case <-s.Exited():
-				return fmt.Errorf("Claude Code ended (%v): %s", s.Exit(), s.LastScreen())
+				return &messageUntaken{size: pasted.Len(), enters: try + 1, waited: time.Since(start), ended: true, exit: s.Exit()}
 			}
 			break
 		}
 	}
-	return fmt.Errorf("Claude Code did not take the message: %s", s.LastScreen())
+	return &messageUntaken{size: pasted.Len(), enters: tries, waited: time.Since(start), status: s.status()}
+}
+
+// sentTries is how many Enters send presses, sentWait apart, before a
+// message of n bytes is taken as not sent: 15 (45s) and one more for
+// every 24KB, a second for every 8KB. An Enter that lands while Claude
+// Code still takes a paste in is part of it, and a long one is taken in
+// slowly: four Enters, 12s whatever the size, ran out on a 256KB
+// whole-conversation paste Claude Code took in 26-30s on Windows, and on
+// a 7-line one on a slow ARM64 box (#6126). The reporter measured this
+// window let 256KB and 1MB pastes reach the transcript (7-104s); a short
+// turn still ends on its first row.
+func sentTries(n int) int {
+	return 15 + n/(24<<10)
+}
+
+// messageUntaken is a message Claude Code's prompt didn't send: no row of
+// it reached the transcript in the enters send pressed over waited, or
+// Claude Code ended (exit) while it was pasted or sent. The turn is asked
+// again as claude -p (Unpastable), which is sent it whole. It says what
+// happened, never what the screen shows: the prompt there holds the
+// message's own words, which reached the Routing page's error as the
+// end of a 502 (alien_jambob on X, a diff's lines).
+type messageUntaken struct {
+	size   int // the bytes pasted
+	image  bool
+	enters int
+	waited time.Duration
+	ended  bool
+	exit   error
+	status string // the screen's rows under the prompt (status)
+}
+
+func (e *messageUntaken) Error() string {
+	size := fmt.Sprintf("%d KB", (e.size+1023)/1024)
+	if e.ended {
+		what := "a " + size + " message"
+		if e.image {
+			what = "an image"
+		}
+		return fmt.Sprintf("Claude Code ended (%v) while %s was pasted into its prompt", e.exit, what)
+	}
+	why := fmt.Sprintf("Claude Code did not take the message: %s pasted, Enter pressed %d times over %s, and no row of it reached the transcript",
+		size, e.enters, e.waited.Round(time.Second))
+	if e.status != "" {
+		why += "; under the prompt: " + e.status
+	}
+	return why
+}
+
+// status is the rows the screen shows under the prompt's box (prompt),
+// their words one space apart: Claude Code's mode, effort and hints,
+// never the prompt's own words. "" with no box drawn.
+func (s *shim) status() string {
+	rows := strings.Split(s.Now(), "\n")
+	for i := len(rows) - 1; i >= 0; i-- {
+		if promptRule.MatchString(rows[i]) {
+			return strings.Join(strings.Fields(strings.Join(rows[i+1:], " ")), " ")
+		}
+	}
+	return ""
 }
 
 var imageShown = lazyre.New(`\[Image #(\d+)\]`)
@@ -1339,7 +1702,7 @@ func (s *shim) pasteImage(path string, after int) (int, error) {
 		case <-by:
 			return 0, &imageUnpasted{s.LastScreen()}
 		case <-s.Exited():
-			return 0, fmt.Errorf("Claude Code ended (%v): %s", s.Exit(), s.LastScreen())
+			return 0, &messageUntaken{image: true, ended: true, exit: s.Exit()}
 		}
 	}
 }
@@ -1417,7 +1780,7 @@ var textShown = lazyre.New(`\[Pasted text #(\d+)`)
 // the end of the prompt as the screen shows it (prompt). It returns the
 // number shown, or after where the words show as themselves. Text ""
 // waits for nothing.
-func (s *shim) shown(text string, after int) (int, error) {
+func (s *shim) shown(text string, after int, wait time.Duration) (int, error) {
 	if text == "" {
 		return after, nil
 	}
@@ -1428,7 +1791,7 @@ func (s *shim) shown(text string, after int) (int, error) {
 	if r := []rune(tail); len(r) > 16 {
 		tail = string(r[len(r)-16:])
 	}
-	shownBy := time.After(shownWait(len(text)))
+	shownBy := time.After(wait)
 	for {
 		if n, ok := s.textTaken(tail, after); ok {
 			return n, nil
@@ -1439,7 +1802,7 @@ func (s *shim) shown(text string, after int) (int, error) {
 		case <-shownBy:
 			return after, nil
 		case <-s.Exited():
-			return 0, fmt.Errorf("Claude Code ended (%v): %s", s.Exit(), s.LastScreen())
+			return 0, &messageUntaken{size: len(text), ended: true, exit: s.Exit()}
 		}
 	}
 }
@@ -1542,6 +1905,10 @@ func (s *shim) tail(from int64) {
 		}
 		t.quiet()
 		s.tap.read()
+		if s.tap == nil || !s.tap.on {
+			// a tapped reply's stream tells its usage
+			s.statusLine.read(s)
+		}
 		wait := 50 * time.Millisecond
 		if s.tap != nil && s.tap.going(false) {
 			wait = tapPoll

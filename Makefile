@@ -46,12 +46,15 @@ endif
 # A release build embeds the UI's files as one zip instead of the tree
 # (internal/gui/assets_packed.go): a Windows or Linux download is the raw
 # binary, and the scripts, styles and svgs are a quarter of their size packed.
-# The zip is not kept in git; every release target makes it first.
+# The zip is not kept in git; every release target makes it first. The JSON
+# snapshots a packedassets file embeds as <name>.gz are gzipped beside
+# their tree's copy (build/datapack, ~0.9MB).
 assets-pack:
 	@go run ./build/assetpack internal/gui/assets internal/gui/assets.zip
+	@go run ./build/datapack
 
-# The ConPTY a Windows release carries for Windows 10 (internal/conptypair,
-# #5205): Microsoft's, from nuget.org, checked against its pinned hashes and
+# The ConPTY a Windows release carries for Windows before 11 24H2
+# (internal/conptypair, #5205): Microsoft's, from nuget.org, checked against its pinned hashes and
 # embedded with -tags conptypair.
 conpty-pair:
 	@go run ./build/conpty
@@ -62,6 +65,12 @@ conpty-pair:
 # a darwin-only file, so other systems' builds are the same with it.
 OVERLAY = case "$$(go env GOROOT)" in "$$(go env GOMODCACHE)"*) F="";; *) F=$$(sh build/darwin/footprint-overlay.sh .overlay) || exit 1;; esac;
 
+# The desktop app's release builds link the copies of Wails and go-toast
+# build/leandeps.sh makes, through its -modfile ($$M): each leaves out a
+# call of reflect that kept every exported method in the app (~9MB on
+# Windows and macOS, TestNothingKeepsEveryMethod).
+LEANDEPS = M=$$(sh build/leandeps.sh .leandeps) || exit 1;
+
 build:
 	$(OVERLAY) go build $$F -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
 
@@ -69,7 +78,7 @@ cli:
 	$(OVERLAY) CGO_ENABLED=0 go build $$F -tags "nogui $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
 
 build-release: assets-pack
-	$(OVERLAY) go build $$F -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
+	$(OVERLAY) $(LEANDEPS) go build $$M $$F -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
 
 install:
 	go install -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" .
@@ -82,10 +91,15 @@ test:
 UI_TESTS = $(wildcard internal/gui/tests/*.test.cjs)
 # Files are independent and run in parallel; 1 diagnoses a flaky one.
 UI_TEST_CONCURRENCY ?= 2
+# A test that never ends fails after this, and its file's process exits
+# with it, browsers and all: one hung file once held a machine's suite
+# lock for 8h (#8534). The longest test seen in a whole suite under load
+# took ~10 minutes; a test's own timeout option still wins.
+UI_TEST_TIMEOUT ?= 1800000
 
 test-ui:
 	@test -n "$(UI_TESTS)" || { echo "no GUI tests found under internal/gui/tests" >&2; exit 1; }
-	node --test --test-concurrency=$(UI_TEST_CONCURRENCY) $(UI_TESTS)
+	node --test --test-concurrency=$(UI_TEST_CONCURRENCY) --test-timeout=$(UI_TEST_TIMEOUT) --test-force-exit $(UI_TESTS)
 
 # macOS bundle: menu bar app with no Dock icon (LSUIElement).
 # Note: Assets.car is omitted unless built by actool so macOS renders our custom
@@ -124,6 +138,7 @@ package-linux: release-linux
 icons:
 	@go run build/icon/gen.go tray internal/gui/tray.png
 	@go run build/icon/gen.go tray-flap internal/gui/trayflap
+	@go run build/icon/gen.go tray-linux internal/gui/traylinux
 	@# Windows draws an app's icon to the edges of its square: the exe's
 	@# icon group (build/windows/winres.json) and the tray's .ico
 	@for s in 16 20 24 32 40 48 64 128 256; do \
@@ -175,10 +190,10 @@ release-windows: assets-pack conpty-pair
 	@mkdir -p dist
 	@go run github.com/tc-hib/go-winres@v0.3.3 make --in build/windows/winres.json --arch amd64,arm64 --out rsrc \
 		--file-version "$(or $(WINVER),0.0.0)" --product-version "$(or $(WINVER),0.0.0)"
-	@for arch in amd64 arm64; do \
+	@$(LEANDEPS) for arch in amd64 arm64; do \
 		echo "  windows/$$arch (app)"; \
 		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -buildvcs=false -ldflags="-s -w" -o internal/update/launcher-$$arch.com ./internal/update/launcher || exit 1; \
-		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -tags production,comlauncher,packedassets,conptypair,$(LEAN) -trimpath -ldflags="$(LDFLAGS) -H windowsgui" -o dist/magpie-windows-$$arch.exe . || exit 1; \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build $$M -tags production,comlauncher,packedassets,conptypair,$(LEAN) -trimpath -ldflags="$(LDFLAGS) -H windowsgui" -o dist/magpie-windows-$$arch.exe . || exit 1; \
 	done; rm -f rsrc_windows_*.syso internal/update/launcher-*.com
 
 # The desktop app for Linux links GTK 3 and WebKitGTK 4.1 through cgo, so it
@@ -186,10 +201,10 @@ release-windows: assets-pack conpty-pair
 release-linux: assets-pack
 	@mkdir -p dist
 	@echo "  linux/$(shell go env GOARCH) (app)"
-	@go build -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-linux-$(shell go env GOARCH) .
+	@$(LEANDEPS) go build $$M -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-linux-$(shell go env GOARCH) .
 
 clean:
-	rm -rf magpie bittunnel magpie.exe magpie.app BitTunnel.app dist .overlay internal/gui/assets.zip rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
+	rm -rf magpie bittunnel magpie.exe magpie.app BitTunnel.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
 
 # Development: the UI is served from internal/gui/assets and the window
 # reloads itself when a file there is saved. With fswatch installed, the

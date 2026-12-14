@@ -284,6 +284,11 @@ type Record struct {
 	// /v1/magpie/usage/requests leave it out. "" for a row kept before it
 	// was recorded, a call a client reported, or magpie's own.
 	ClientIP string `json:"client_ip,omitempty"`
+	// ClientFwd is the client the proxy at ClientIP said it passed on (a
+	// forwarding header's address): shown beside ClientIP as the proxy's
+	// word, never judged by, and kept and left out wherever ClientIP is.
+	// "" for a request no proxy passed on.
+	ClientFwd string `json:"client_fwd,omitempty"`
 	// Local is true only for verified loopback gateway requests. It is used
 	// for local-session deduplication, never persisted or exported.
 	Local bool `json:"-"`
@@ -545,7 +550,8 @@ func AgentOf(ua string) string {
 			return k.ID
 		}
 	}
-	if libraries[l] {
+	browser := l == "mozilla" && len(ua) > len(name) && ua[len(name)] == '/'
+	if browser || libraries[l] {
 		// an SDK's own User-Agent first, the app's after it: DSH's Gemini
 		// route goes out as "google-genai-sdk/2.32.0 gl-node/v25.8.2,
 		// deepseek-harness/0.2.2-rc.5 (+https://…) dsh-profile/headless"
@@ -553,7 +559,7 @@ func AgentOf(ua string) string {
 			return id
 		}
 	}
-	if name == "" {
+	if name == "" || browser {
 		return "other"
 	}
 	return name
@@ -1034,14 +1040,14 @@ func (t *Totals) addFrom(row Row, price *catalog.Price) {
 			t.Rates = t.Rates.withSpeed(n, w)
 		}
 	}
-	if r.Input+r.Output == 0 {
+	if !r.billable() {
 		return
 	}
-	if price == nil {
+	if !r.pricedBy(price) {
 		t.Unpriced++
 		return
 	}
-	t.Cost += r.CostAt(*price)
+	t.Cost += r.costBy(price)
 }
 
 // LoopErrType is a record's ErrType for a reply magpie ended because the
@@ -1145,8 +1151,8 @@ func (g *Group) addOwn(r Record, price *catalog.Price) {
 		g.Own.Calls++
 	}
 	g.Own.Tokens += r.Input + r.Output
-	if price != nil && r.Input+r.Output > 0 {
-		g.Own.Cost += r.CostAt(*price)
+	if r.pricedBy(price) {
+		g.Own.Cost += r.costBy(price)
 	}
 }
 

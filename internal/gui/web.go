@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/gzhttp"
+	"github.com/klauspost/compress/gzip"
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/plugin"
@@ -294,7 +295,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 	}
 	signIn := func(rw http.ResponseWriter, r *http.Request, back string) {
 		setCookie(rw, r)
-		http.Redirect(rw, r, back, http.StatusSeeOther)
+		http.Redirect(rw, r, webMountPath()+back, http.StatusSeeOther)
 	}
 	// passkeys sign in to the key as pasting it does (passkey.go)
 	pk := &passkeyPage{key: key}
@@ -359,15 +360,15 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			}
 			c, back, err := pk.signIn(rw, r)
 			if err != nil {
-				log.Printf("magpie web: a passkey sign-in from %s was turned away: %v", r.RemoteAddr, err)
+				log.Printf("magpie web: a passkey sign-in from %s was turned away: %v", gateway.PeerText(r), err)
 				rw.Header().Set("Content-Type", "application/json")
 				rw.WriteHeader(http.StatusUnauthorized)
 				json.NewEncoder(rw).Encode(map[string]string{"error": err.Error()})
 				return
 			}
-			log.Printf("magpie web: %s signed in with the passkey %q", r.RemoteAddr, c.Name)
+			log.Printf("magpie web: %s signed in with the passkey %q", gateway.PeerText(r), c.Name)
 			setCookie(rw, r)
-			writeJSON(rw, map[string]string{"back": back})
+			writeJSON(rw, map[string]string{"back": webMountPath() + back})
 			return
 		}
 		// A browser can hold more than one cookie of this name (one set
@@ -413,7 +414,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			http.Error(rw, lead+why, http.StatusUnauthorized)
 			return
 		}
-		log.Printf("magpie web: turned away %s from %s: %s", r.URL.Path, r.RemoteAddr, short)
+		log.Printf("magpie web: turned away %s from %s: %s", r.URL.Path, gateway.PeerText(r), short)
 		webTurnedAwayAt(rw, r, r.URL.RequestURI(), why, where, pk)
 	})
 }
@@ -469,7 +470,8 @@ func webTurnedAwayAt(rw http.ResponseWriter, r *http.Request, back, why, where s
 	if pk != nil && pk.hasAny() {
 		passkey = webPasskeyPart
 	}
-	fmt.Fprintf(rw, webTurnedAwayPage, webLogo(), html.EscapeString(why), webSignInPath, html.EscapeString(where), html.EscapeString(back), passkey)
+	mount := html.EscapeString(webMountPath())
+	fmt.Fprintf(rw, webTurnedAwayPage, webLogo(), html.EscapeString(why), mount, mount+webSignInPath, html.EscapeString(where), html.EscapeString(back), passkey)
 }
 
 // webPasskeyPart is the sign-in page's passkey button, hidden until its
@@ -477,7 +479,7 @@ func webTurnedAwayAt(rw http.ResponseWriter, r *http.Request, back, why, where s
 // what it needs where it can't. The form's back is where it returns to.
 const webPasskeyPart = `<div class="pk"><button type="button" id="pk" class="alt" hidden>Sign in with passkey</button><p id="pkno" class="note" hidden></p><p id="pkerr" class="note err" hidden></p></div>
 <script>(function(){
-var b=document.getElementById('pk'),no=document.getElementById('pkno'),er=document.getElementById('pkerr'),h=location.hostname;
+var b=document.getElementById('pk'),no=document.getElementById('pkno'),er=document.getElementById('pkerr'),h=location.hostname,mount=document.querySelector('form').dataset.mount;
 if(/^[0-9.]+$/.test(h)||h.indexOf(':')>=0||h.charAt(0)==='['||!window.isSecureContext){no.textContent='Passkeys need https at a name: open this page through tailscale serve, a proxy with TLS, or MAGPIE_TLS_CERT.';no.hidden=false;return}
 if(!window.PublicKeyCredential||!navigator.credentials)return;
 function enc(a){a=new Uint8Array(a);var s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -487,12 +489,12 @@ b.hidden=false;
 b.onclick=async function(){
 say('');b.disabled=true;
 try{
-var r=await fetch('` + passkeyOptionsPath + `',{method:'POST'}),o=await r.json();
+var r=await fetch(mount+'` + passkeyOptionsPath + `',{method:'POST'}),o=await r.json();
 if(!r.ok)throw new Error(o.error||r.statusText);
 var c=await navigator.credentials.get({publicKey:{challenge:dec(o.challenge),rpId:h,timeout:o.timeout,userVerification:o.userVerification}});
 if(!c)return;
 var back=document.querySelector('input[name=back]').value;
-r=await fetch('` + passkeySignInPath + `',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,clientDataJSON:enc(c.response.clientDataJSON),authenticatorData:enc(c.response.authenticatorData),signature:enc(c.response.signature),back:back})});
+r=await fetch(mount+'` + passkeySignInPath + `',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,clientDataJSON:enc(c.response.clientDataJSON),authenticatorData:enc(c.response.authenticatorData),signature:enc(c.response.signature),back:back})});
 o=await r.json();
 if(!r.ok)throw new Error(o.error||r.statusText);
 location.replace(o.back||'/');
@@ -534,7 +536,7 @@ button:disabled{opacity:.6;cursor:default}
 </style></head>
 <body><main><div class="brand">%s<span>magpie</span></div>
 <div class="card"><h1>Sign in</h1><p class="why">%s</p>
-<form method="post" action="%s"><label for="key">Paste the key, %s:</label><input type="hidden" name="back" value="%s"><div class="row"><input type="password" id="key" name="key" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></div></form>%s</div></main></body></html>`
+<form method="post" data-mount="%s" action="%s"><label for="key">Paste the key, %s:</label><input type="hidden" name="back" value="%s"><div class="row"><input type="password" id="key" name="key" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></div></form>%s</div></main></body></html>`
 
 // webLogo is the brand's bird as index.html draws it, read once from the
 // build's own index.html so the two never differ; "" when it can't be found.
@@ -587,6 +589,20 @@ func PageAt() string {
 		return ""
 	}
 	return strings.TrimRight(u.String(), "/")
+}
+
+// webMountPath is the escaped public path a reverse proxy strips before
+// forwarding requests. A redirect must put it back.
+func webMountPath() string {
+	u, err := url.Parse(PageAt())
+	if err != nil {
+		return ""
+	}
+	mount := strings.TrimRight(u.EscapedPath(), "/")
+	if strings.HasPrefix(mount, "//") {
+		return ""
+	}
+	return mount
 }
 
 // LANAddrs are this computer's addresses on the local network, for the
@@ -700,22 +716,47 @@ func ownPageCheck() func(*http.Request) error {
 // asked for again with it, the file is still a 304. A few bytes of padding
 // keyed to the content keep a response's compressed size from telling
 // exactly what it holds (BREACH): the page carries keys.
+//
+// The API's answers are compressed statelessly (webAPILevel). A page
+// polls them every few seconds, and a pooled writer at the usual level
+// holds about 1 MB that every garbage collection lets go of; with one
+// every few seconds, most answers built that megabyte again (5x the
+// time of compressing with one kept). A stateless writer builds ~1 KB,
+// and JSON comes out at about a sixth of its size instead of an eighth.
+// The scripts, asked for once and then answered 304, keep the usual
+// level: app.js is a fifth smaller with it.
 func webCompressed(next http.Handler) http.Handler {
-	wrap, err := gzhttp.NewWrapper(
-		gzhttp.ContentTypeFilter(compressible),
-		gzhttp.SuffixETag(gzipETag),
-		gzhttp.RandomJitter(32, 0, false),
-	)
+	wrap, err := webGzip(gzip.DefaultCompression)
 	if err != nil {
 		return next
 	}
-	gz := wrap(next)
+	api, err := webGzip(webAPILevel)
+	if err != nil {
+		return next
+	}
+	gz, gzAPI := wrap(next), api(next)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if tag := r.Header.Get("If-None-Match"); strings.Contains(tag, gzipETag+`"`) {
 			r.Header.Set("If-None-Match", strings.ReplaceAll(tag, gzipETag+`"`, `"`))
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			gzAPI.ServeHTTP(rw, r)
+			return
+		}
 		gz.ServeHTTP(rw, r)
 	})
+}
+
+// webAPILevel is how the API's answers are compressed (webCompressed).
+const webAPILevel = gzip.StatelessCompression
+
+func webGzip(level int) (func(http.Handler) http.HandlerFunc, error) {
+	return gzhttp.NewWrapper(
+		gzhttp.CompressionLevel(level),
+		gzhttp.ContentTypeFilter(compressible),
+		gzhttp.SuffixETag(gzipETag),
+		gzhttp.RandomJitter(32, 0, false),
+	)
 }
 
 // gzipETag ends the ETag of a gzipped response.

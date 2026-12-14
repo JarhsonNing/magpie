@@ -93,9 +93,58 @@ func t3AgyDirsIn(base string) []string {
 	return out
 }
 
+// agySource is an agy data folder the Sessions page lists: whether its
+// conversations are read only, the prefix their ids take, and the folder
+// the page names for it when not dir itself (one of Orca's chats' slots
+// goes by the folder of them all).
+type agySource struct {
+	dir, prefix, shown string
+	readOnly           bool
+}
+
+// agySources are the folders whose conversations the Sessions page
+// lists: agy's own (AgyDir), each isolated account Cindy gives agy
+// (cindyAgyDirs) and each folder Orca runs agy in for its chats
+// (orcaAgyDirs). Cindy's and Orca's are read only: their account state
+// belongs to the app, and agy's usual --conversation would open its own
+// folder. Cindy's are read only while Cindy's sessions are read too, as
+// what is in them is Cindy's (cindyRan), and their ids take a prefix of
+// the account's, as Cindy copies one conversation into several accounts.
+// Orca's keep agy's own ids: Orca moves a conversation into the folder
+// of the chat that resumes it, and finds it again by that id.
+func agySources() []agySource {
+	out := []agySource{{dir: AgyDir()}}
+	if Reads("cindy") {
+		for _, d := range cindyAgyDirs() {
+			out = append(out, agySource{dir: d, prefix: cindyAgyPrefix(d), readOnly: true})
+		}
+	}
+	for _, d := range orcaAgyDirs() {
+		out = append(out, agySource{dir: d, shown: orcaAgyShown(d), readOnly: true})
+	}
+	return out
+}
+
+// agySessionDirs are the folders of agySources.
+func agySessionDirs() []string {
+	src := agySources()
+	out := make([]string, len(src))
+	for i, s := range src {
+		out[i] = s.dir
+	}
+	return out
+}
+
+// agyCallOnlyDirs are ACP folders outside the CLI's resumable sessions:
+// the default ACP server's folder (#8355) and each T3 Code profile's
+func agyCallOnlyDirs() []string {
+	dirs := []string{filepath.Join(filepath.Dir(AgyDir()), "antigravity-acp")}
+	return append(dirs, t3AgyDirs()...)
+}
+
 // agyDataDirs are the folders agy keeps conversations in on this computer:
-// its own (AgyDir) and each T3 Code profile's (t3AgyDirs).
-func agyDataDirs() []string { return append([]string{AgyDir()}, t3AgyDirs()...) }
+// those the Sessions page lists (agySessionDirs) and its ACP call sources
+func agyDataDirs() []string { return append(agySessionDirs(), agyCallOnlyDirs()...) }
 
 // agyCallFiles are each conversation's transcript_full.jsonl, in every
 // folder agy keeps them in (agyDataDirs). A file's size and time take in
@@ -106,7 +155,16 @@ func agyCallFiles() []file {
 		return nil
 	}
 	var out []file
-	for _, d := range agyDataDirs() {
+	for _, src := range agySources() {
+		fs := agyTranscripts(src.dir)
+		if src.prefix != "" {
+			for j := range fs {
+				fs[j].key = "agy:" + src.prefix + strings.TrimPrefix(fs[j].key, "agy:")
+			}
+		}
+		out = append(out, fs...)
+	}
+	for _, d := range agyCallOnlyDirs() {
 		out = append(out, agyTranscripts(d)...)
 	}
 	for i := range out {
@@ -324,7 +382,7 @@ func agyCall(st *callFile, s agyStep) (Call, bool) {
 	if err != nil {
 		return Call{}, false
 	}
-	c := Call{Agent: "agy", Time: t, Session: st.Session, Tokens: Tokens{Input: *s.Input, Output: *s.Output}}
+	c := Call{Agent: "agy", Time: t, Session: st.Session, File: st.Path, Tokens: Tokens{Input: *s.Input, Output: *s.Output}}
 	if s.CacheRead != nil {
 		c.CacheRead = *s.CacheRead
 	}

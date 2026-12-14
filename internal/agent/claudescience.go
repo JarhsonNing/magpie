@@ -59,17 +59,18 @@ const scienceVar = "ANTHROPIC_BASE_URL"
 var scienceBin = func() string {
 	scienceSeen.Lock()
 	defer scienceSeen.Unlock()
-	if time.Since(scienceSeen.at) > 30*time.Second {
-		home, _ := os.UserHomeDir()
-		scienceSeen.bin, scienceSeen.at = findScience(home), time.Now()
+	// kept for its home: another home (a test's) is looked at anew
+	home, _ := os.UserHomeDir()
+	if home != scienceSeen.home || time.Since(scienceSeen.at) > 30*time.Second {
+		scienceSeen.bin, scienceSeen.home, scienceSeen.at = findScience(home), home, time.Now()
 	}
 	return scienceSeen.bin
 }
 
 var scienceSeen struct {
 	sync.Mutex
-	bin string
-	at  time.Time
+	bin, home string
+	at        time.Time
 }
 
 // findScience is where claude-science is installed for home: in the Mac
@@ -186,6 +187,11 @@ func scienceHere() *scienceHost {
 		id:  ScienceID,
 		bin: func() string { return scienceBin() },
 		run: func(bin, gw string, args ...string) ([]byte, error) {
+			// its CLI reaches the daemon running on this machine, which
+			// the preview's copy doesn't hold (disconnectDryRun)
+			if disconnectDryRun.Load() {
+				return nil, errPreviewLive
+			}
 			var env []string
 			if len(args) > 0 && args[0] == "serve" {
 				env = scienceEnv(gw)

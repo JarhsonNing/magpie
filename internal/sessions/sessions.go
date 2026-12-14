@@ -122,7 +122,7 @@ type Session struct {
 	// Gateway: seen only through magpie's gateway, with no file of the
 	// agent's on this computer (external.go)
 	Gateway       bool          `json:"gateway,omitempty"`
-	Agent         string        `json:"agent"` // magpie agent id: claude, codex, opencode, pi, omp, zcode, dsh, cline, qoder, qoder-cn, grok, workbuddy, workbuddy-ai, codebuddy, droid, cursor, hermes, alma, openmausbot, catpaw, liveagent, kimi, agy, dim
+	Agent         string        `json:"agent"` // magpie agent id: claude, codex, opencode, pi, omp, zcode, dsh, cline, qoder, qoder-cn, grok, workbuddy, workbuddy-ai, codebuddy, droid, cursor, hermes, alma, openmausbot, catpaw, liveagent, kimi, minimax-code, agy, dim, devin
 	ID            string        `json:"id"`
 	Cwd           string        `json:"cwd"`
 	Title         string        `json:"title"` // the name it was given, else the agent's own title, else the first prompt
@@ -152,6 +152,10 @@ type Session struct {
 	// Subagents are the conversations its agent started inside it, each
 	// read with SubagentTranscript (subagents.go)
 	Subagents []Subagent `json:"subagents,omitempty"`
+	// Whole is the session summed with its subagents that are sessions of
+	// their own (Codex's threads), set by a listing on one that has some
+	// (whole.go). Tokens, Cost and Models above stay the session's own.
+	Whole *Whole `json:"whole,omitempty"`
 	// WSL is the WSL distro the session ran in, its files read through
 	// \\wsl.localhost (see wsl.go); "" for this computer's own
 	WSL string `json:"wsl,omitempty"`
@@ -215,9 +219,12 @@ const All = 5000
 // state is what one file's parse has come to, enough to read on from Off.
 type state struct {
 	// the agent whose file it is, for its parseVersions
-	Agent     string            `json:"agent,omitempty"`
-	Codex     *codexUsageState  `json:"-"`
-	parsePath string            // the file read: a Codex fork's parent, a Pi subagent's lead (piLeadID)
+	Agent string           `json:"agent,omitempty"`
+	Codex *codexUsageState `json:"-"`
+	// the file parseRead reads, while it reads it (pathRead): a Codex
+	// fork's parent, a Pi subagent's lead (piLeadID). A pointer, nil past
+	// the read, for the 8 bytes that take a state to the 320-byte size class.
+	parsePath *string
 	Claude    *claudeUsageState `json:"claude,omitempty"`
 	Head      digest            `json:"head,omitzero"`
 	// int32 beside CdRead: the head is headLen bytes at most, and the 8 bytes
@@ -243,15 +250,10 @@ type state struct {
 	// Claude Code: the entrypoint its first line naming one says, which
 	// tells a session Claude Desktop's Code tab ran (desktopEntrypoint)
 	Entry string `json:"entry,omitempty"`
-	// Claude Code: the message last counted, whose later lines repeat it,
-	// and the day it was counted on
-	Msg      string `json:"msg,omitempty"`
-	MsgModel string `json:"msg_model,omitempty"`
-	MsgUse   Tokens `json:"msg_use"`
-	MsgDay   string `json:"msg_day,omitempty"`
-	// Codex: the model in use, and its running total (input with cache) last seen
-	Model string  `json:"model,omitempty"`
-	Total *Tokens `json:"total,omitempty"`
+	// what only one agent's files have (AgentOnly), nil for the rest
+	*AgentOnly
+	// Codex: the model in use
+	Model string `json:"model,omitempty"`
 	// Codex: the model_provider its session_meta names (codex_provider.go)
 	Provider string `json:"provider,omitempty"`
 	// what few files have, nil for a file with none of it (StateMore)
@@ -275,13 +277,9 @@ type StateMore struct {
 	Custom                string            `json:"custom,omitempty"` // the name the user gave it
 	First                 string            `json:"first,omitempty"`  // the first message, when no prompt looked typed
 	Convs                 []string          `json:"convs,omitempty"`  // the gateway's ids for its requests (dshConvs)
-	// Claude Code subagent: what it was asked (its first user line, as
-	// ccTask reads it), and the agent-<id>.meta.json beside it. Kept with
-	// the file's state, so a restart opens neither again for each of
-	// thousands of subagent files (shangyuan0818 on X).
-	Task     string     `json:"task,omitempty"`
-	TaskRead bool       `json:"task_read,omitempty"`
-	SubMeta  *ccSubMeta `json:"sub_meta,omitempty"`
+	// Claude Code: before a fork subagent's first prompt, where its
+	// assistant messages copy the parent's reply (fork-context-ref)
+	ForkHead bool `json:"fork_head,omitempty"`
 	// ResponseIDs are the ids of the replies its own requests got, as the
 	// gateway wrote them on its routes and the agent kept them with the
 	// reply (dsh's replay state): they name a request after the fact, where
@@ -323,6 +321,91 @@ type StateMore struct {
 	Dsh *dshCarry `json:"dsh,omitempty"`
 	// Cline: the messages file its counts were read from
 	Cline *clineCarry `json:"cline,omitempty"`
+	// WorkBuddy: the time of the reply Msg counted, to take back its
+	// share in peak hours with it (useAt)
+	MsgAt time.Time `json:"msg_at,omitzero"`
+	// Antigravity: the response ids and usage that other databases may copy.
+	AntigravityCalls []agAppUsage `json:"antigravity_calls,omitempty"`
+}
+
+// AgentOnly is what only one agent's files have. A history's every file
+// keeps its state, and these sat in it or in StateMore for all of them:
+// WorkBuddy's 88 bytes of BuddyMsg in every state (416 bytes, now 320:
+// TestStateFitsItsSizeClass), and a Claude Code subagent's three fields,
+// for which ~10k of a long history's ~12k StateMores were made, 448
+// bytes each, holding nothing else. Embedded, so the cache's JSON keeps
+// its keys; read through only, written through ownOnly.
+type AgentOnly struct {
+	// Claude Code subagent: what it was asked (its first user line, as
+	// ccTask reads it), and the agent-<id>.meta.json beside it. Kept with
+	// the file's state, so a restart opens neither again for each of
+	// thousands of subagent files (shangyuan0818 on X).
+	Task     string     `json:"task,omitempty"`
+	TaskRead bool       `json:"task_read,omitempty"`
+	SubMeta  *ccSubMeta `json:"sub_meta,omitempty"`
+	// WorkBuddy: the message last counted, read through lastMsg
+	*BuddyMsg
+}
+
+// none: o holds nothing (TestAgentOnlyNoneKnowsEveryField).
+func (o *AgentOnly) none() bool {
+	return o == nil || o.Task == "" && !o.TaskRead && o.SubMeta == nil && o.BuddyMsg == nil
+}
+
+// noOnly is what only gives for a state with none: read, never written.
+var noOnly AgentOnly
+
+// only is s's AgentOnly to read: an empty one when s has none.
+func (s *state) only() *AgentOnly {
+	if s.AgentOnly != nil {
+		return s.AgentOnly
+	}
+	return &noOnly
+}
+
+// ownOnly is s's AgentOnly to write, made when s has none.
+func (s *state) ownOnly() *AgentOnly {
+	if s.AgentOnly == nil {
+		s.AgentOnly = &AgentOnly{}
+	}
+	return s.AgentOnly
+}
+
+// BuddyMsg is a WorkBuddy file's message last counted, whose later lines
+// repeat it, and the day it was counted on; written through ownMsg.
+type BuddyMsg struct {
+	Msg      string `json:"msg,omitempty"`
+	MsgModel string `json:"msg_model,omitempty"`
+	MsgUse   Tokens `json:"msg_use"`
+	MsgDay   string `json:"msg_day,omitempty"`
+}
+
+// noMsg is what lastMsg gives for a state with none: read, never written.
+var noMsg BuddyMsg
+
+// lastMsg is s's BuddyMsg to read: an empty one when s has none.
+func (s *state) lastMsg() *BuddyMsg {
+	if s.AgentOnly != nil && s.AgentOnly.BuddyMsg != nil {
+		return s.AgentOnly.BuddyMsg
+	}
+	return &noMsg
+}
+
+// ownMsg is s's BuddyMsg to write, made when s has none.
+func (s *state) ownMsg() *BuddyMsg {
+	o := s.ownOnly()
+	if o.BuddyMsg == nil {
+		o.BuddyMsg = &BuddyMsg{}
+	}
+	return o.BuddyMsg
+}
+
+// msgOf is m to embed in a state: nil when it holds nothing.
+func msgOf(m BuddyMsg) *BuddyMsg {
+	if m == (BuddyMsg{}) {
+		return nil
+	}
+	return &m
 }
 
 // noMore is what more gives for a state with none: read, never written.
@@ -356,10 +439,11 @@ func moreOf(m StateMore) *StateMore {
 func (m *StateMore) zero() bool {
 	return m == nil || m.DBRevision == "" && !m.CodexIdentityConflict && m.CodexNickname == "" &&
 		len(m.CodexSpawnNames) == 0 && len(m.CodexSpawnConflicts) == 0 && len(m.CodexAgentIDs) == 0 &&
-		len(m.CodexAgentConflicts) == 0 && m.Named == "" && m.Custom == "" && m.First == "" && m.Task == "" && !m.TaskRead && m.SubMeta == nil &&
+		len(m.CodexAgentConflicts) == 0 && m.Named == "" && m.Custom == "" && m.First == "" && !m.ForkHead &&
 		len(m.Convs) == 0 && len(m.ResponseIDs) == 0 && len(m.SeedConvs) == 0 && len(m.TurnConvs) == 0 &&
 		m.Root == "" && m.Leaf == "" && len(m.Compacts) == 0 && m.Since.IsZero() &&
-		m.Grok == nil && m.Droid == nil && m.Kimi == nil && m.Agy == nil && m.Dsh == nil && m.Cline == nil
+		m.Grok == nil && m.Droid == nil && m.Kimi == nil && m.Agy == nil && m.Dsh == nil && m.Cline == nil && m.MsgAt.IsZero() &&
+		len(m.AntigravityCalls) == 0
 }
 
 // day is one local date's share of a file: tokens by model, and the time
@@ -383,6 +467,9 @@ type day struct {
 	// skills called up, by the skill's (subagents' files included)
 	Tools  named[int] `json:"t,omitempty"`
 	Skills named[int] `json:"k,omitempty"`
+	// Peaks are the share of Models spent in a Peak's hours, by peakKey:
+	// only a model billed by the hour's (peak.go)
+	Peaks named[Tokens] `json:"p,omitempty"`
 }
 
 // routerSkill is the one skill magpie's skill router gives an agent
@@ -391,10 +478,24 @@ type day struct {
 // counted as a skill of its own: every routed use would be counted twice.
 const routerSkill = "magpie-skills"
 
+// RouterName is the name the user gave the router's skill in place of
+// routerSkill (library's SkillRouterName, qingnianxiaozhe on X), "" for
+// none: the library sets it, which sessions can't import.
+var RouterName = func() string { return "" }
+
+// isRouterSkill is whether skill is the router's: by its default name,
+// which a session from before a rename has, or the one the user gave it.
+func isRouterSkill(skill string) bool {
+	if skill == "" {
+		return false
+	}
+	return skill == routerSkill || skill == RouterName()
+}
+
 // tool counts a call of a tool, and of a skill when it calls one up; a
 // skill called up with no tool (Pi's /skill:name) has no name.
 func (s *state) tool(at time.Time, name, skill string) {
-	if skill == routerSkill {
+	if isRouterSkill(skill) {
 		skill = ""
 	}
 	if name == "" && skill == "" {
@@ -411,8 +512,9 @@ func (s *state) tool(at time.Time, name, skill string) {
 
 // routedSkill is the skill a read of path calls up through magpie's
 // skill router (library's skill_router.go): an agent given magpie-skills
-// reads a skill's SKILL.md under magpie-skills/.skills/<name>/ with its
-// file tool, not its Skill tool. "" for any other path.
+// (or the name the user gave it) reads a skill's SKILL.md under
+// magpie-skills/.skills/<name>/ with its file tool, not its Skill tool.
+// "" for any other path.
 func routedSkill(path string) string {
 	p := strings.ReplaceAll(path, `\`, "/")
 	rest, ok := strings.CutSuffix(p, "/SKILL.md")
@@ -420,7 +522,8 @@ func routedSkill(path string) string {
 		return ""
 	}
 	dir, name := pathpkg.Split(rest)
-	if name == "" || !strings.HasSuffix(dir, "/"+routerSkill+"/.skills/") {
+	entry, ok := strings.CutSuffix(dir, "/.skills/")
+	if name == "" || !ok || !isRouterSkill(pathpkg.Base(entry)) {
 		return ""
 	}
 	return name
@@ -430,11 +533,47 @@ func routedSkill(path string) string {
 const idleGap = 5 * time.Minute
 
 // dateOf is the local date of a time (in Local), "" for none.
+type cachedDay struct {
+	loc   *time.Location
+	start int64
+	end   int64
+	day   string
+}
+
+var lastDate atomic.Pointer[cachedDay]
+
 func dateOf(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.In(Local()).Format(time.DateOnly)
+	loc := Local()
+	u := t.Unix()
+	if c := lastDate.Load(); c != nil && c.loc == loc && u >= c.start && u < c.end {
+		return c.day
+	}
+	lt := t.In(loc)
+	y, m, d := lt.Date()
+	if y < 0 || y > 9999 {
+		return lt.Format(time.DateOnly)
+	}
+	var buf [10]byte
+	buf[0] = byte('0' + (y/1000)%10)
+	buf[1] = byte('0' + (y/100)%10)
+	buf[2] = byte('0' + (y/10)%10)
+	buf[3] = byte('0' + y%10)
+	buf[4] = '-'
+	buf[5] = byte('0' + m/10)
+	buf[6] = byte('0' + m%10)
+	buf[7] = '-'
+	buf[8] = byte('0' + d/10)
+	buf[9] = byte('0' + d%10)
+	day := string(buf[:])
+	start := time.Date(y, m, d, 0, 0, 0, 0, loc).Unix()
+	end := time.Date(y, m, d+1, 0, 0, 0, 0, loc).Unix()
+	if u >= start && u < end && end > start && time.Unix(start-1, 0).In(loc).Day() != d {
+		lastDate.Store(&cachedDay{loc: loc, start: start, end: end, day: day})
+	}
+	return day
 }
 
 // local is Settings' time zone as zone last read it: own is nil when none
@@ -519,9 +658,13 @@ func (s *state) clone() *state {
 	c.Codex = s.Codex.clone()
 	c.Claude = s.Claude.clone()
 	c.Models = slices.Clone(s.Models)
-	if s.Total != nil {
-		t := *s.Total
-		c.Total = &t
+	if o := s.AgentOnly; o != nil {
+		co := *o
+		if o.BuddyMsg != nil {
+			m := *o.BuddyMsg
+			co.BuddyMsg = &m
+		}
+		c.AgentOnly = &co
 	}
 	// its own StateMore: c := *s shares s's
 	if m := s.StateMore; m != nil {
@@ -531,6 +674,7 @@ func (s *state) clone() *state {
 		cm.ResponseIDs = slices.Clone(m.ResponseIDs)
 		cm.SeedConvs = slices.Clone(m.SeedConvs)
 		cm.TurnConvs = slices.Clone(m.TurnConvs)
+		cm.AntigravityCalls = slices.Clone(m.AntigravityCalls)
 		cm.CodexSpawnNames = maps.Clone(m.CodexSpawnNames)
 		cm.CodexSpawnConflicts = maps.Clone(m.CodexSpawnConflicts)
 		cm.CodexAgentIDs = maps.Clone(m.CodexAgentIDs)
@@ -543,6 +687,7 @@ func (s *state) clone() *state {
 		d := &day{Active: v.Active, Models: slices.Clone(v.Models), Prompts: v.Prompts, Replies: v.Replies}
 		d.Hours = slices.Clone(v.Hours)
 		d.Tools, d.Skills = slices.Clone(v.Tools), slices.Clone(v.Skills)
+		d.Peaks = slices.Clone(v.Peaks)
 		c.Days[i].v = d
 	}
 	return &c
@@ -622,8 +767,10 @@ type fileMore struct {
 	dim    *dimSession
 	rev    string
 	// agy: what conversation_summaries.db says of the conversation
-	agy    *agySummary
-	editor *cursorEditorMeta
+	agy *agySummary
+	// Antigravity: the usage attributed to this database for this listing.
+	antigravityUsage *state
+	editor           *cursorEditorMeta
 	// loose: a Cursor editor transcript whose chat Cursor's editor keeps
 	// no longer, read from a store that could be read (or none)
 	loose bool
@@ -687,19 +834,27 @@ func ClaudeDirs() []string { return appdir.ClaudeHomes() }
 // copied to the other) is counted under the first.
 func claudeFiles() []file {
 	dirs := ClaudeDirs()
-	switch len(dirs) {
-	case 0:
+	// and Orca's own account folders' after them, read only
+	orcaDirs, orca := orcaClaudeFiles(dirs)
+	switch {
+	case len(dirs)+len(orca) == 0:
 		return nil
-	case 1:
+	case len(dirs) == 1 && len(orca) == 0:
 		return ccFiles("claude", dirs[0])
 	}
 	// listed first, so the answer is made at its size: grown file by file
 	// it was ~1 MB a pass with a few folders, a pass every 10 s while the
 	// Sessions page is open
-	lists, n := make([][]file, len(dirs)), 0
+	dirs = slices.Clip(dirs)
+	lists, n := make([][]file, len(dirs), len(dirs)+len(orca)), 0
 	for i, d := range dirs {
 		lists[i] = ccFiles("claude", d)
 		n += len(lists[i])
+	}
+	for i, l := range orca {
+		lists = append(lists, l)
+		n += len(l)
+		dirs = append(dirs, orcaDirs[i])
 	}
 	// and the answer is the last one when it is the same
 	out := sameFiles{last: keptFiles("claude"), hint: n}
@@ -863,10 +1018,11 @@ func parallel(n, per int, one func(i int)) {
 }
 
 // ccFiles are the session files of an agent that keeps them as Claude Code
-// does, under its folder's projects/: a session's own <id>.jsonl in its
-// project's folder, its subagents' in <id>/subagents/, and the agents of
-// its workflows (ultracode) in <id>/subagents/workflows/<run>/agent-*.jsonl
-// — beside each run's journal.jsonl, which isn't a transcript.
+// does, under its folder's projects/, at any depth (eachCCFile): a
+// session's own <id>.jsonl, its subagents' in <id>/subagents/, and the
+// agents filed deeper there, as its workflows' (ultracode) in
+// <id>/subagents/workflows/<run>/agent-*.jsonl — beside each run's
+// journal.jsonl, which isn't a transcript.
 func ccFiles(agent, dir string) []file {
 	if !Reads(agent) {
 		return nil
@@ -972,45 +1128,13 @@ func listCCFiles(agent, dir string) []file {
 			ccListed.Store(dir, names.names())
 		}
 	}()
+	each := func(dir, name, sid string, main bool) {
+		path, key := names.of(dir, name, agent, sid)
+		out = append(out, file{agent: agent, key: key, path: path, main: main})
+	}
 	for _, project := range readDirectory(projects) {
-		if !dirent.IsFolder(projects, project) {
-			continue
-		}
-		root := filepath.Join(projects, project.Name())
-		for _, e := range readDirectory(root) {
-			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
-				if bridged(agent, strings.TrimSuffix(e.Name(), ".jsonl")) {
-					continue
-				}
-				path, key := names.of(root, e.Name(), agent, strings.TrimSuffix(e.Name(), ".jsonl"))
-				f := file{agent: agent, key: key, path: path, main: true}
-				out = append(out, f)
-			} else if dirent.IsFolder(root, e) && !bridged(agent, e.Name()) {
-				path := filepath.Join(root, e.Name())
-				subs := filepath.Join(path, "subagents")
-				for _, sub := range readDirectory(subs) {
-					if sub.IsDir() || !strings.HasSuffix(sub.Name(), ".jsonl") {
-						continue
-					}
-					path, key := names.of(subs, sub.Name(), agent, e.Name())
-					f := file{agent: agent, key: key, path: path}
-					out = append(out, f)
-				}
-				for _, run := range readDirectory(filepath.Join(subs, "workflows")) {
-					if !dirent.IsFolder(filepath.Join(subs, "workflows"), run) {
-						continue
-					}
-					dir := filepath.Join(subs, "workflows", run.Name())
-					for _, sub := range readDirectory(dir) {
-						if sub.IsDir() || !strings.HasPrefix(sub.Name(), "agent-") || !strings.HasSuffix(sub.Name(), ".jsonl") {
-							continue
-						}
-						path, key := names.of(dir, sub.Name(), agent, e.Name())
-						f := file{agent: agent, key: key, path: path}
-						out = append(out, f)
-					}
-				}
-			}
+		if dirent.IsFolder(projects, project) {
+			eachCCFile(agent, filepath.Join(projects, project.Name()), everySession, each)
 		}
 	}
 	same := sameFiles{last: keptFiles(key)}
@@ -1050,10 +1174,11 @@ func allFilesWith(kept *filesKept, zcode func() []file) []file {
 	}
 	fullPasses.Add(1)
 	lists := callFileLists(codexFiles())
-	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), agyFold(wslFiles("pi", "raft", "omp", "kimi", "antigravity", "agy")), zcode())
+	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
 	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
-		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), agyFiles(),
-		antigravityFiles()) // #2190
+		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), minimaxFiles(), agyFiles(),
+		antigravityFiles(), // #2190
+		devinFiles())       // cryingLiu on X
 	// each lister asked Reads already; a file listed under another
 	// agent's name is held to that agent too
 	return allowed(kept.distinct(lists...))
@@ -1147,7 +1272,7 @@ func Dirs() []string {
 	out := ClaudeDirs()
 	out = append(out, CodexDirs()...)
 	var named []os.FileInfo
-	for _, d := range []struct{ dir, sessions string }{
+	dirs := []struct{ dir, sessions string }{
 		{OpenCodeDir(), OpenCodeDir()},
 		{PiDir(), PiDir()},
 		{SlockDir(), filepath.Join(SlockDir(), "agents")},
@@ -1161,6 +1286,7 @@ func Dirs() []string {
 		{WorkBuddyAIDir(), filepath.Join(WorkBuddyAIDir(), "projects")},
 		{CodeBuddyDir(), filepath.Join(CodeBuddyDir(), "projects")},
 		{OmpDir(), filepath.Join(OmpDir(), "sessions")},
+		{StepCodeDir(), filepath.Join(StepCodeDir(), "sessions")},
 		{FactoryDir(), filepath.Join(FactoryDir(), "sessions")},
 		{CursorDir(), filepath.Join(CursorDir(), "chats")},
 		{cursorDataDir(), filepath.Join(cursorDataDir(), "projects")},
@@ -1174,8 +1300,18 @@ func Dirs() []string {
 		{KimiCodeDir(), kimiSessions()},
 		{AntigravityAppDir(), antigravityConversations()},
 		{AntigravityInsidersDir(), filepath.Join(AntigravityInsidersDir(), "conversations")},
-		{AgyDir(), filepath.Join(AgyDir(), "brain")},
-	} {
+	}
+	// the folder of Orca's chats' slots once, not each chat's
+	var shownAgy []string
+	for _, src := range agySources() {
+		if src.shown == "" {
+			dirs = append(dirs, struct{ dir, sessions string }{src.dir, filepath.Join(src.dir, "brain")})
+		} else if !slices.Contains(shownAgy, src.shown) {
+			shownAgy = append(shownAgy, src.shown)
+			dirs = append(dirs, struct{ dir, sessions string }{src.shown, src.shown})
+		}
+	}
+	for _, d := range dirs {
 		if _, err := os.Stat(d.sessions); err != nil {
 			continue
 		}
@@ -1189,10 +1325,31 @@ func Dirs() []string {
 		}
 		out = append(out, d.dir)
 	}
+	// Devin CLI's, where either of its stores is
+	for _, d := range DevinCLIDirs() {
+		if fileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
+			out = append(out, d)
+		}
+	}
 	// Cindy's Pi sessions, by their own folder: Cindy's is the app's
 	// whole data
 	for _, d := range cindySessionDirs() {
-		if _, err := os.Stat(d); err == nil {
+		for _, p := range []string{d, cindyRunsDir(d)} {
+			if _, err := os.Stat(p); err == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	// and the Codex homes it runs Codex in
+	for _, d := range cindyCodexDirs() {
+		if dirOK(filepath.Join(d, "sessions")) || dirOK(filepath.Join(d, "archived_sessions")) {
+			out = append(out, d)
+		}
+	}
+	// and the Codex and Claude Code homes of Orca's accounts
+	codex, claude := orcaFolders()
+	for _, f := range append(codex, claude...) {
+		if d := filepath.Dir(f); !slices.Contains(out, d) {
 			out = append(out, d)
 		}
 	}
@@ -1259,7 +1416,19 @@ func listCodexFiles() []file {
 	}
 	// one folder's listing is the whole of it: copied, it was ~65 MB of
 	// what eight Sessions polls allocated
-	return distinctPaths(concatKept("codex", lists...))
+	cindy := cindyCodexFiles()
+	// Orca's own homes' after the user's own, and Cindy's
+	orca := orcaCodexFiles(dirs, lists)
+	cindy = append(cindy, orca...)
+	if len(cindy) == 0 {
+		return distinctPaths(concatKept("codex", lists...))
+	}
+	// Cindy's after the user's own: a thread the user goes on with in
+	// Cindy is copied from its Codex home into Cindy's, under the same
+	// name (Cindy's copyExternalRolloutAtomically), and a copy that holds
+	// no more than the user's own is the user's own; one Cindy went on
+	// with holds the copied calls and is kept for them (distinctCodexFiles)
+	return distinctCodexFiles(distinctPaths(concatKept("codex", append(lists, cindy...)...)))
 }
 
 // CodexDirs are every Codex folder of the user's, CodexDir first.
@@ -1500,11 +1669,24 @@ func CachePath() string { return filepath.Join(filepath.Dir(catalog.CachePath())
 // 27: Factory Droid's skills (its Skill tool and /<name> prompts).
 // 28: OpenCode 2's, Cline's and dsh's tool calls and skills.
 // 29: Claude Code's entrypoint (Entry), Desktop's Code tab apart.
+// 30: a day's share of a DeepSeek model's tokens spent in peak hours
+// (day.Peaks, #8256). A file kept at 29 is read again only when it holds
+// such a model (cacheBeforePeaks).
 //
 // A change to how one agent's files are read raises that agent's
 // parseVersions instead: a raise of cacheVersion reads every file of every
 // agent again, minutes of CPU for a long history after each update (#2278).
-const cacheVersion = 29
+const cacheVersion = 30
+
+// cacheBeforePeaks is the cacheVersion before day.Peaks. Its parses hold
+// the same as 30's but for those shares, which only a model billed by the
+// hour has, so a file of its holding none stands (keepCurrent) and the
+// update reads again only the sessions of DeepSeek's models, not every
+// file of every agent.
+const cacheBeforePeaks = 29
+
+// readsVersion is whether a kept file of cacheVersion v is read.
+func readsVersion(v int) bool { return v == cacheVersion || v == cacheBeforePeaks }
 
 // parseVersions is cacheVersion for one agent's parses, 0 when not listed:
 // raised, the parses of that agent's files kept by an older magpie are read
@@ -1539,7 +1721,11 @@ const cacheVersion = 29
 // workbuddy 1, workbuddy-ai 1, codebuddy 1: a session's first prompt is
 // its <user_query> when WorkBuddy wrote it in one block with its context
 // (wbTyped).
-var parseVersions = map[string]int{"codex": 3, "zcode": 1, "dsh": 3, "antigravity": 3, "agy": 2, "pi": 1, "raft": 1, "cindy": 1, "workbuddy": 1, "workbuddy-ai": 1, "codebuddy": 1}
+// claude 1: a fork subagent's copy of its parent's reply (ForkHead).
+// dim 1: the id the gateway keys its requests by, from its first prompt
+// (Convs, DimConv).
+// antigravity 4: the calls named by a response id, for listing-wide de-duplication.
+var parseVersions = map[string]int{"codex": 3, "zcode": 1, "dsh": 3, "antigravity": 4, "agy": 2, "pi": 1, "raft": 1, "cindy": 1, "workbuddy": 1, "workbuddy-ai": 1, "codebuddy": 1, "claude": 1, "dim": 1}
 
 type cacheFile struct {
 	Version int    `json:"version"`
@@ -2060,22 +2246,41 @@ func pricer() func(string) *catalog.Price {
 }
 
 // Reset forgets the kept parses, in memory only, and closes the index of
-// what was said, so a test's HOME can go.
+// what was said, so a test's HOME can go. It is a change to what the
+// reads see, so it waits for the readings running and holds new ones off
+// (storeMu): most of what it forgets has a lock of its own, not mu, and a
+// Reset that came while a listing ran (gateway mode turned off, whose
+// forget also runs late, from ownTurned) emptied the folders and kept
+// reads under it, so that listing had none of this computer's sessions.
 func Reset() {
+	// these wait for reads that take storeMu themselves: the index's
+	// refresh (saidSessions) and readBehind
 	ForgetSaid()
+	forgetBehind()
+	storeMu.Lock()
+	defer storeMu.Unlock()
 	desktopTitles.Lock()
 	desktopTitles.names, desktopTitles.last = nil, nil
 	desktopTitles.Unlock()
+	orcaTitles.Lock()
+	orcaTitles.names, orcaTitles.stamp, orcaTitles.path, orcaTitles.mask, orcaTitles.asked = nil, "", "", 0, 0
+	orcaTitles.gen++
+	orcaTitles.Unlock()
 	directoryCache.Lock()
 	directoryCache.entries = map[string]directoryEntry{}
 	directoryCache.Unlock()
 	resetCalls()
+	forgetKeptReads()
+	forgetGoneSeen()
 	droidCallers.reset()
 	grokKinds.reset()
 	wslReset()
 	forgetHermesPrints()
+	dimForget()
 	forgetAgySummaries()
-	forgetBehind()
+	forgetThere()
+	forgetPIDesktopTitles()
+	gatewayIdentityTitles.Clear()
 	mu.Lock()
 	defer mu.Unlock()
 	saved()
@@ -2108,6 +2313,9 @@ func ListUnless(limit, made int) (out []Session, now int, same bool) {
 			aliasSession(&out[i], alias)
 		}
 	}
+	// summed after the aliases, so the whole's models are named as the
+	// sessions' are
+	rollUpSessions(out)
 	return out, now, same
 }
 
@@ -2142,6 +2350,7 @@ func listing(limit, made int) ([]Session, int, bool) {
 		return slices.Clone(out), keptList.made, false
 	}
 	price, titles = keepListing(files, limit, price, titles)
+	files = antigravityUsage(files)
 	groups := byKey(files, nil)
 	latest := make(map[string]time.Time, len(groups))
 	for _, f := range files {
@@ -2261,12 +2470,20 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 	for _, f := range fs {
 		s.ReadOnly = s.ReadOnly || f.readOnly
 	}
+	// a Codex or agy session Cindy ran is Cindy's, as its calls are
+	if (s.Agent == "codex" || s.Agent == "agy") && cindyRan(cindyRoots(), s.Agent, s.Path) {
+		s.App = "cindy"
+	}
 	s.ID = sessionID(fs)
 	s.Subs = subIDs(fs, s.ID)
 	var custom, named, first string
+	var sharedUsage bool
 	models := map[string]*Model{}
+	var peaks map[string]Tokens
 	for _, f := range fs {
-		st := cache[f.path]
+		adjusted := f.m().antigravityUsage
+		sharedUsage = sharedUsage || adjusted != nil
+		st := cmp.Or(adjusted, cache[f.path])
 		if st == nil {
 			continue
 		}
@@ -2314,15 +2531,25 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 			}
 			m.add(t)
 		}
+		for _, d := range st.Days.all() {
+			if d != nil && d.Peaks != nil {
+				peaks = peaksOf(peaks, d)
+			}
+		}
 	}
-	// the name the session goes by in its agent: one the user gave it, else
-	// Codex's thread name (session_index.jsonl), else the title the agent
-	// made, else the first prompt, else the first message
+	// the name the session goes by in its agent: one the user gave it,
+	// else Codex's thread name (session_index.jsonl), else the title the
+	// agent made, else the first prompt, else the first message. For a
+	// session Orca runs, a name the user gave it in Orca comes first, and
+	// one Orca made comes after the user's own (orcaName.over).
 	if s.Agent == "codex" && s.WSL == "" && custom == "" {
 		custom = codexTitle(s.ID)
 	}
 	if s.Agent == "claude-desktop" && s.WSL == "" {
 		custom = cmp.Or(DesktopTitles([]string{s.ID})[s.ID], custom)
+	}
+	if s.WSL == "" && orcaAgentBit(s.Agent) != 0 {
+		custom = orcaTitle(s.Agent, s.ID).over(custom)
 	}
 	s.Title = cmp.Or(custom, named, s.Title, first)
 	// in the models' order: summed in the map's, the cost came out a last
@@ -2331,8 +2558,9 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 		m := models[name]
 		if p := price(m.Model); p != nil {
 			// a sum of the session's calls of the model, at its base price:
-			// which call went over a long-context tier isn't known here
-			m.Cost, m.Priced = p.At(0).CostSplit(m.Input, m.Output, m.CacheRead, m.CacheWrite, m.CacheWrite1h), true
+			// which call went over a long-context tier isn't known here.
+			// Those made in its peak hours at what those hours bill.
+			m.Cost, m.Priced = costIn(*p, m.Model, m.Tokens, peaks), true
 			s.Cost += m.Cost
 		} else {
 			s.Unpriced++
@@ -2350,7 +2578,7 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 	if s.Last.IsZero() {
 		s.Last = fs[0].mod.Time()
 	}
-	if s.Title == "" && s.Tokens.zero() {
+	if s.Title == "" && s.Tokens.zero() && !sharedUsage {
 		return s, false // nothing was said in it
 	}
 	return s, true
@@ -2381,6 +2609,8 @@ func parserFor(agent string) sessionParser {
 		return sessionParser{grow: parseDim}
 	case "liveagent":
 		return sessionParser{whole: parseLiveAgent}
+	case "devin":
+		return sessionParser{whole: parseDevin}
 	case "opencode", "zcode":
 		return sessionParser{whole: parseOpenCode}
 	case "dsh":
@@ -2391,6 +2621,8 @@ func parserFor(agent string) sessionParser {
 		return sessionParser{grow: parseGrok}
 	case "kimi":
 		return sessionParser{grow: parseKimi}
+	case "minimax-code":
+		return sessionParser{whole: parseMiniMax}
 	case "droid":
 		return sessionParser{grow: parseDroid}
 	case "agy":
@@ -2401,7 +2633,7 @@ func parserFor(agent string) sessionParser {
 		return sessionParser{whole: parseCursor}
 	case "codex":
 		return sessionParser{line: codexBody}
-	case "pi", "raft", "cindy", "omp":
+	case "pi", "raft", "cindy", "stepcode", "omp":
 		return sessionParser{line: piParse}
 	case "workbuddy", "workbuddy-ai", "codebuddy":
 		return sessionParser{line: workbuddyLine}
@@ -2463,7 +2695,8 @@ func parseRead(f file, old *state, calls *callsRide) *state {
 	s.CdRead = parser.claude
 	s.ContentHash = prefixHash(f.path, f.size)
 	var head func([]byte) bool
-	s.Agent, s.parsePath = f.agent, f.path
+	path := f.path
+	s.Agent, s.parsePath = f.agent, &path
 	if f.agent == "codex" {
 		head = func(b []byte) bool { return codexHead(s, b, f.main) }
 	}
@@ -2494,17 +2727,26 @@ func parseRead(f file, old *state, calls *callsRide) *state {
 	}
 	if parser.claude && !f.main && err == nil && SubagentOf(f.path) != "" {
 		// read: found or not, so the parse is not read again for it
-		s.own().TaskRead = true
-		if s.more().SubMeta == nil {
+		s.ownOnly().TaskRead = true
+		if s.only().SubMeta == nil {
 			if m, ok := readCCMeta(f.path); ok {
-				s.own().SubMeta = &m
+				s.ownOnly().SubMeta = &m
 			}
 		}
 	}
 	if isBuddy(f.agent) && s.Cwd == "" {
 		workbuddyMeta(s, f.path)
 	}
+	s.parsePath = nil
 	return s
+}
+
+// pathRead is the file s is read from while parseRead reads it, else "".
+func (s *state) pathRead() string {
+	if s.parsePath == nil {
+		return ""
+	}
+	return *s.parsePath
 }
 
 // maxLine is the longest line looked at; a longer one (an image pasted
@@ -2588,7 +2830,13 @@ func scanThin(path string, off int64, head func([]byte) bool, thin func([]byte) 
 				skip = skip || !head(chunk)
 			}
 			if first && !skip && thin != nil {
-				th, thinning = thin(chunk)
+				if th, thinning = thin(chunk); thinning && kept == nil {
+					// gathered in a pooled buffer and given back grown:
+					// grown from nothing on each scan, a thinned line
+					// allocated about twice itself every time a session
+					// being written was read again
+					kept, long = takeLong(len(chunk))
+				}
 			}
 			if thinning {
 				if n > maxLine {
@@ -3048,7 +3296,26 @@ func priceOf(s settings.Settings, model string) (catalog.Price, bool) {
 	// claude-opus-4-6
 	for _, id := range []string{bare, dated.ReplaceAllString(bare, ""), provider.PricedName(bare)} {
 		if pr, ok := catalog.PricedBy(makers(id), id); ok {
+			// at DeepSeek's list price, by DeepSeek's peak hours, as Usage
+			// prices a call read from a session file (#8256)
+			pr.Peak = provider.MakerPeak(id, pr)
 			// an Antigravity role id at what Antigravity counts it at
+			return provider.AgyScoped(m, pr), true
+		}
+	}
+	// a Claude id models.dev doesn't price under its name, at Anthropic's
+	// own price as Usage counts it (MakerPrice): what Anthropic told the
+	// user's Claude Code it costs, or a Mythos at its Fable's. PricedName
+	// above gives such an id back as it is once Claude Code has priced it,
+	// and models.dev has no entry for it: Claude Code's claude-mythos-5-2
+	// sessions were unpriced here while Usage priced their calls
+	// (shangyuan0818 on X). Only a Claude id: another maker's bare id is
+	// priced by the catalog above alone, as before.
+	for _, id := range []string{bare, dated.ReplaceAllString(bare, "")} {
+		if !strings.HasPrefix(id, "claude-") {
+			continue
+		}
+		if pr, ok := provider.MakerPrice(id); ok {
 			return provider.AgyScoped(m, pr), true
 		}
 	}
@@ -3059,6 +3326,11 @@ func priceOf(s settings.Settings, model string) (catalog.Price, bool) {
 		if pr, ok := catalog.PricedBy(makers(base), base); ok {
 			return pr.Times(provider.GrokFastTimes), true
 		}
+	}
+	// the model the user said it is priced like from any provider (Usage's
+	// Set price…, Kelen_Yc on X), last, as the ledger reads it
+	if like := provider.PriceLikeIn(s, bare); like != "" {
+		return provider.MakerPrice(like)
 	}
 	return catalog.Price{}, false
 }
@@ -3105,14 +3377,27 @@ func resumeCommand(distro, agent, id, cwd, path string) string {
 	}
 	var run string
 	switch agent {
-	case "claude":
-		run = "claude --resume " + id
+	case "claude", ClaudeMagpie:
+		// claude-magpie is Claude Code on magpie's gateway, its launcher
+		// passing the arguments on (carry_claude.go). Either finds the
+		// session only in the config folder it is kept in (claude_folder.go)
+		run = agent + " --resume " + id
+		if dir := claudeResumeFolder(path); dir != "" && distro == "" {
+			home, _ := os.UserHomeDir()
+			run = ClaudeFolderLine(dir, agent, home, runtime.GOOS) + " --resume " + id
+		}
 	case "codex":
 		run = "codex resume " + id
+		if dir := codexResumeFolder(path); dir != "" && distro == "" {
+			home, _ := os.UserHomeDir()
+			run = folderLine("CODEX_HOME", dir, "codex", home, runtime.GOOS) + " resume " + id
+		}
 	case "opencode":
 		run = "opencode --session " + id
 	case "pi":
 		run = "pi --session " + id
+	case "stepcode":
+		run = "step --session " + id
 	case "cline":
 		run = "cline --id " + id
 	case "qoder":
@@ -3201,10 +3486,10 @@ func findListed(agent, id string) (Session, bool) {
 // Titles is the title of each session named by key (agent:id, as Get takes
 // it) that has its files on this computer: the name it was given, else the
 // agent's own title, else its first prompt. A key with no files, or a
-// session with no title, is left out. Desktop's local metadata can name a
-// session without its CLI transcript. The Routing page uses this too (#1293).
-// A ZCode request names its session without the sess_ prefix its database
-// gives it, so that id names the session too.
+// session with no title, is left out. Desktop's local metadata and Orca's
+// own store can name a session without its CLI transcript. The Routing
+// page uses this too (#1293). A ZCode request names its session without the
+// sess_ prefix its database gives it, so that id names the session too.
 func Titles(keys []string) map[string]string {
 	out := map[string]string{}
 	if len(keys) == 0 {
@@ -3221,6 +3506,16 @@ func Titles(keys []string) map[string]string {
 				if t, ok := zcodeTaskOf("sess_" + zcodeBareID(id)); ok && title(t.title) != "" && !ocDefaultTitle(title(t.title)) {
 					out[k] = t.title
 				}
+			}
+		}
+	}()
+	// A chat of Orca's goes by the name Orca gives it even when the CLI's
+	// own transcript is gone; one that is here was named by assembleListed,
+	// Orca's name beside the CLI's.
+	defer func() {
+		for k, n := range orcaTitlesFor(keys) {
+			if out[k] == "" {
+				out[k] = n.name
 			}
 		}
 	}()
@@ -3388,6 +3683,15 @@ func get(key string) (s Session, ok, found bool) {
 		refresh(codexFiles, files)
 		identities = codexIdentitySnapshot(codexFiles)
 		taskTitles = codexSubagentTaskTitles(codexFiles)
+	} else if fs[0].agent == "antigravity" {
+		var databases []file
+		for _, f := range files {
+			if f.agent == "antigravity" {
+				databases = append(databases, f)
+			}
+		}
+		refresh(databases, files)
+		fs = slices.DeleteFunc(antigravityUsage(databases), func(f file) bool { return f.key != key })
 	} else {
 		refresh(fs, files)
 	}

@@ -96,13 +96,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await card.locator(".tag", { hasText: w.tag }).count(), 0, "off by default");
 
       // at 420 the editor runs past the window's foot, and WebKit doesn't
-      // scroll the page's own scroller to a click: wheel it into view
+      // scroll the page's own scroller to a click: wheel it into view, above
+      // the editor's foot bar (.view-foot), which takes a click under it
       const reach = async (loc) => {
         await loc.waitFor();
         await page.mouse.move(width / 2, 600);
         for (let i = 0; i < 30; i++) {
           const b = await loc.boundingBox();
-          if (b && b.y >= 0 && b.y + b.height <= 2000) return loc;
+          const foot = await page.evaluate(() => document.querySelector(".view-foot")?.getBoundingClientRect().top ?? 2000);
+          if (b && b.y >= 0 && b.y + b.height <= foot) return loc;
           await page.mouse.wheel(0, b && b.y < 0 ? -400 : 400);
           await page.waitForTimeout(50);
         }
@@ -193,8 +195,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const missing = await page.evaluate(() => [
         "Wait", "30 s", "1 min", "2 min", "Slow to start", "slow to start", "Next after {n} without a first token",
         "Every member is waited for, however long it takes to begin answering.",
-        "A member that hasn't begun answering after {n} — no text, reasoning or tool call yet — is let go and the next one asked, before any of it reaches the agent. Let go once, it doesn't rest; let go twice in a row, its model rests on that account, a minute and longer each time, until it answers again. The last one left is always waited for. Only for streamed requests.",
+        "A member that hasn't begun answering after {n} — no text, reasoning or tool call yet — is let go and the next one asked, before any of it reaches the agent. Let go once, it doesn't rest; let go twice in a row, its model rests on that account, a minute and longer each time, until it answers again. The last one left is asked again once, on a new connection, then waited for. Only for streamed requests.",
         "{who} hadn't begun answering after {ms}, so the request went on to the next before any of it reached {agent}. Nothing is wrong with {who}, so it doesn't rest.",
+        "{who} hadn't begun answering after {ms}, so it was asked again once, on a new connection, before any of it reached {agent}, and then waited for. Nothing is wrong with {who}, so it doesn't rest.",
         "{who} hadn't begun answering after {ms}, {n} times in a row, so the request went on to the next before any of it reached {agent}. It rests {d} for {model} alone, longer each time it is slow again; its other models answer as before.",
         "In magpie", "Vendor's first token",
         "Custom", "e.g. 5", "Minutes", "min", "{v} is not a number of minutes",

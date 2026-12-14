@@ -6,6 +6,12 @@
 // shows while anything is masked, after the masked-words rows, and then
 // the providers sent unmasked (unmaskedRow).
 
+// a rule's kind as its placeholders have it (redact.RuleKind)
+function maskRuleKind(k) {
+  const x = String(k || "").trim().toUpperCase().replace(/[ .-]/g, "_").replace(/[^A-Z0-9_]/g, "").replace(/^_+|_+$/g, "");
+  return x || "CUSTOM";
+}
+
 // redactRouteRow: where a request masking would change goes instead
 // (redactRouteTo, jessyoungyu on X): Off masks it as before; a model whose
 // provider the user set to Send requests unmasked (maskRouteModels, on
@@ -380,12 +386,266 @@ function ruleBulk(s, sel) {
     try { area.setSelectionRange(...sel); } catch {}
   }
 }
+// maskSetRow: every masking setting at once (masking.Set: what is masked,
+// the words and rules, what is done when one is found, Never mask, the
+// local model), Copy here and Import… on another magpie (eachg0 on X:
+// magpies that forward through one magpie are masked once only when
+// their settings match, and only the words could be copied; Sync &
+// Backup brought every other setting along). Import replaces this
+// magpie's set, all of it or nothing, and keeps every other setting.
+// The code is the fingerprint's start, the same on two magpies that mask
+// alike. The box open, what it holds and a refusal outlive a redraw.
+let setImport = null;
+const MASK_SET_KIND = "magpie-masking";
+function maskSetRow(s, sel) {
+  const st = setImport || { text: "", err: "" };
+  const r = el("div", "row pref word-rows");
+  r.id = "maskSetRow";
+  const who = el("div", "who"), val = el("div", "val");
+  const sub = el("div", "sub", t("Copy them here and import them on another magpie, so both mask alike"));
+  if (s.maskingPrint) {
+    const code = el("code", "mask-print", s.maskingPrint.slice(0, 8));
+    code.title = t("The same on magpies that mask alike");
+    sub.append(" · ", code);
+  }
+  who.append(el("div", "name", t("All masking settings")), sub);
+  const imp = el("div", "word-import");
+  imp.hidden = !setImport;
+  const area = el("textarea", "word-import-in");
+  area.rows = 5;
+  area.spellcheck = false;
+  area.value = st.text;
+  area.placeholder = t("Paste what Copy wrote on another magpie");
+  area.setAttribute("aria-label", t("Masking settings to import"));
+  if (!redactWordsShown && CSS.supports("-webkit-text-security", "disc")) area.classList.add("words-hidden");
+  const count = el("span", "hint word-import-count");
+  const bring = el("button", "text primary", t("Import"));
+  bring.type = "button";
+  const read = () => { try { const j = JSON.parse(area.value); return j && j.kind === MASK_SET_KIND; } catch { return false; } };
+  const counted = () => {
+    const ok = read();
+    count.classList.toggle("err", !!st.err || (!ok && !!area.value.trim()));
+    count.textContent = st.err || (area.value.trim() ? (ok ? t("Replaces this magpie's masking settings") : t("Not masking settings as Copy writes them")) : "");
+    bring.disabled = !ok;
+  };
+  const close = () => { setImport = null; renderSettings(); };
+  area.oninput = () => { st.text = area.value; st.err = ""; setImport = st; counted(); };
+  const bringIn = () => {
+    if (!read()) return;
+    bring.disabled = true;
+    writingPrefs(api("masking/import", { text: area.value })).then((ns) => {
+      prefs = state.settings = ns;
+      setImport = null;
+      renderSettings();
+      status(t("Masking settings imported"), "ok");
+    }, (e) => {
+      st.err = t(e.message);
+      setImport = st;
+      statusTErr(e);
+      renderSettings();
+    });
+  };
+  area.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); bringIn(); }
+    else if (e.key === "Escape") close();
+  };
+  bring.onclick = bringIn;
+  const no = el("button", "text", t("Cancel"));
+  no.type = "button";
+  no.onclick = close;
+  const bar = el("div", "word-import-bar");
+  bar.append(count, el("span", "grow"), no, bring);
+  imp.append(area, bar);
+  counted();
+  const open = el("button", "text word-import-open", t("Import…"));
+  open.type = "button";
+  open.onclick = () => {
+    if (setImport) return close();
+    setImport = st;
+    imp.hidden = false;
+    area.focus(NO_SCROLL);
+  };
+  const out = el("button", "text word-copy", t("Copy"));
+  out.type = "button";
+  out.disabled = !s.maskingSet;
+  out.onclick = () => copy(s.maskingSet, "", out, t("Masking settings copied"));
+  val.append(open, out);
+  r.append(who, val, imp);
+  // last, after every setting it copies
+  ($("#maskActList") || $("#redactList")).append(r);
+  // typed in before a redraw, it is typed in after it
+  if (sel && setImport) {
+    area.focus(NO_SCROLL);
+    try { area.setSelectionRange(...sel); } catch {}
+  }
+}
+// renderMaskActions: Settings › Privacy's Instead of masking, what is done
+// with each kind found (redactActions), drawn by renderRedact; moved here
+// from app.js, which carries none of the redact page
+let maskActAll = false;
+function maskActKinds(s) {
+  const acts = s.redactActions || {}, first = [], rest = [];
+  const add = (k, front) => {
+    if (first.includes(k) || rest.includes(k)) return;
+    (front || acts[k] ? first : rest).push(k);
+  };
+  if (s.redact) {
+    for (const k of MASK_SECRET_KINDS) add(k, true);
+    for (const r of s.redactRules || []) add(maskRuleKind(r.kind), true);
+  }
+  if (s.redactWords?.length) add("TERM", true);
+  if (s.redactPersonal) for (const k of MASK_PERSONAL_KINDS) add(k, false);
+  // a choice kept for a kind not masked now stays in view, to be undone
+  for (const k of Object.keys(acts)) add(k, true);
+  return { first, rest };
+}
+function renderMaskActions(s) {
+  const box = $("#maskActList");
+  if (!box) return;
+  box.replaceChildren();
+  const acts = s.redactActions || {};
+  const set = (next) => writingPrefs(api("settings/redact-actions", { actions: next }))
+    .then((ns) => { prefs = ns; renderSettings(); status(t("Saved"), "ok", 1500); })
+    .catch(settingsErr);
+  const row = (name, sub, ...tools) => {
+    const r = el("div", "row pref");
+    const who = el("div", "who"), val = el("div", "val");
+    who.append(el("div", "name", name), el("div", "sub", sub));
+    val.append(...tools);
+    r.append(who, val);
+    box.append(r);
+    return r;
+  };
+  const { first, rest } = maskActKinds(s);
+  if (!first.length && !rest.length) {
+    row(t("Mask everything found"), t("Turn on Mask secrets or Mask personal data first"));
+  }
+  for (const k of maskActAll ? [...first, ...rest] : first) {
+    const now = acts[k] || "mask";
+    const r = row(maskKindName(k), t(MASK_ACT_SUB[now]),
+      segs([["mask", t("Mask")], ["warn", t("Warn")], ["block", t("Block")]], now, (v) => {
+        const next = { ...acts };
+        if (v === "mask") delete next[k]; else next[k] = v;
+        set(next);
+      }));
+    r.classList.add("mask-act");
+    r.dataset.kind = k;
+    r.querySelector(".name").prepend(maskDot(k));
+    if (now !== "mask") r.querySelector(".sub").classList.add(now === "block" ? "act-block" : "act-warn");
+  }
+  if (rest.length) {
+    const more = el("button", "text", maskActAll ? t("Show fewer") : t("Show all kinds ({n} more)", { n: rest.length }));
+    more.onclick = () => { maskActAll = !maskActAll; renderSettings(); };
+    row(t("Personal data"), t("Emails, phone numbers, names and the rest, masked unless set here"), more).classList.add("mask-act-more");
+  }
+  // Never mask's list goes under these, the redact plugin's (wordList)
+}
+
+// imageRows: the text in the images a request carries (rigentei on X),
+// read on this computer and covered where masking finds a value in it
+// (internal/imgmask), on unless turned off; Unavailable where this system
+// has no reader, so such images go as written. Holding a request back
+// for an image left unread is rare, so it sits under Advanced. While
+// nothing is masked it waits, as the model and the rules do. PP-OCR's
+// row (ocrRow) is under Advanced too, on every system (rigentei on X: it
+// was beside Text in images in Docker and under Advanced on Windows),
+// which opens of itself where nothing reads images yet, so the download
+// that makes Unavailable go is in sight; once opened or closed by hand,
+// it stays so.
+let imagesMoreOpen = null;
+function imageRows(find, s, keep, why) {
+  $("#imageReaderRow")?.remove();
+  const onOff = (on, fn) => segs([["off", t("Off")], ["on", t("On")]], on ? "on" : "off", (v) => fn(v === "on"));
+  const r = el("div", "row pref");
+  r.id = "redactImagesRow";
+  const who = el("div", "who"), val = el("div", "val");
+  who.append(el("div", "name", t("Text in images")));
+  if (why) {
+    who.append(el("div", "sub", why));
+    val.append(el("span", "static-pill", t("Off")));
+  } else {
+    if (!s.imageReader && !s.redactImagesOff) val.append(el("span", "static-pill", t("Unavailable")));
+    val.append(onOff(!s.redactImagesOff, (on) => savePrefs({ ...keep, redactImagesOff: !on })));
+  }
+  r.append(who, val);
+  find.append(r);
+  let d = $("#findMore");
+  if (!d) {
+    let inner;
+    [d, inner] = advFold({ open: (imagesMoreOpen ?? !s.imageReader) || !!s.redactImagesStrict, keep: (o) => { imagesMoreOpen = o; }, inner: "list prefs" });
+    d.id = "findMore";
+    inner.id = "findMoreList";
+    find.after(d);
+  }
+  const list = $("#findMoreList");
+  list.replaceChildren();
+  d.hidden = !!s.redactImagesOff || !!why;
+  if (d.hidden) return;
+  const h = el("div", "row pref");
+  h.id = "redactImagesStrictRow";
+  const hw = el("div", "who"), hv = el("div", "val");
+  hw.append(el("div", "name", t("Hold back requests with unread images")));
+  hv.append(onOff(!!s.redactImagesStrict, (redactImagesStrict) => savePrefs({ ...keep, redactImagesStrict })));
+  h.append(hw, hv);
+  list.append(h);
+  ocrRow(s);
+}
+// ocrRow: PP-OCR (rigentei on X), a reader for the text in images that
+// runs on this computer, downloaded once (/api/image-reader, pii's
+// ocr.go); once it is on disk images are read by it in place of the
+// system's own. Its state is read on each draw, and each second while it
+// downloads; when the reader changes, Text in images' Unavailable follows.
+let ocrState = null, ocrTimer = 0;
+function ocrRow(s) {
+  clearTimeout(ocrTimer);
+  const draw = (m, fresh) => {
+    $("#imageReaderRow")?.remove();
+    if (!m?.model || !$("#redactImagesRow")) return;
+    if (fresh && s.imageReader !== m.reader) {
+      s.imageReader = m.reader;
+      const pill = $("#redactImagesRow .static-pill");
+      if (m.reader) pill?.remove();
+      else if (!pill && !s.redactImagesOff) $("#redactImagesRow .val").prepend(el("span", "static-pill", t("Unavailable")));
+    }
+    const r = el("div", "row pref");
+    r.id = "imageReaderRow";
+    const who = el("div", "who"), val = el("div", "val");
+    let sub;
+    if (m.downloading) sub = t("Downloading the model: {done} of {total}", { done: fmtBytes(m.done || 0), total: fmtBytes(m.total || m.size) });
+    else if (m.error) sub = t("The download stopped: {error}", { error: m.error });
+    else if (m.installed) sub = t("Reads text in images ({size} on disk)", { size: fmtBytes(m.size) });
+    else sub = m.system ? t("Reads text in images in place of {reader}: {size}, downloaded once", { reader: m.system, size: fmtBytes(m.size) }) : t("Reads text in images on this computer: {size}, downloaded once", { size: fmtBytes(m.size) });
+    who.append(el("div", "name", m.name), el("div", m.downloading || m.error ? "sub say" : "sub", sub));
+    const b = el("button", "text", m.downloading ? t("Cancel") : m.installed ? t("Delete model") : t("Download"));
+    b.onclick = async () => {
+      if (m.downloading) return act("cancel");
+      if (!m.installed) return act("download");
+      const after = m.system ? t("Images are read by {reader} again.", { reader: m.system }) : t("Text in images can't be read on this computer until it is downloaded again.");
+      if (await confirmAction(t("Delete the model?"), after, t("Delete"))) act("remove");
+    };
+    val.append(b);
+    r.append(who, val);
+    $("#findMoreList")?.prepend(r);
+    clearTimeout(ocrTimer);
+    if (m.downloading) ocrTimer = setTimeout(load, 1000);
+  };
+  const got = (m) => { ocrState = m; draw(m, true); };
+  const load = () => api("image-reader").then(got).catch(() => {});
+  const act = (doing) => api("image-reader", { do: doing }).then(got).catch((e) => { statusTErr(e); load(); });
+  if (s.redactImagesOff || $("#findMore")?.hidden) return;
+  draw(ocrState);
+  load();
+}
 {
   const draw = renderRedact;
   renderRedact = function (s, keep) {
     const f = wordFocusOf();
     const ra = document.activeElement?.matches?.(".rule-import textarea") ? document.activeElement : null;
     const rsel = ra && [ra.selectionStart, ra.selectionEnd];
+    const sa = document.activeElement?.matches?.("#maskSetRow textarea") ? document.activeElement : null;
+    const ssel = sa && [sa.selectionStart, sa.selectionEnd];
     wordsRedrawing = true;
     try { draw(s, keep); } finally { wordsRedrawing = false; }
     const wl = wordList("words", s.redactWords || [], t("names, codenames, hosts"), t("Masked words"), (redactWords) => savePrefs({ ...keep, redactWords }), () => prefs?.redactWords);
@@ -424,6 +684,11 @@ function ruleBulk(s, sel) {
     ruleBulk(s, rsel);
     if (s.redact || s.redactPersonal || (s.redactWords || []).length) redactRouteRow(s);
     unmaskedRow(s);
+    maskSetRow(s, ssel);
+    // after the rules in how a value is found, waiting with them while
+    // nothing is masked
+    const find = $("#findList");
+    if (find) imageRows(find, s, keep, s.redact || s.redactPersonal ? "" : t("Turn on Mask secrets or Mask personal data first"));
   };
 }
 

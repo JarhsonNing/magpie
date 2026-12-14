@@ -49,6 +49,21 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case len(os.Args) == 3 && os.Args[1] == "tray-linux":
+		for _, size := range []int{16, 20, 22, 24, 32, 40, 44, 48, 64} {
+			file, err := os.Create(fmt.Sprintf("%s/bird-%d.png", os.Args[2], size))
+			if err == nil {
+				err = png.Encode(file, glyph(size))
+				if closeErr := file.Close(); err == nil {
+					err = closeErr
+				}
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+		return
 	case len(os.Args) == 4 && os.Args[1] == "glyph":
 		n, _ := strconv.Atoi(os.Args[2])
 		img = glyph(n)

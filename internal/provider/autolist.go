@@ -91,8 +91,8 @@ const LiveFilterEvery = "6h"
 
 // RefreshSchedule is the schedule the provider's list is fetched on, as
 // written: its user's, or else a Remote magpie's default
-// (RemoteMagpieEvery) or a live filter's (LiveFilterEvery); "" for only
-// when asked.
+// (RemoteMagpieEvery), a live filter's (LiveFilterEvery) or an OpenCode
+// Go or Zen provider's (OpenCodeListEvery); "" for only when asked.
 func (p Provider) RefreshSchedule() string {
 	if !p.ownList() {
 		return ""
@@ -103,6 +103,8 @@ func (p Provider) RefreshSchedule() string {
 			return RemoteMagpieEvery
 		case p.followsByRule():
 			return LiveFilterEvery
+		case p.openCodeCatalog() != "":
+			return OpenCodeListEvery
 		}
 	}
 	return p.RefreshEvery
@@ -158,9 +160,10 @@ func SetRefreshEvery(id, every string) error {
 	p.RefreshEvery = ""
 	if d > 0 {
 		p.RefreshEvery = strings.ToLower(strings.TrimSpace(every))
-	} else if p.IsRemoteMagpie() || p.followsByRule() {
+	} else if p.IsRemoteMagpie() || p.followsByRule() || p.openCodeCatalog() != "" {
 		// kept as said: none set is RemoteMagpieEvery for a Remote magpie,
-		// LiveFilterEvery under Free only or Best in family
+		// LiveFilterEvery under Free only or Best in family,
+		// OpenCodeListEvery at OpenCode Go or Zen
 		p.RefreshEvery = "off"
 	}
 	return Save(*p)
@@ -314,10 +317,12 @@ func refreshDueLists(ctx context.Context, now time.Time) []string {
 	// the user's own providers alone, as All lists them: only those keep a
 	// list on a schedule (ownList), and All asks every agent for its
 	// sign-in, the Claude keychain's `security` among them, each minute
-	// of an idle magpie (#3185)
-	f := load()
-	own, _ := ownOf(f)
-	for _, p := range ordered(own, f.Order) {
+	// of an idle magpie (#3185). ownStored's, parsed once until
+	// providers.json changes, not the file parsed again each minute; it is
+	// shared, so ordered sorts a copy of the list, and one fetched is
+	// fetched from a copy of its own (clone)
+	own := ownStored()
+	for _, p := range ordered(slices.Clone(own.own), own.order) {
 		every := p.RefreshInterval()
 		// a list saved before lists kept the models made for other APIs
 		// (embeddings, rerank, speech, transcriptions), or one saved by
@@ -351,6 +356,7 @@ func refreshDueLists(ctx context.Context, now time.Time) []string {
 			return asked
 		}
 		asked = append(asked, p.ID)
+		p := p.clone()
 		fctx, cancel := context.WithTimeout(ctx, time.Minute)
 		ms, dropped, taken, err := p.RefetchTaking(fctx)
 		cancel()

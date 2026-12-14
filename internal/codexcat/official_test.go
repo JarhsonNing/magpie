@@ -9,11 +9,11 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// codexDir holds the files of openai/codex rust-v0.166.0 that say what Codex
+// codexDir holds the files of openai/codex rust-v0.172.0 that say what Codex
 // sends as a model's instructions, as they are in that release:
 // models-manager/models.json (its bundled catalog) and
 // models-manager/prompt.md (its prompt for a model it doesn't know).
-const codexDir = "testdata/codex-rust-v0.166.0/"
+const codexDir = "testdata/codex-rust-v0.172.0/"
 
 // codexOwn is each bundled model's instructions as Codex reads them from
 // its models.json: model_messages.instructions_template, else the legacy
@@ -98,6 +98,11 @@ func TestThirdPartyModelsTakeCodexOwnInstructions(t *testing.T) {
 		{ID: "auto/gpt-6.1-sol", Name: "GPT-6.1-Sol"},
 		{ID: "s2a/openai/gpt-6-luna-2026-09-14", Name: "GPT-6-Luna"},
 		{ID: "relay/GPT-5.5", Name: "GPT-5.5"},
+		// #7471 (okbexx): GPT-6.2 on a relay, with no ChatGPT sign-in
+		// whose list has it, was given the prompt for a model Codex
+		// doesn't know
+		{ID: "load/gpt-6.2-astra", Name: "GPT-6.2-Astra"},
+		{ID: "workbuddy-ai/gpt-6.2-sol", Name: "GPT-6.2-Sol"},
 		{ID: "deepseek/deepseek-v4-pro", Name: "DeepSeek V4 Pro"},
 		{ID: "anthropic/claude-opus-5", Name: "Claude Opus 5"},
 		{ID: "group/gpt-6.1-sol", Name: "a group"},
@@ -107,6 +112,8 @@ func TestThirdPartyModelsTakeCodexOwnInstructions(t *testing.T) {
 		"auto/gpt-6.1-sol":                 own["gpt-6.1-sol"],
 		"s2a/openai/gpt-6-luna-2026-09-14": own["gpt-6-luna"],
 		"relay/GPT-5.5":                    own["gpt-5.5"],
+		"load/gpt-6.2-astra":               own["gpt-6.2-astra"],
+		"workbuddy-ai/gpt-6.2-sol":         own["gpt-6.2-sol"],
 		"deepseek/deepseek-v4-pro":         string(unknown),
 		"anthropic/claude-opus-5":          string(unknown),
 		"group/gpt-6.1-sol":                string(unknown),
@@ -157,5 +164,78 @@ func TestOwnEntryInstructions(t *testing.T) {
 	e = ownEntry(map[string]any{"slug": "gpt-6-astra"}, "codex/gpt-6-astra", "x", 1)
 	if e["base_instructions"] != codexOwn(t)["gpt-6-astra"] {
 		t.Error("an entry with none didn't take Codex's own for its model")
+	}
+}
+
+// wyp on Discord (Codex 0.177.3): custom/gpt-6.3-astra, newer than every
+// model in Codex's catalog, took the prompt Codex sends a model it doesn't
+// know, written for GPT-5, where gpt-6.2-astra takes GPT-6's own; copying
+// 6.2's text by hand brought back parallel tool calls. A GPT model past
+// every entry Codex has takes the newest of Codex's own texts of its
+// generation before it, of its variant first; never one of another
+// generation or a later version, and never a text magpie wrote.
+func TestNewerGPTTakesItsGenerationsText(t *testing.T) {
+	v1Home(t, `{"models":[]}`)
+	own := codexOwn(t)
+	unknown, _ := os.ReadFile(codexDir + "prompt.md")
+	got := entryBySlug(t, []catalog.Model{
+		{ID: "custom/gpt-6.3-astra", Name: "GPT-6.3-Astra"},
+		{ID: "relay/gpt-6.3-astra-2026-12-01", Name: "GPT-6.3-Astra"},
+		{ID: "relay/gpt-6.4-sol", Name: "GPT-6.4-Sol"},
+		{ID: "relay/gpt-6.1-astra", Name: "GPT-6.1-Astra"},
+		{ID: "relay/gpt-6.3-nova", Name: "GPT-6.3-Nova"},
+		{ID: "relay/gpt-5.7-sol", Name: "GPT-5.7-Sol"},
+		{ID: "relay/gpt-7-astra", Name: "GPT-7-Astra"},
+		{ID: "relay/gpt-6.3", Name: "GPT-6.3"},
+	})
+	for slug, want := range map[string]string{
+		"custom/gpt-6.3-astra":           own["gpt-6.2-astra"],
+		"relay/gpt-6.3-astra-2026-12-01": own["gpt-6.2-astra"],
+		"relay/gpt-6.4-sol":              own["gpt-6.2-sol"],
+		// a minor before the newest: the newest of its variant not after it
+		"relay/gpt-6.1-astra": own["gpt-6-astra"],
+		// a variant Codex has none of: the newest of the generation
+		"relay/gpt-6.3-nova": own["gpt-6.2-astra"],
+		"relay/gpt-5.7-sol":  own["gpt-5.6-sol"],
+		"relay/gpt-7-astra":  string(unknown),
+		"relay/gpt-6.3":      string(unknown),
+	} {
+		e := got[slug]
+		if e == nil {
+			t.Fatalf("%s: no entry", slug)
+		}
+		if e["base_instructions"] != want {
+			s, _ := e["base_instructions"].(string)
+			t.Errorf("%s: base_instructions start %.60q", slug, s)
+		}
+	}
+	if own["gpt-6.2-astra"] == string(unknown) || own["gpt-6.2-astra"] == "" {
+		t.Fatal("gpt-6.2-astra's text is not GPT-6's own")
+	}
+}
+
+// With a ChatGPT sign-in whose list has a model of the generation, its
+// entry as the account sent it is taken, with its model_messages, over the
+// bundled catalog's older one.
+func TestNewerGPTTakesTheAccountsEntry(t *testing.T) {
+	msgs := map[string]any{"instructions_template": "astra 6.2 from the account"}
+	m, _ := json.Marshal(msgs)
+	v1Home(t, `{"etag":"W/\"a\"","models":[{"slug":"gpt-6.2-astra","base_instructions":"astra 6.2 from the account","model_messages":`+string(m)+`}]}`)
+	e := entryBySlug(t, []catalog.Model{{ID: "custom/gpt-6.3-astra", Name: "GPT-6.3-Astra"}})["custom/gpt-6.3-astra"]
+	if e["base_instructions"] != "astra 6.2 from the account" || !reflect.DeepEqual(e["model_messages"], msgs) {
+		t.Errorf("got %v %v", e["base_instructions"], e["model_messages"])
+	}
+}
+
+// What magpie's own requests send the ChatGPT backend for a model no list
+// of the account's carries stays what Codex itself sends it: the prompt
+// for a model it doesn't know, not a generation's text.
+func TestOfficialStaysCodexs(t *testing.T) {
+	unknown, _ := os.ReadFile(codexDir + "prompt.md")
+	if Official("gpt-6.3-astra") != string(unknown) {
+		t.Error("Official gave gpt-6.3-astra another text than Codex's prompt for an unknown model")
+	}
+	if Official("gpt-6.2-astra") != codexOwn(t)["gpt-6.2-astra"] {
+		t.Error("Official lost gpt-6.2-astra's own text")
 	}
 }

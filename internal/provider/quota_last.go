@@ -98,6 +98,9 @@ func keepLast(q SubscriptionQuota, user string) SubscriptionQuota {
 		e.Q.AsOf = nil
 		e.Q.ReadDeferred = false
 		e.Q.ReadError = ""
+		// a stand-in for a failed reading shows no plugin card actions:
+		// the plugin names them again on its next reading
+		e.Q.Actions = nil
 		if c.m == nil {
 			c.m = map[string]lastQuota{}
 		}
@@ -150,12 +153,12 @@ func hadReading(provider, user string) bool {
 }
 
 // readDeferred is whether err says no read was made this time (allowances
-// read only when asked, a Claude account's /usage not run) rather than a
-// read that failed. A read held back by holdUnasked fails inside the
-// vendor's HTTP call, so its error carries errNotAsked wrapped: "Get
-// \"https://…\": not read yet: …".
+// read only when asked, agy-cli's and agy-tui's alike, a Claude account's
+// /usage not run) rather than a read that failed. A read held back by
+// holdUnasked fails inside the vendor's HTTP call, so its error carries
+// errNotAsked wrapped: "Get \"https://…\": not read yet: …".
 func readDeferred(err string) bool {
-	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone} {
+	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone, errAgyNotAsked, errAgyTUINotAsked} {
 		if strings.Contains(err, e.Error()) {
 			return true
 		}
@@ -183,7 +186,7 @@ func (c *lastQuotasT) reading(key string) (SubscriptionQuota, bool) {
 		if holdEnded(out, time.Time{}, now) {
 			out.Held = false
 		}
-		out.Windows = elapsed(out.Windows, now)
+		out.Windows = elapsed(out.Windows, *out.AsOf, now)
 	}
 	return out, ok
 }

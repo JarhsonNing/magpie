@@ -21,8 +21,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pelletier/go-toml/v2"
-
 	"github.com/yetone/magpie/internal/edit"
 )
 
@@ -261,6 +259,11 @@ func kimiIn(at place) *Agent {
 	get := func() string { v, _ := edit.GetTOMLTop(path, "default_model"); return v }
 	providerTable := "providers." + magpieID
 	writeMagpie := func() error {
+		// magpie's tables a magpie before 0.1.5239 left after another
+		// tool's block at the end (moshi-hook's), before it, once
+		if err := edit.LiftTOMLTables(path, []string{providerTable, kimiSecondary, kimiSecondary + ".models"}, []string{kimiModelTable}); err != nil {
+			return err
+		}
 		if err := kimiProvider(path, providerTable,
 			edit.KV{Path: "type", Value: "kimi"},
 			edit.KV{Path: "base_url", Value: at.v1()},
@@ -325,7 +328,9 @@ func kimiIn(at place) *Agent {
 		t, err := edit.GetTOMLTable(path, providerTable)
 		return err == nil && t != nil
 	}
-	return atomic(&Agent{
+	// the footer's quota (kimi_statusline.go), taken out with magpie
+	statusField := kimiStatusField(at, dir, legacy)
+	a := &Agent{
 		Telemetry: kimiTelemetry(at, path),
 		ID:        "kimi", Name: "Kimi Code", Icon: "kimi", Aliases: []string{"kimi-code", "kimi-cli"}, Spelled: prefixed,
 		// kimi-cli (Python) says KimiCLI/…; Kimi Code 2.x, kimi-code-cli/…
@@ -416,7 +421,19 @@ func kimiIn(at place) *Agent {
 				return withVia(kimiOwnOptions(path, cur["model"]), "kimi", magpieID+"/")
 			},
 		}, kimiThinkingField(path, legacy, at.cold)}, kimiSubagents(path, legacy, at.cold, joined, writeMagpie)...),
-	}, path)
+	}
+	if legacy {
+		return atomic(a, path)
+	}
+	a.Fields = append(a.Fields, statusField)
+	unwire := a.Unwire
+	a.Unwire = func() error {
+		if err := unwire(); err != nil {
+			return err
+		}
+		return statusField.Set("")
+	}
+	return atomic(a, path, filepath.Join(dir, "tui.toml"))
 }
 
 // kimiThinkingField is the thinking level Kimi Code starts its sessions
@@ -507,7 +524,7 @@ func kimiThinkingOptions(path, model string) []Option {
 		} `toml:"models"`
 	}
 	b, err := edit.Read(path)
-	if err != nil || toml.Unmarshal(edit.TrimBOM(b), &doc) != nil {
+	if err != nil || edit.UnmarshalTOML(b, &doc) != nil {
 		return static(kimiCommonLevels...)
 	}
 	m, ok := doc.Models[model]
@@ -541,6 +558,10 @@ func kimiThinkingOptions(path, model string) []Option {
 
 // kimiOwnOptions are the models of the user's own in Kimi's config: its
 // Kimi Code sign-in's and any provider they added, and the current one.
+// Each is Direct: Kimi Code asks its vendor for it itself, so its requests
+// never reach magpie or its Routing page (yingxianyu on X: a lead on
+// Kimi Code's own K3 Pro was missing there while the subagents on
+// magpie's showed).
 func kimiOwnOptions(path, cur string) []Option {
 	tables, _ := edit.TOMLTables(path)
 	seen := map[string]bool{}
@@ -559,12 +580,30 @@ func kimiOwnOptions(path, cur string) []Option {
 		if icon == "" && strings.Contains(m["provider"], "kimi") {
 			icon = "kimi"
 		}
-		out = append(out, Option{Value: k, Icon: icon})
+		out = append(out, Option{Value: k, Icon: icon, Direct: kimiDirect(path, m["provider"])})
 	}
 	if cur != "" && !seen[cur] && !strings.HasPrefix(cur, magpieID+"/") {
-		out = append([]Option{{Value: cur, Icon: modelIcon("", cur)}}, out...)
+		out = append([]Option{{Value: cur, Icon: modelIcon("", cur), Direct: "Kimi"}}, out...)
 	}
 	return group("Kimi Code", out)
+}
+
+// kimiDirect names who a model of the user's own goes to: Kimi for Kimi
+// Code's sign-in (managed:kimi-code) or a provider with no base_url of its
+// own, else the host of the provider's base_url.
+func kimiDirect(path, prov string) string {
+	if prov == "" || strings.HasPrefix(prov, "managed:") {
+		return "Kimi"
+	}
+	name := prov
+	if strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != "" {
+		name = strconv.Quote(name)
+	}
+	p, _ := edit.GetTOMLTable(path, "providers."+name)
+	if h := hostOf(p["base_url"]); h != "" {
+		return h
+	}
+	return "Kimi"
 }
 
 // kimiModelKey decodes one model key, rejecting nested tables.

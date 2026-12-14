@@ -38,12 +38,16 @@ const libraryUsage = `magpie library                     what the library gives 
                                      agent's own entry, as with the router off: for one that reads its project from the folder it starts in
   magpie library skill agents <name> <a,b…|none>
   magpie library skill router on|off   give each agent one skill, magpie-skills, that lists the library's: it reads the one a task needs
+  magpie library skill router-name <name>|--default   call that skill <name> in place of magpie-skills (lowercase letters,
+                                     digits and hyphens), in every agent at once; --default for magpie-skills again
   magpie library skill router <name> routed|direct   with the router on, list the skill there (the default) or keep it each agent's own
   magpie library skill off-here <name>   turn it off on this computer only: a sync neither carries that nor turns it back on
   magpie library skill on-here <name>    …and on again here
   magpie library skill hand-over <name…>|--all   move skills kept in ~/.agents/skills into the library's folder: the agents that read them
                                      there keep them, ticked, and you can turn each off
   magpie library skill hand-back <name>  …and back into ~/.agents/skills, where those agents read it whatever is ticked
+  magpie library skill take-over <name…>|--new   bring skills found in the agents into the library, out of ~/.agents/skills too:
+                                     each goes to the agents that had it and the agents most skills are ticked for
   magpie library skill rm <name> [--no-backup]   (skills are installed from the app's Library page)
                                      its folder goes to magpie's backups; --no-backup deletes it (a folder of yours it links to stays)
   magpie library skill rm --all [--yes] [--no-backup]   every skill out of the library and the agents (asks first; --yes doesn't)
@@ -56,8 +60,14 @@ const libraryUsage = `magpie library                     what the library gives 
   magpie library skill auto-update on|off      fetch each skill from GitHub or git again by itself when it changes there (one changed here stays)
   magpie library skill use-library <name> <agent>   an agent's own skill by that name is in the way: set it aside, link the library's
   magpie library skill keep-own <name> <agent>      …or keep the agent's, and take the agent off the library's
+  magpie library skill own-way keep|library|ask     from now on, an agent's own skill by a library skill's name is kept (the library's
+                                     not put over it, and unsaid), set aside for the library's, or asked about each time
+  magpie library skill diff <name> <path>           what differs between the library's skill and an agent's own copy at <path>
+  magpie library skill pick <name> library|<path>   the library's wins, or the agent's copy at <path> becomes the library's
+                                     (the library's kept with the backups); every agent's own copy goes to the backups
   magpie library plugin [list]       the library's plugins (Library › Claude plugins): magpie library plugin help
   magpie library plugin import <folder | owner/repo | git address> [plugin…] [agents=a,b…|none]   put a source's plugins in the library, as Library › Claude plugins does
+  magpie library plugin update|on|off|rm <plugin>, agents <plugin> a,b…|none   fetch it again, switch it, set its agents, remove it
   magpie library project …           a project folder's own skills (Library › Projects): magpie library project help
   magpie library native              what plugins Codex and Claude Code and packages Pi installed themselves declare (read only; the agent loads them)
   magpie library native copy <server> [agent]   one of their MCP servers into the library, to give to other agents (not one that works only inside its agent)
@@ -76,9 +86,10 @@ func libraryCmd(args []string) error {
 		return libraryStatus()
 	}
 	var (
-		res    *library.Result
-		err    error
-		unused string // a server just added that no agent is given
+		res      *library.Result
+		err      error
+		unused   string // a server just added that no agent is given
+		assigned bool
 	)
 	switch sub, rest := args[1], args[2:]; sub {
 	case "sync":
@@ -118,7 +129,7 @@ func libraryCmd(args []string) error {
 		}
 	case "mcp":
 		switch {
-		case len(rest) >= 3 && rest[0] == "add":
+		case len(rest) >= 3 && rest[0] == "add" && !strings.HasPrefix(rest[1], "-"):
 			var cmd, agents []string
 			var o library.ServerOpts
 			if cmd, o, err = library.SplitServerWords(rest[2:]); err != nil {
@@ -173,6 +184,7 @@ func libraryCmd(args []string) error {
 			var as []string
 			if as, err = libraryAgents(rest[2], "mcp"); err == nil {
 				res, err = library.ServerAgents(rest[1], as)
+				assigned = err == nil
 			}
 		case len(rest) == 3 && rest[0] == "local" && (rest[2] == "on" || rest[2] == "off") && !strings.HasPrefix(rest[1], "-"):
 			if res, err = library.ServerLocal(rest[1], rest[2] == "on"); err == nil && len(res.Changed) == 0 && len(res.Problems) == 0 {
@@ -221,6 +233,7 @@ func libraryCmd(args []string) error {
 			var as []string
 			if as, err = libraryAgents(rest[2], "skills"); err == nil {
 				res, err = library.SkillAgents(rest[1], as)
+				assigned = err == nil
 			}
 		case len(rest) >= 2 && rest[0] == "rm" && slices.Contains(rest[1:], "--gone"):
 			if res, err = removeGoneSkills(rest[1:]); res == nil && err == nil {
@@ -232,12 +245,22 @@ func libraryCmd(args []string) error {
 			}
 		case len(rest) == 2 && rest[0] == "router" && (rest[1] == "on" || rest[1] == "off"):
 			res, err = library.SetSkillRouter(rest[1] == "on")
+		case len(rest) == 2 && rest[0] == "router-name" && (rest[1] == "--default" || !strings.HasPrefix(rest[1], "-")):
+			name := rest[1]
+			if name == "--default" {
+				name = ""
+			}
+			res, err = library.SetSkillRouterName(name)
 		case len(rest) == 3 && rest[0] == "router" && (rest[2] == "routed" || rest[2] == "direct") && !strings.HasPrefix(rest[1], "-"):
 			res, err = library.SkillRouterHow(rest[1], rest[2] == "direct")
 		case len(rest) == 2 && (rest[0] == "off-here" || rest[0] == "on-here") && !strings.HasPrefix(rest[1], "-"):
 			res, err = library.SkillHere(rest[1], rest[0] == "on-here")
 		case len(rest) >= 2 && rest[0] == "hand-over":
 			if res, err = handOverSkills(rest[1:]); res == nil && err == nil {
+				return nil
+			}
+		case len(rest) >= 2 && rest[0] == "take-over":
+			if res, err = takeOverSkills(rest[1:]); res == nil && err == nil {
 				return nil
 			}
 		case len(rest) == 2 && rest[0] == "hand-back" && !strings.HasPrefix(rest[1], "-"):
@@ -250,6 +273,16 @@ func libraryCmd(args []string) error {
 			res, err = library.UseLibrarySkill(rest[1], rest[2])
 		case len(rest) == 3 && rest[0] == "keep-own":
 			res, err = library.KeepAgentSkill(rest[1], rest[2])
+		case len(rest) == 2 && rest[0] == "own-way":
+			res, err = library.SetSkillOwnWay(rest[1])
+		case len(rest) == 3 && rest[0] == "pick":
+			from := ""
+			if rest[2] != "library" {
+				from = copyPath(rest[2])
+			}
+			res, err = library.PickSkillCopy(rest[1], from)
+		case len(rest) == 3 && rest[0] == "diff":
+			return printSkillDiff(rest[1], copyPath(rest[2]))
 		case (len(rest) == 2 || len(rest) == 3 && rest[2] == "--replace-edits") && rest[0] == "update" && !strings.HasPrefix(rest[1], "-"):
 			// a skill changed here is updated only when asked to be, its
 			// changed version kept with the backups (#1449)
@@ -266,7 +299,10 @@ func libraryCmd(args []string) error {
 				return nil
 			}
 		case len(rest) == 1 && rest[0] == "update":
-			res, err = library.UpdateSkills()
+			// and the skills a folder taken whole added since (vizmoe42 on X)
+			if res, err = library.UpdateSkills(); err == nil && len(res.Installed) > 0 {
+				fmt.Println(green.Render("✓"), "added from their repositories:", strings.Join(res.Installed, ", "))
+			}
 		case (len(rest) == 2 || len(rest) == 3) && rest[0] == "how":
 			how, agent := rest[1], ""
 			if len(rest) == 3 {
@@ -310,7 +346,7 @@ func libraryCmd(args []string) error {
 		fmt.Println(muted.Render("  magpie library mcp agents " + unused + " <a,b…> gives it to them"))
 		return nil
 	}
-	printLibraryResult(res)
+	printLibraryResult(res, assigned)
 	return nil
 }
 
@@ -467,8 +503,10 @@ func libraryAgents(s, kind string) ([]string, error) {
 	return out, nil
 }
 
-func printLibraryResult(res *library.Result) {
-	if len(res.Changed) == 0 {
+func printLibraryResult(res *library.Result, assigned bool) {
+	if assigned && len(res.Changed) == 0 && len(res.Problems) == 0 {
+		fmt.Println(green.Render("✓"), "agent selection saved in the library")
+	} else if len(res.Changed) == 0 {
 		fmt.Println(green.Render("✓"), "every agent already has it")
 	} else {
 		fmt.Println(green.Render("✓"), "written into", strings.Join(res.Changed, ", "))
@@ -565,12 +603,13 @@ func libraryStatus() error {
 			}
 		}
 		fmt.Printf("  %s → %s\n", bold.Render("magpie")+muted.Render(" (one server in place of these, at "+v.HubPath+"<agent>)"), on(given))
-		for _, why := range []string{"no-remote", "taken", "own"} {
+		for _, why := range []string{"no-remote", "commands", "taken", "own"} {
 			if len(keep[why]) == 0 {
 				continue
 			}
 			say := map[string]string{
-				"no-remote": "reaches no MCP server over HTTP, so it keeps each server's own entry",
+				"no-remote": "keeps each server's own entry, so its servers stay when it leaves magpie's gateway",
+				"commands":  "runs only servers it starts as a command, so it keeps each server's own entry",
 				"taken":     "a library server is called magpie, so each agent keeps each server's own entry",
 				"own":       "has an MCP server called magpie of its own, so it keeps each server's own entry",
 			}[why]
@@ -753,6 +792,43 @@ func rtkCmd(args []string) error {
 	return nil
 }
 
+// takeOverSkills is magpie library skill take-over: the skills named, or
+// with --new every one found in the agents that the Library page offers
+// to take over, brought into the library's folder. Each taken over is
+// said, and where it went.
+func takeOverSkills(args []string) (*library.Result, error) {
+	names := args
+	if slices.Contains(args, "--new") {
+		if len(args) != 1 {
+			return nil, fmt.Errorf("usage:\n  %s", libraryUsage)
+		}
+		var err error
+		if names, err = library.NewFoundSkills(); err != nil {
+			return nil, err
+		}
+		if len(names) == 0 {
+			fmt.Println(muted.Render("No new skill in the agents to take over."))
+			return nil, nil
+		}
+	} else if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-") }) {
+		return nil, fmt.Errorf("usage:\n  %s", libraryUsage)
+	}
+	res, err := library.TakeOverSkills(names)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		if slices.ContainsFunc(res.Unimported, func(p library.Problem) bool { return p.What == "skill:"+n }) {
+			continue
+		}
+		fmt.Println(green.Render("✓"), n, "is in the library:", library.SkillPath(n))
+	}
+	for _, p := range res.Unimported {
+		fmt.Println(amber.Render("!"), strings.TrimPrefix(p.What, "skill:"), "stays where it was:", p.Error)
+	}
+	return res, nil
+}
+
 // handOverSkills is magpie library skill hand-over: the skills named, or
 // with --all every one the library keeps in ~/.agents/skills, moved into
 // the library's folder. Each moved is said, and where it went.
@@ -787,4 +863,55 @@ func handOverSkills(args []string) (*library.Result, error) {
 		fmt.Println(amber.Render("!"), strings.TrimPrefix(p.What, "skill:"), "stays where it was:", p.Error)
 	}
 	return res, nil
+}
+
+// copyPath is an agent's copy's path as the library lists it: absolute,
+// "~/" the home folder.
+func copyPath(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if h, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(h, rest)
+		}
+	}
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
+}
+
+// printSkillDiff prints what differs between the library's skill and an
+// agent's own copy of it, file by file (#9872): "-" the library's, "+"
+// the copy's.
+func printSkillDiff(name, path string) error {
+	ds, err := library.SkillCopyDiff(name, path)
+	if err != nil {
+		return err
+	}
+	if len(ds) == 0 {
+		fmt.Println(green.Render("✓"), "the same files")
+		return nil
+	}
+	for _, d := range ds {
+		fmt.Println(muted.Render("── " + d.Path))
+		if d.Binary {
+			fmt.Println("  (not text: the two differ)")
+			continue
+		}
+		for _, l := range d.Lines {
+			switch l.Op {
+			case "-":
+				fmt.Println(amber.Render("- " + l.Text))
+			case "+":
+				fmt.Println(green.Render("+ " + l.Text))
+			case "…":
+				fmt.Println(muted.Render("  …"))
+			default:
+				fmt.Println("  " + l.Text)
+			}
+		}
+		if d.Cut {
+			fmt.Println(muted.Render("  … (too long to show whole)"))
+		}
+	}
+	return nil
 }

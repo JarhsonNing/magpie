@@ -45,6 +45,29 @@ func TestPanelOnFirstOpen(t *testing.T) {
 	}
 }
 
+// The Mac's panel is made ahead of its first click once it has been
+// opened there, the icon opens it and lightweight mode is off; elsewhere it
+// is made at start anyway.
+func TestPanelAhead(t *testing.T) {
+	for _, c := range []struct {
+		goos, tray  string
+		used, light bool
+		want        bool
+	}{
+		{"darwin", "", true, false, true},
+		{"darwin", "panel", true, false, true},
+		{"darwin", "", false, false, false},
+		{"darwin", "window", true, false, false},
+		{"darwin", "", true, true, false},
+		{"linux", "", true, false, false},
+		{"windows", "", true, false, false},
+	} {
+		if got := panelAhead(c.goos, c.used, c.tray, c.light); got != c.want {
+			t.Errorf("panelAhead(%s, used %v, tray %q, light %v) = %v, want %v", c.goos, c.used, c.tray, c.light, got, c.want)
+		}
+	}
+}
+
 func TestMainOnFirstOpen(t *testing.T) {
 	for _, c := range []struct {
 		goos     string
@@ -181,5 +204,32 @@ func TestReentrantWindowCreationGuardsWired(t *testing.T) {
 	}
 	if !strings.Contains(string(rem), "if !h.remoteMake.begin(link, title) {") {
 		t.Error("remote_app.go missing re-entrant creation guard")
+	}
+}
+
+// The main window, already up, is asked for a page through its own
+// magpieGo, never loaded again at the address: a reload took a sheet half
+// filled in while the user signed in in the browser (gpt666666 on X). The
+// address goes as a JS string, whatever it holds; a page without
+// magpieGo loads it as before.
+func TestMainGoesThroughPage(t *testing.T) {
+	got := goJS(`/?view=providers&q=a"b</script>` + "\u2028")
+	want := `window.magpieGo ? magpieGo("/?view=providers\u0026q=a\"b\u003c/script\u003e\u2028") : location.replace("/?view=providers\u0026q=a\"b\u003c/script\u003e\u2028")`
+	if got != want {
+		t.Fatalf("goJS:\n got %s\nwant %s", got, want)
+	}
+	src, err := os.ReadFile("lightweight.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	body = body[strings.Index(body, "func (h *host) openMain("):]
+	body = body[:strings.Index(body, "\n}\n")]
+	shown := body[strings.Index(body, "h.mainMake.finish()"):]
+	if !strings.Contains(shown, "h.main.ExecJS(goJS(url))") {
+		t.Error("openMain doesn't hand a shown window's page the address (goJS)")
+	}
+	if n := strings.Count(shown, "h.main.SetURL(url)"); n != 1 || !strings.Contains(shown, `if url != "" && h.loading[h.main] {`+"\n\t\th.main.SetURL(url)") {
+		t.Error("openMain loads a window whose page has come at the address again; only one still loading may be")
 	}
 }

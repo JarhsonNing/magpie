@@ -1,6 +1,9 @@
 package gui
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Lightweight mode (settings.Lightweight, #580): a window closed — the
 // panel or the main window — has its webview let go once it has stayed
@@ -33,6 +36,21 @@ func lightStep(on, shown bool, ticks int) (int, bool) {
 // opened rather than as magpie starts: on the Mac, where a hidden panel's
 // page kept a WebContent process of its own (~67 MB) for nothing.
 func panelOnFirstOpen(goos string) bool { return goos == "darwin" }
+
+// panelAhead says whether the Mac's panel is made a moment after magpie
+// starts all the same, before the click that opens it: once it has been
+// opened on this computer (used), while the icon opens the panel, not the
+// window (tray), and lightweight mode is off (light). Made by the click,
+// the panel came up blank, its page still loading for seconds, on the
+// first click after every start, which an update is (FakeshadowzZ on X:
+// "现在总是要卡个3-4秒"). One who never opens it still has no page kept.
+func panelAhead(goos string, used bool, tray string, light bool) bool {
+	return panelOnFirstOpen(goos) && used && tray != "window" && !light
+}
+
+// panelAheadAfter is how long after magpie is ready its panel is made
+// ahead: past its start's own work, long before a click is likely.
+const panelAheadAfter = 3 * time.Second
 
 // mainOnFirstOpen says whether the main window is made the first time it is
 // shown rather than as magpie starts: on the Mac, when it starts without the
@@ -119,4 +137,14 @@ func mainClosingHides(gone bool, isMain func() bool) bool {
 		return false
 	}
 	return isMain()
+}
+
+// goJS is what the main window, already up, runs to show url: its page's
+// magpieGo (app.js), which keeps a page open at that view as it is, a
+// sheet half filled in while the user signed in in the browser too
+// (gpt666666 on X), and else loads url as SetURL did; a page from before
+// it loads url.
+func goJS(url string) string {
+	u, _ := json.Marshal(url)
+	return "window.magpieGo ? magpieGo(" + string(u) + ") : location.replace(" + string(u) + ")"
 }

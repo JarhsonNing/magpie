@@ -42,6 +42,8 @@ var OwnMCPServers = []struct{ Name, Path string }{
 	{"web-search", SearchMCPPath},
 	{"memory", MemoryMCPPath},
 	{"sessions", SessionsMCPPath},
+	{"settings", SettingsMCPPath},
+	{"mailbox", MailboxMCPPath},
 	{"artifacts", ArtifactsMCPPath},
 	{"tools", ToolsMCPPath},
 }
@@ -300,6 +302,7 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 	}
 	defer release()
 	ctx := context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, MCP: true})
+	ctx = withAdviseFor(ctx, r.Header)
 	if count != nil {
 		ctx = withSearchCount(ctx, *count)
 	}

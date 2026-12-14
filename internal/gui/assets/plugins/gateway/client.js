@@ -22,8 +22,9 @@ try { connectFolded = localStorage.getItem("magpie.gwConnectFolded") !== "0"; } 
 const expandedCalls = new Set(); // recent-call ids whose wire bodies are open
 const callBodies = new Map(); // callRow → its bodies, read when it is opened (#1521)
 // Show request content as the bodies were read (llxth1 on X): switched
-// in Settings › Privacy, the bodies read before go
-let hidRead = !!prefs?.hideRequestText;
+// in Settings › Privacy, the bodies read before go; null, read before
+// the settings were, which go once they are (it was on in gateway mode)
+let hidRead = prefs ? !!prefs.requestTextHidden : null;
 const wireOpen = new Set(); // recent-call ids whose HTTP headers are open
 // recent calls drawn a page at a time, as many as the plugin's setting
 // says (callsPage)
@@ -582,7 +583,11 @@ function gatewayModels() {
   // every model off the list
   const out = (providers.gateway.groups || []).filter((g) => g && typeof g.id === "string").map((g) => ({ id: g.id, name: g.name || g.id, icons: g.icons || [], group: true,
     provider: { name: [t("routing group"), (g.providers || []).join(", ")].filter(Boolean).join(" · ") },
-    efforts: g.efforts || [], images: !!g.images, inputs: g.inputs || [], context: g.context, output: g.output, members: g.members || [] }));
+    efforts: g.efforts || [], images: !!g.images, inputs: g.inputs || [], context: g.context, follows: g.follows, output: g.output, members: g.members || [] }));
+  // then the groups of decision models, which only System One asks: no
+  // agent is offered one, but the gateway serves it (KaCli on Discord)
+  for (const g of providers.gateway.decisionGroups || []) if (g && typeof g.id === "string") out.push({ id: g.id, name: g.name || g.id, icons: g.icons || [], group: true, decides: true,
+    provider: { name: [t("routing group"), (g.providers || []).join(", ")].filter(Boolean).join(" · ") }, efforts: [], inputs: [], members: g.members || [] });
   // a provider switched off is skipped: the gateway refuses its models, so
   // they are not ids an agent can use, and listing them here would show a
   // model the picker's own list, the Gateway count and the Connect example
@@ -596,8 +601,22 @@ function gatewayModels() {
   return out;
 }
 
+// the decision models System One's snippets offer: the exposed ones listed
+// below, then every other one a routing group's pickers offer
+// (providers.deciders, provider.PickerDeciders), such as a gateway's Jev
+// served beside its chat models, which no provider lists (#9034)
+function connectDeciders() {
+  const out = gatewayModels().filter(decideEntry), have = new Set(out.map((m) => m.id));
+  for (const d of providers.deciders || []) {
+    if (typeof d?.id !== "string" || !d.provider || have.has(d.id)) continue;
+    have.add(d.id);
+    out.push({ id: d.id, name: d.name || d.id, provider: { id: d.provider, name: d.providerName || d.provider, icon: d.icon } });
+  }
+  return out;
+}
+
 // Connect is set up once and seldom looked at again, so it folds away under
-// its heading, the base URL left beside it; the fold is remembered
+// its heading, the base URL and key left beside it; the fold is remembered
 // (connectFolded, with the tab's other choices at the top).
 
 function renderConnect() {
@@ -606,7 +625,7 @@ function renderConnect() {
   box.replaceChildren();
   const f = FLAVORS[flavor] || FLAVORS.openai;
   // System One's snippets take a decision model, the others any other
-  const models = gatewayModels().filter((m) => decideEntry(m) === !!f.decide);
+  const models = f.decide ? connectDeciders() : gatewayModels().filter((m) => !decideEntry(m));
   let model;
   if (f.decide) {
     if (!models.some((m) => m.id === decideModel)) decideModel = models[0]?.id || "";
@@ -645,11 +664,17 @@ function renderConnect() {
   fold.setAttribute("aria-expanded", String(!connectFolded));
   fold.title = t(connectFolded ? "Show how to connect" : "Fold Connect away");
   box.hidden = connectFolded;
-  // folded, the head keeps the one thing reached for: the address, to copy
+  // folded, the head keeps what a client is set up with: the address, and
+  // on this computer the key, magpie's own (canlee886 on X looked for the
+  // key behind the fold). A gateway key, or another computer's address,
+  // is chosen in the fields, so only the address is shown for them.
   const note = $("#connectNote");
   note.replaceChildren();
   note.classList.toggle("brief", connectFolded);
-  if (connectFolded) note.append(el("code", "", base), copyBtn(base, "Base URL"));
+  if (connectFolded) {
+    note.append(el("code", "", base), copyBtn(base, "Base URL"));
+    if (secret === "magpie") note.append(el("span", "cn-key-label", t("API key")), el("code", "cn-key", secret), copyBtn(secret, t("Key")));
+  }
   else note.textContent = t(remote ? "Local network · an enabled gateway key is required" : g.lan && gatewayKeys?.length ? "Use a gateway key to track usage" : "Loopback only · the key can be anything");
 
   box.append(...field("API", segs(Object.entries(FLAVORS).map(([k, v]) => [k, v.name]), flavor, (id) => { flavor = id; localStorage.setItem("magpie.flavor", id); renderConnect(); }), t(f.note)));
@@ -678,8 +703,20 @@ function renderConnect() {
     ? "Choose a gateway key to use as {env}; usage is tracked by key."
     : "{env}=magpie. The gateway trusts everything on loopback, so any value works.", { env: f.keyEnv })));
 
+  // the snippets' model is picked right here, in the one model picker
+  // (aiandcloud on X): the list below can be folded or far down, and a
+  // routing group made on the Routing page is among its rows
   const m = el("div", "val");
-  m.append(el("code", "", model), copyBtn(model, t("Model id")));
+  if (models.length) {
+    const b = modelButton("val connect-model", { value: model, name: model, models: models.map(exampleRef), any: false, onPick: (id) => useExampleModel(id, !!f.decide) });
+    b.id = "connectModel";
+    b.title = model;
+    b.setAttribute("aria-label", t("Model"));
+    // the id as the other values here are shown: what the client sends
+    b.children[1].replaceWith(el("code", "", model));
+    m.append(b);
+  } else m.append(el("code", "", model));
+  m.append(copyBtn(model, t("Model id")));
   box.append(...field(t("Model"), m, f.decide
     ? t(models.length ? "A decision model (Jev, Clef), as listed below. Click one there to put it in the snippets." : "No decision models yet. Add a System One, Jev or Workers AI provider.")
     : t(models.length ? "provider/model, as listed below. Click a model there to put it in the snippets." : "No models yet. Add a provider, or sign in to Codex or Copilot.")));
@@ -715,6 +752,19 @@ function renderConnect() {
   if (secret) wrap.append(copyBtn(code, t("Snippet")));
   ex.append(wrap);
   box.append(...field(t("Example"), ex, snipLang === "shell" ? t("Put these in the shell (or the tool's settings) and the tool talks to magpie instead of the vendor.") : ""));
+}
+
+// exampleRef is a Gateway model as the model picker takes one (modelRef):
+// a routing group has no provider, so the picker lists it with the groups
+const exampleRef = (m) => ({ id: m.id, name: m.name, providerName: m.provider.name, provider: m.group ? "" : m.provider.id,
+  icon: m.group ? "" : m.provider.icon || "generic", icons: m.icons, context: m.context });
+
+// useExampleModel puts a model in the snippets: a decision model in System
+// One's, any other in the other APIs'; kept, and lit in the list below
+function useExampleModel(id, so) {
+  if (so) { decideModel = id; localStorage.setItem("magpie.decideModel", id); }
+  else { exampleModel = id; localStorage.setItem("magpie.model", id); }
+  renderConnect(); renderGatewayModels();
 }
 
 let modelQuery = "";
@@ -773,7 +823,7 @@ function renderGatewayModels() {
   const keeps = agentsOff?.keep || {};
   const own = models.filter((m) => !m.group);
   const canOff = (ms) => ms.filter((m) => !offs.has(m.id) && !keeps[m.id]).map((m) => m.id);
-  const inGroups = canOff(all.filter((m) => !m.group && all.some((g) => g.group && g.members.includes(m.id))));
+  const inGroups = canOff(all.filter((m) => !m.group && all.some((g) => g.group && !g.decides && g.members.includes(m.id))));
   const shownOff = canOff(own), shownOn = own.filter((m) => offs.has(m.id)).map((m) => m.id);
   const fa = $("#agentsFor");
   fa.hidden = !agentsOff || !own.length || list.hidden;
@@ -818,10 +868,8 @@ function renderGatewayModels() {
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
       const so = decideEntry(m);
-      if (so) { decideModel = m.id; localStorage.setItem("magpie.decideModel", m.id); }
-      else { exampleModel = m.id; localStorage.setItem("magpie.model", m.id); }
       if (so !== !!FLAVORS[flavor]?.decide) { flavor = so ? "systemone" : "openai"; localStorage.setItem("magpie.flavor", flavor); }
-      renderConnect(); renderGatewayModels();
+      useExampleModel(m.id, so);
     };
     list.append(row);
   }
@@ -842,9 +890,32 @@ function loadCallBodies(c, id) {
 // one agent to one model can come in the same instant
 const callRow = (c) => (c.id ? `#${c.id}` : `${c.time}|${c.agent}|${c.model}`);
 
+// capHeldSaid (the Routing page's too): why magpie's own 429 held one
+// account at the cap the user set (a route's or call's capHeld, the gateway's capHeldOne), in the
+// reader's words: short for a request's row, which window, its use and the
+// cap, the part a cut row keeps; long for its story (title, a line each),
+// with who,
+// that credits or extra usage it is set to spend come only past 100% so
+// the cap holds it before them, and where that cap is changed (zwm_vincent
+// on X: "every account at its usage cap" at 98% of a 99% cap said none)
+function capHeldSaid(h, who) {
+  if (!h?.capped) return null;
+  const cap = h.capShare || h.capped, whole = Number.isInteger(cap);
+  const used = whole ? Math.floor(h.used || 0) : Math.floor((h.used || 0) * 10) / 10;
+  const v = { window: h.capWindow ? winWord(h.capWindow) : t("A usage window"), used, cap: capNum(cap) };
+  const short = t(h.capTurn > 0 && (h.used || 0) < cap ? "{window} at {used}%, its next turn would pass the {cap}% cap you set" : "{window} at {used}%, reached the {cap}% cap you set", v);
+  const lines = [who ? t("{who} is held: {why}.", { who, why: short }) : short];
+  if (h.capSpends === "credits") lines.push(t("Its credits are spent only past 100%, so this cap holds it before any are used."));
+  else if (h.capSpends === "extra usage") lines.push(t("Its extra usage is spent only past 100%, so this cap holds it before any is used."));
+  lines.push(h.capOwn && h.capWindow
+    ? t("To use it now, raise or lift the cap: Providers → the account → click its “{window}” meter", v)
+    : t("To use it now, raise or lift the cap: Providers → the account's “{pill}”", { pill: t("Cap {n}%", { n: capNum(cap) }) }));
+  return { short, long: lines.join(" "), title: lines.join("\n") };
+}
+
 function renderActivity() {
   const g = providers.gateway;
-  if (prefs && !!prefs.hideRequestText !== hidRead) { hidRead = !hidRead; callBodies.clear(); }
+  if (prefs && !!prefs.requestTextHidden !== hidRead) { hidRead = !!prefs.requestTextHidden; callBodies.clear(); }
   // what calls left the ring keep, they let go of
   const ids = new Set(g.calls.map(callRow));
   for (const id of callBodies.keys()) if (!ids.has(id)) callBodies.delete(id);
@@ -876,9 +947,14 @@ function renderActivity() {
     r.append(el("span", "m", c.model));
     r.append(el("span", "p", c.from === c.to ? c.from : `${c.from} → ${c.to}`));
     // what masking kept from the vendor, its record a click away
-    if (c.masked?.n || c.masked?.warned) r.append(maskedBadge(c.masked));
+    if (c.masked?.n || c.masked?.warned || c.masked?.unread) r.append(maskedBadge(c.masked));
     r.append(el("span", "grow"));
-    r.append(el("span", "st", c.error ? `${c.status} ${c.error}` : `${c.status} · ${ledTook(c.ms)}` + (c.ttft ? " · " + t("TTFT {ms}", { ms: ledTook(c.ttft) }) : "")));
+    // magpie's own 429 at the cap the user set says which window, its use
+    // and the cap (zwm_vincent on X), the rest of why in its title
+    const held = capHeldSaid(c.capHeld);
+    const st = el("span", "st", c.error ? `${c.status} ${held ? held.short : c.error}` : `${c.status} · ${ledTook(c.ms)}` + (c.ttft ? " · " + t("TTFT {ms}", { ms: ledTook(c.ttft) }) : ""));
+    if (held) st.title = held.title;
+    r.append(st);
     r.title = open ? t("Hide request and response bodies") : t("Show request and response bodies");
     const toggle = () => {
       if (expandedCalls.has(id)) expandedCalls.delete(id); else expandedCalls.add(id);
@@ -936,6 +1012,8 @@ magpie.plugin("gateway", (ctx) => {
     callsShown = callsPage;
   };
   configured();
+  // what holds the port, as the last state read the held hook was asked on
+  let heldSeen = "null";
   ctx.onConfig(() => {
     configured();
     magpie.call("gateway", "calls");
@@ -966,7 +1044,7 @@ magpie.plugin("gateway", (ctx) => {
 <div class="list prefs gw-own" id="gwOwn"></div>
 `,
     mount() {
-      $("#foldConnect").prepend(svg(CHEV_R, 11, 1.6));
+      $("#foldConnect").append(svg(CHEV_R, 11, 1.6));
       $("#foldConnect").onclick = () => {
         connectFolded = !connectFolded;
         try { localStorage.setItem("magpie.gwConnectFolded", connectFolded ? "1" : "0"); } catch {}
@@ -974,7 +1052,7 @@ magpie.plugin("gateway", (ctx) => {
         backToReader($("#view-gateway"));
       };
       menuOf($("#agentsFor"));
-      $("#foldModels").prepend(svg(CHEV_R, 11, 1.6));
+      $("#foldModels").append(svg(CHEV_R, 11, 1.6));
       $("#foldModels").onclick = () => {
         modelsFolded = !modelsFolded;
         try { localStorage.setItem("magpie.gwModelsFolded", modelsFolded ? "1" : "0"); } catch {}
@@ -987,6 +1065,16 @@ magpie.plugin("gateway", (ctx) => {
     },
     // nothing read yet: the page's skeleton (#123)
     loading: renderGatewayLoading,
+    // the state came after the providers, with what holds the port: the
+    // card says so (#8728). Asked on every state read the page shows; one
+    // with the same holder as the last draws nothing, so a window's focus
+    // doesn't redraw the card.
+    held() {
+      const h = JSON.stringify(state.gatewayHeld ?? null);
+      if (h === heldSeen) return;
+      heldSeen = h;
+      if (providers && !$("#view-gateway").classList.contains("loading")) renderGateway();
+    },
     // opened from another page that had the list: drawn from it at once,
     // not left as empty cards until the new one is in (#123)
     draft() {
@@ -1326,8 +1414,10 @@ function sseBodyPanel(label, raw, truncated, id) {
 }
 
 // hiddenContentNote: a call's bodies with Show request content off
-// (llxth1 on X), which the gateway didn't keep; the way to the switch
+// (llxth1 on X), which the gateway didn't keep; the way to the switch,
+// but in gateway mode, where they are other people's (TuChuan9527 on X)
 function hiddenContentNote() {
+  if (gatewayMode) return el("div", "none call-hidden", t("magpie keeps none of what requests said"));
   const p = el("div", "none call-hidden", t("Show request content is off in Settings › Privacy: magpie keeps none of what requests said"));
   const go = el("button", "text", t("Settings › Privacy"));
   go.type = "button";

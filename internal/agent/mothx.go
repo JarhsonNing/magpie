@@ -179,11 +179,12 @@ func mothxDir(at place) string {
 
 // mothxBlockKept is theirsKept for magpie's provider in MothX's
 // settings.json: what else the user put in it (headers, httpProxy) stays,
-// and so does a thinkingFormat already there, which may be theirs.
+// and so does a thinkingFormat already there, which may be theirs, and an
+// api they set (protocolKept).
 func mothxBlockKept(path string, value func() any) func() any {
 	return theirsKept(path, "providers."+magpieID, func() any {
-		v := value()
-		if _, set := edit.GetJSON(path, "providers."+magpieID+".thinkingFormat"); set {
+		v := protocolKept(path, "providers."+magpieID, "api", mothxServed, value)()
+		if edit.HasJSON(path, "providers."+magpieID+".thinkingFormat") {
 			if m, ok := v.(map[string]any); ok {
 				delete(m, "thinkingFormat")
 			}
@@ -207,6 +208,7 @@ func mothxProvider(at place, key string) any {
 	for _, m := range sharedModels("mothx") {
 		ms = append(ms, mothxModelJSON(m))
 	}
+	// an api the user set in place of openai-chat stays (protocolKept)
 	return map[string]any{"baseUrl": at.v1(), "api": "openai-chat", "apiKey": key,
 		"thinkingFormat": "openai", "models": ms}
 }

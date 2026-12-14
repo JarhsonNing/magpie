@@ -46,6 +46,10 @@ func TestPortMovesEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
+	// Air starts OpenCode: one installed, not this computer's (#8984)
+	oc := filepath.Join(home, ".opencode", "bin", "opencode")
+	writeFile(t, oc, "#!/bin/sh\n")
+	airOpenCodeAt(t, home, oc)
 	almaApp := startAlma(t)
 	shelleyApp := startShelley(t)
 	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
@@ -77,6 +81,9 @@ func TestPortMovesEveryAgent(t *testing.T) {
 		}
 		var key, want string
 		for _, g := range a.Fields {
+			if g.Options == nil { // a text setting (Codex's account name)
+				continue
+			}
 			for _, o := range g.Options(a.Values()) {
 				if want == "" && (o.Ref == "fake/m1" || o.Value == magpieID) {
 					key, want = g.Key, o.Value

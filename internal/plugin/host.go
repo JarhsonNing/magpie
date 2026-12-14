@@ -79,6 +79,9 @@ type message struct {
 	// Loads is a "load" event's models and how busy each is, a percent;
 	// -1 clears one (magpie.load in host.js)
 	Loads map[string]float64 `json:"loads"`
+	// Tags is a "tag" event's models and the tag each shows now, "" for
+	// none; nil gives the model its listed tag back (magpie.tag in host.js)
+	Tags map[string]*string `json:"tags"`
 	// Usage is a "usage" event's request, one the plugin sent its vendor
 	// on its own (magpie.usage in host.js)
 	Usage *OwnCall `json:"usage"`
@@ -212,7 +215,11 @@ var (
 	errTooManyCalls    = errors.New("too many plugin calls are in flight; try again shortly")
 	errProtocolOverrun = errors.New("the plugin sent more of a reply than the host credited; that request was given up on")
 	errHostGone        = errors.New("the plugin host is gone")
-	errLineTooLong     = errors.New("the plugin host sent a line longer than the host reads")
+	// errHostStopping is a call a host turned away because it was being
+	// stopped: retired while it answered nothing, or ended. Nothing of the
+	// call was written, so it goes to the host that took over (onHost).
+	errHostStopping = errors.New("the plugin host was being replaced when the call came")
+	errLineTooLong  = errors.New("the plugin host sent a line longer than the host reads")
 )
 
 // callLimit is the most calls (streaming, RPC or retiring) the host holds at
@@ -496,6 +503,10 @@ type host struct {
 	cancel context.CancelFunc
 	// maxLine overrides maxWireLine for this host; tests lower it.
 	maxLine int
+	// stopping is set, under mu, before the child's stdin is closed: admit
+	// takes no call after it. A caller handed the host just before it was
+	// retired idle had its call written to the closed stdin (#9495).
+	stopping bool
 	// failOnce makes the one failure that ends the host run once, whatever
 	// noticed it (the stdout reader or the stdin writer).
 	failOnce sync.Once
@@ -506,6 +517,9 @@ type host struct {
 	proxyAt time.Time
 	// addr is the gateway's address the host was told (hostAddr)
 	addr string
+	// started is when its child was started; zero in the tests' fake
+	// hosts (staleWait)
+	started time.Time
 	// output is the child's stdout and stderr, read apart from its Wait,
 	// and waited gives what that Wait said; both are nil in the tests'
 	// fake hosts, which have no child
@@ -638,6 +652,9 @@ type Loaded struct {
 	Tools []Tool `json:"tools,omitempty"`
 	// Searches are the web search APIs its search hook gives (search.go)
 	Searches []SearchDef `json:"searches,omitempty"`
+	// Files are, for a plugin added by its path, the files of its folder
+	// the host loaded as modules (withFiles in host.js); none is unknown
+	Files []string `json:"files,omitempty"`
 }
 
 // Clash is a provider id more than one plugin signs in to. The host runs
@@ -803,6 +820,32 @@ func OnListed(f func()) {
 	onListedMu.Unlock()
 }
 
+var (
+	onRelistedMu sync.Mutex
+	onRelisted   []func(before, now []Provider)
+)
+
+// OnRelisted registers f to be told the providers kept before and those
+// kept now each time the listing in the background, after a sign-in, a
+// sign-out, a plugin's change or its options (Cached), keeps another
+// list. f runs before that listing is done (Refreshed), so a model gone
+// with a removed account has left the picks by then. A listing asked for
+// (Providers: Fetch models, the hourly relist) is its caller's to compare.
+func OnRelisted(f func(before, now []Provider)) {
+	onRelistedMu.Lock()
+	onRelisted = append(onRelisted, f)
+	onRelistedMu.Unlock()
+}
+
+func relisted(before, now []Provider) {
+	onRelistedMu.Lock()
+	fs := append([]func(before, now []Provider){}, onRelisted...)
+	onRelistedMu.Unlock()
+	for _, f := range fs {
+		f(before, now)
+	}
+}
+
 func listed() {
 	changedNow()
 	onListedMu.Lock()
@@ -836,6 +879,21 @@ func savedAgain(provider, account string) {
 	if listFailed(provider, account) {
 		forgetProvidersBy(true)
 	}
+	tellChanged()
+}
+
+// addedOrRemoved is changedBy(true) for the host's word that the account
+// at key of the plugin provider named was signed in to or out of: one
+// signed in to is asked its list (listScope.ask), though its provider
+// acts only when asked (ListingAskedOnly). A sign-out asks the provider's
+// other accounts nothing.
+func addedOrRemoved(provider, account string) {
+	var ask []string
+	filememo.Look(AuthPath())
+	if _, ok := authRaw()[account]; ok && provider != "" {
+		ask = append(ask, provider)
+	}
+	forgetListing(true, nil, ask...)
 	tellChanged()
 }
 
@@ -882,12 +940,17 @@ func tell(f func()) {
 // as they are now. A host answering calls (a reply streaming, a sign-in
 // waiting for its browser) finishes them first, while the calls made
 // from now on go to the new one: a plugin updating never cuts a reply.
-func Restart() {
+func Restart() { RestartFor() }
+
+// RestartFor is Restart for a change of the plugins in specs alone (an
+// install, an update, a removal, a switch): the next listing asks only
+// their providers, and every other plugin's keep the lists they told
+// (listScope). No spec is every plugin, as Restart. Each update had
+// every plugin listed again, every vendor asked.
+func RestartFor(specs ...string) {
 	// the next host loads the plugins as they are now: what this magpie
 	// installed is not another magpie's change (checkList)
-	listSeen.Lock()
-	listSeen.stamp, listSeen.set = seenStamp(), true
-	listSeen.Unlock()
+	seeList(true)
 	hostMu.Lock()
 	h := current
 	current = nil
@@ -895,7 +958,11 @@ func Restart() {
 	if h != nil {
 		h.retire()
 	}
-	changed()
+	if len(specs) == 0 {
+		specs = nil
+	}
+	forgetListing(false, specs)
+	tellChanged()
 }
 
 // retireWait is how long a retired host may go on answering its calls.
@@ -907,8 +974,7 @@ var retiring = map[*host]bool{}
 // retire stops h now when it answers no call, else once it has answered
 // them (retireWait at most), in the background.
 func (h *host) retire() {
-	if !h.busy() {
-		h.stop()
+	if h.stopIfIdle() {
 		return
 	}
 	hostMu.Lock()
@@ -921,7 +987,10 @@ func (h *host) retire() {
 			hostMu.Unlock()
 		}()
 		end := time.Now().Add(retireWait)
-		for h.busy() && time.Now().Before(end) {
+		for time.Now().Before(end) {
+			if h.stopIfIdle() {
+				return
+			}
 			select {
 			case <-h.dead:
 				return
@@ -932,10 +1001,21 @@ func (h *host) retire() {
 	}()
 }
 
-// busy is whether h is answering a call: a slot is held by every live or
-// retiring call, so this counts a call whose body is still draining too.
-func (h *host) busy() bool {
-	return len(h.slots) > 0
+// stopIfIdle stops h when it answers no call. A slot is held by every live
+// or retiring call, so a call whose body is still draining counts too. The
+// check and the stop are one step under h.mu, where admit takes a slot: a
+// call admitted after it was found idle is never written to a closed stdin.
+func (h *host) stopIfIdle() bool {
+	h.mu.Lock()
+	idle := len(h.slots) == 0
+	if idle {
+		h.stopping = true
+	}
+	h.mu.Unlock()
+	if idle {
+		h.stop()
+	}
+	return idle
 }
 
 // Running is whether a host is up.
@@ -974,13 +1054,18 @@ func (h *host) alive() bool {
 // stopWait is how long a stopped host has to finish its calls; while it
 // is renewing a sign-in it has up to stopRenewing in all, since a vendor
 // that rotates its refresh token has already spent the old one, and the
-// account is signed out unless the new one is saved.
+// account is signed out unless the new one is saved. A renewal a plugin
+// makes in a request under client.auth.lock counts too (host.js'
+// tellRenewing).
 var (
 	stopWait     = 2 * time.Second
 	stopRenewing = 15 * time.Second
 )
 
 func (h *host) stop() {
+	h.mu.Lock()
+	h.stopping = true
+	h.mu.Unlock()
 	h.in.Close()
 	start := time.Now()
 	wait := time.NewTimer(stopWait)
@@ -1059,9 +1144,18 @@ func get(ctx context.Context) (*host, error) {
 // getLocked requires hostMu. Gateway hooks bound both the lock wait and
 // startup with their request-hook budget.
 func getLocked(ctx context.Context) (*host, error) {
-	if hostStale.Swap(false) && current != nil {
-		go current.retire()
-		current = nil
+	if current == nil {
+		hostStale.Store(false)
+	} else if hostStale.Load() {
+		if wait := staleWait(current); wait > 0 {
+			// the plugins keep changing: this host goes on until it has
+			// lived its wait (staleWait), then the change is taken
+			staleLater(wait)
+		} else if hostStale.Swap(false) {
+			staleRetired(current)
+			go current.retire()
+			current = nil
+		}
 	}
 	if current != nil && current.alive() && current.proxyMoved() {
 		go current.retire()
@@ -1076,6 +1170,97 @@ func getLocked(ctx context.Context) (*host, error) {
 	}
 	current = h
 	return h, nil
+}
+
+// stale counts the hosts in a row a change to the plugins replaced
+// young (staleRetired), and holds the timer that takes a change once the
+// host has lived its wait (staleLater). Under hostMu.
+var stale struct {
+	n     int
+	timer *time.Timer
+}
+
+// staleYoung is how long after its wait a host must have lived for its
+// replacement not to count as one more in a row; staleFloor is the first
+// wait, from the third host in a row on, doubled each one after, up to
+// staleCap. A var for the tests.
+var (
+	staleYoung = 15 * time.Second
+	staleFloor = 5 * time.Second
+	staleCap   = 5 * time.Minute
+)
+
+// staleNeed is how long a host must live before a change to the plugins
+// replaces it, after n hosts in a row replaced young: none for the first
+// two, so an edit to a plugin is taken at once.
+func staleNeed(n int) time.Duration {
+	if n < 2 {
+		return 0
+	}
+	d := staleFloor
+	for i := 2; i < n && d < staleCap; i++ {
+		d *= 2
+	}
+	return min(d, staleCap)
+}
+
+// staleWait is how much longer h goes on before a change to the plugins
+// replaces it. A plugin that writes into its own files as it starts, or
+// anything else that changes them each time the host starts, had a new
+// host started every few seconds for as long as magpie ran, every other
+// plugin with it (lzyleo on Discord). A host not started here (the
+// tests' fakes) has none.
+func staleWait(h *host) time.Duration {
+	if h.started.IsZero() {
+		return 0
+	}
+	return staleNeed(stale.n) - time.Since(h.started)
+}
+
+// staleRetired counts h, replaced by a change to the plugins.
+func staleRetired(h *host) {
+	if !h.started.IsZero() && time.Since(h.started) < staleNeed(stale.n)+staleYoung {
+		stale.n++
+	} else {
+		stale.n = 0
+	}
+	if stale.timer != nil {
+		stale.timer.Stop()
+		stale.timer = nil
+	}
+}
+
+// staleLater takes the change to the plugins once wait has passed, the
+// host asked for again then.
+func staleLater(wait time.Duration) {
+	if stale.timer != nil {
+		return
+	}
+	log.Printf("plugin: the plugins keep changing (%d hosts in a row); the next host starts in %s", stale.n, wait.Round(time.Second))
+	var t *time.Timer
+	t = time.AfterFunc(wait, func() {
+		hostMu.Lock()
+		mine := stale.timer == t
+		if mine {
+			stale.timer = nil
+		}
+		hostMu.Unlock()
+		if mine {
+			changed()
+		}
+	})
+	stale.timer = t
+}
+
+// staleStop forgets the hosts replaced in a row, and the change waiting.
+func staleStop() {
+	hostMu.Lock()
+	if stale.timer != nil {
+		stale.timer.Stop()
+		stale.timer = nil
+	}
+	stale.n = 0
+	hostMu.Unlock()
 }
 
 func start(ctx context.Context) (*host, error) {
@@ -1173,6 +1358,8 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 			}
 		}()
 	}
+	// what the host is about to load from, for noteFiles to rebase on
+	seen, seenParts := seenStampParts()
 	// the host outlives the request that started it
 	proxy := hostProxy(env()) // what bunCommand gives it
 	cmd := bunCommand(context.Background(), bun, settings.Dir(), "run", "--preload", opens, js)
@@ -1219,6 +1406,7 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 		cancel:   hcancel,
 		proxy:    proxy,
 		proxyAt:  time.Now(),
+		started:  time.Now(),
 		addr:     addr,
 		output:   output,
 		waited:   waited,
@@ -1231,6 +1419,7 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 		output.ErrRead()
 	}()
 
+	forgetTags() // a tag is what the running plugin says, before it says any
 	go h.read(output.Out)
 	go h.reap()
 	go h.writerLoop()
@@ -1243,14 +1432,26 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 		Target  string         `json:"target"`
 		Options map[string]any `json:"options,omitempty"`
 		Gateway string         `json:"gateway,omitempty"`
+		// Path asks the host which of its files it loaded (Loaded.Files)
+		Path bool `json:"path,omitempty"`
 	}
 	var items []item
+	var held []Loaded
 	for _, e := range l.Plugins {
 		// a plugin that is only gateway middleware or an agent runs in
 		// magpie (internal/middleware, internal/agentplug), not here
-		if !e.Off && !InMagpieOnly(Target(e.Spec)) {
-			items = append(items, item{e.Spec, Target(e.Spec), hostOptions(Target(e.Spec), e.Options), Gateway(Target(e.Spec))})
+		if e.Off || InMagpieOnly(Target(e.Spec)) {
+			continue
 		}
+		// one of the user's own whose files can't be read now (onPath)
+		// would hold Bun's import of it, and every plugin with it: it is
+		// left out until it can be read, which changes pathsStamp and
+		// starts the host again
+		if why := Held(Target(e.Spec)); why != "" {
+			held = append(held, Loaded{Spec: e.Spec, Error: why})
+			continue
+		}
+		items = append(items, item{e.Spec, Target(e.Spec), hostOptions(Target(e.Spec), e.Options), Gateway(Target(e.Spec)), IsPath(e.Spec)})
 	}
 	var res struct {
 		Plugins []Loaded `json:"plugins"`
@@ -1261,6 +1462,7 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 	if catalogPath == "" {
 		catalogPath = catalog.CachePath()
 	}
+	opts := settings.Load().PluginOptions
 	err = h.call(ictx, "init", map[string]any{
 		"authPath":      AuthPath(),
 		"modelsDevPath": catalogPath,
@@ -1268,13 +1470,13 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 		"directory":     settings.Dir(),
 		"config":        l.Config,
 		"prefer":        l.Prefer,
-		"options":       settings.Load().PluginOptions,
+		"options":       opts,
 		"plugins":       items,
 		"loadMillis":    pluginLoadWait.Milliseconds(),
 		"listMillis":    pluginListWait.Milliseconds(),
 		"lineMax":       h.lineLimit(),
 		"heavy": map[string]any{
-			"mb":          heavyMB,
+			"mb":          heavyBound(),
 			"afterMillis": heavyAfter.Milliseconds(),
 			"everyMillis": heavyEvery.Milliseconds(),
 		},
@@ -1284,7 +1486,11 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 		h.stop()
 		return nil, crashed, fmt.Errorf("starting plugins: %w", err)
 	}
+	res.Plugins = append(res.Plugins, held...)
 	h.loaded = res.Plugins
+	noteFiles(res.Plugins, seen, seenParts, h.started)
+	noteLoaded(res.Plugins)
+	noteHanded(opts)
 	noteTools(res.Plugins)
 	noteSearches(res.Plugins)
 	for _, p := range res.Plugins {
@@ -1366,6 +1572,27 @@ var (
 	heavyEvery = time.Minute
 )
 
+// heavyBound is the host's memory bound, in MiB: heavyMB, or half of what
+// magpie's processes may use when that is less (a container's limit,
+// proc.MemLimit), heavyFloorMB at least. heavyMB alone is the whole of a
+// 512 MiB container, so a host growing in one was ended by the kernel's
+// OOM killer, magpie with it, before it was ever replaced (precis1onz on
+// X). Half leaves the other half to magpie and the Claude Code it runs.
+func heavyBound() int {
+	limit, _ := heavyMemLimit()
+	if limit <= 0 {
+		return heavyMB
+	}
+	return min(heavyMB, max(int(limit>>21), heavyFloorMB))
+}
+
+// heavyFloorMB is the least heavyBound gives: a host with a few plugins
+// holds ~60 MiB before its first request.
+const heavyFloorMB = 128
+
+// heavyMemLimit is what heavyBound reads the limit from; a var for tests.
+var heavyMemLimit = proc.MemLimit
+
 // recycle replaces h, when it is still the host calls go to, as a plugin
 // update does (Restart): the calls h is answering finish on it, and the
 // next call starts a new host. recycles counts the hosts it replaced.
@@ -1399,8 +1626,15 @@ func drainStderr(r io.Reader) {
 	io.Copy(io.Discard, r)
 }
 
+// readBuf is the size of the reader on the host's stdout. host.js sends a
+// reply's bytes in frames of at most 64 KiB (MAX_FRAME), ~88 KB once in
+// base64 and a chunk line, so one ReadSlice holds every frame; a longer
+// line is read in parts by readLine. It was 1 MiB, held by every host for
+// as long as it ran, and written through by a stream's frames.
+const readBuf = 128 << 10
+
 func (h *host) read(out io.Reader) {
-	r := bufio.NewReaderSize(out, 1<<20)
+	r := bufio.NewReaderSize(out, readBuf)
 	for {
 		line, err := readLine(r, h.lineLimit())
 		if len(line) > 0 {
@@ -1490,7 +1724,7 @@ func (h *host) dispatch(m message) {
 			if m.Again {
 				savedAgain(m.Provider, m.Account)
 			} else {
-				changedBy(true)
+				addedOrRemoved(m.Provider, m.Account)
 			}
 		case "recovered":
 			// the host read plugin-auth.json from its last good
@@ -1508,7 +1742,9 @@ func (h *host) dispatch(m message) {
 				tell(func() { f(m.Provider, m.Account, m.Said) })
 			}
 		case "load":
-			noteLoads(m.Provider, m.Loads, time.Now())
+			noteLoads(m.Provider, m.Account, m.Loads, time.Now())
+		case "tag":
+			noteTags(m.Provider, m.Tags)
 		case "usage":
 			onUsageMu.Lock()
 			f := onUsage
@@ -1596,6 +1832,123 @@ func fetchLine(id int64, r FetchRequest) ([]byte, error) {
 		b = append(b, '"')
 	}
 	return append(b, tail...), nil
+}
+
+// callLine is the line of call id: params marshalled with it, or, when
+// they were built as a line's already (paramsBuf), the call's head
+// written into the room left before them, the body not copied again.
+func callLine(id int64, method string, params any) ([]byte, error) {
+	p, ok := params.(lineParams)
+	if !ok {
+		b, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+		return append(b, '\n'), err
+	}
+	m, err := json.Marshal(method)
+	if err != nil {
+		return nil, err
+	}
+	var at [lineHead]byte
+	head := strconv.AppendInt(append(at[:0], `{"id":`...), id, 10)
+	head = append(append(head, `,"method":`...), m...)
+	head = append(head, `,"params":`...)
+	if len(head) > lineHead {
+		return slices.Concat(head, p.b[lineHead:], []byte("}\n")), nil
+	}
+	start := lineHead - len(head)
+	copy(p.b[start:], head)
+	return append(p.b, "}\n"...)[start:], nil
+}
+
+// lineHead is the room a paramsBuf leaves before its params for a call's
+// head: {"id":…,"method":"gatewayRequest","params": fits in it.
+const lineHead = 64
+
+// lineParams is a call's params object as JSON, compacted, after
+// lineHead bytes of room for the head of the line it goes in.
+type lineParams struct{ b []byte }
+
+// paramsBuf builds a call's params with raw JSON values written straight
+// into the line they go in, compacted: json.Marshal took a RawMessage
+// through a buffer grown to it twice over, copied it out, and once more
+// for the line's newline, so a hook's request and reply were some five
+// times their size on every request a gateway hook saw.
+type paramsBuf struct{ b []byte }
+
+// newParams is a paramsBuf with room for size bytes of raw values.
+func newParams(size int) *paramsBuf {
+	b := make([]byte, lineHead+1, lineHead+size+512)
+	b[lineHead] = '{'
+	return &paramsBuf{b: b}
+}
+
+// raw puts key's value v in, compacted, as json.Marshal puts a
+// RawMessage (a nil one is null). It says false, and puts nothing in,
+// when v isn't JSON.
+func (p *paramsBuf) raw(key string, v []byte) bool {
+	if v == nil {
+		v = []byte("null")
+	}
+	mark := len(p.b)
+	p.b = append(append(append(p.b, '"'), key...), `":`...)
+	buf := bytes.NewBuffer(p.b)
+	if json.Compact(buf, v) != nil {
+		p.b = p.b[:mark]
+		return false
+	}
+	p.b = append(escapeSeps(buf.Bytes(), mark), ',')
+	return true
+}
+
+// escapeSeps writes each U+2028 and U+2029 in b[from:] as \u2028 and
+// \u2029, as json.Marshal does, so no reader of the host's lines takes
+// either for the end of one. It moves the bytes after each one along in
+// place, from the end, and copies nothing when there are none.
+func escapeSeps(b []byte, from int) []byte {
+	n := bytes.Count(b[from:], lineSep) + bytes.Count(b[from:], paraSep)
+	if n == 0 {
+		return b
+	}
+	r := len(b)
+	b = slices.Grow(b, 3*n)[:r+3*n]
+	w := len(b)
+	for n > 0 {
+		i := from + bytes.LastIndex(b[from:r], lineSep[:2])
+		if b[i+2] != lineSep[2] && b[i+2] != paraSep[2] {
+			// another character with these two bytes: keep looking before it
+			k := r - i
+			copy(b[w-k:w], b[i:r])
+			w, r = w-k, i
+			continue
+		}
+		last := b[i+2]
+		k := r - (i + 3)
+		copy(b[w-k:w], b[i+3:r])
+		w -= k + 6
+		copy(b[w:], `\u2028`)
+		if last == paraSep[2] {
+			b[w+5] = '9'
+		}
+		r = i
+		n--
+	}
+	return b
+}
+
+var lineSep, paraSep = []byte("\u2028"), []byte("\u2029")
+
+// with is the params: what raw put in, then small's members.
+func (p *paramsBuf) with(small map[string]any) (lineParams, error) {
+	rest, err := json.Marshal(small)
+	if err != nil {
+		return lineParams{}, err
+	}
+	if len(rest) == 2 { // {}
+		if p.b[len(p.b)-1] == ',' {
+			p.b = p.b[:len(p.b)-1]
+		}
+		return lineParams{append(p.b, '}')}, nil
+	}
+	return lineParams{append(p.b, rest[1:]...)}, nil
 }
 
 // enqueueLine is enqueueOwned for a call already a line.
@@ -1855,9 +2208,12 @@ func (h *host) beginStream(ctx context.Context) (int64, *call, error) {
 func (h *host) admit(stream bool) (int64, *call, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.alive() {
+	if h.stopping || !h.alive() {
 		if stream {
 			<-h.streams
+		}
+		if h.stopping {
+			return 0, nil, errHostStopping
 		}
 		return 0, nil, errHostGone
 	}
@@ -1885,6 +2241,7 @@ func (h *host) releaseSlot(c *call) {
 	<-h.slots
 	if c.stream {
 		<-h.streams
+		noteFetch() // a request ended: the plugins are quiet from now (updatewait.go)
 	}
 }
 
@@ -1904,7 +2261,11 @@ func (h *host) call(ctx context.Context, method string, params, out any) error {
 	// interrupt its own load.
 	c.cancellable = method != "init"
 	c.mu.Unlock()
-	if err := h.enqueueCall(ctx, map[string]any{"id": id, "method": method, "params": params}, nil, c); err != nil {
+	line, err := callLine(id, method, params)
+	if err == nil {
+		err = h.enqueueLine(ctx, line, nil, c, callSending)
+	}
+	if err != nil {
 		c.settle(err)
 		return err
 	}
@@ -1956,19 +2317,41 @@ func callWithTimeout(ctx context.Context, method string, params, out any, timeou
 	if timeout > 0 {
 		startup = context.WithoutCancel(ctx)
 	}
-	h, err := get(startup)
-	if err != nil {
-		return err
+	return onHost(func() (*host, error) { return get(startup) }, func(h *host) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		ctx := ctx
+		if timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, timeout)
+			defer cancel()
+		}
+		return h.call(ctx, method, params, out)
+	})
+}
+
+// onHost runs do on the host get hands out, and on the next one get hands
+// out when that host was being stopped before do's call was admitted
+// (errHostStopping): a plugin update, a heavy host replaced (recycle) or a
+// moved proxy retires the host between get and the call, and nothing of
+// the call was sent, so the host that took over answers it. The same host
+// handed out again is not asked again.
+func onHost(get func() (*host, error), do func(*host) error) error {
+	var last *host
+	for {
+		h, err := get()
+		if err != nil {
+			return err
+		}
+		if h == last {
+			return errHostStopping
+		}
+		last = h
+		if err := do(h); !errors.Is(err, errHostStopping) {
+			return err
+		}
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
-	}
-	return h.call(ctx, method, params, out)
 }
 
 // Plugins is how each plugin fared when the host loaded it, starting the
@@ -2184,17 +2567,23 @@ func Fetch(ctx context.Context, r FetchRequest) (*http.Response, error) {
 	if err := netproxy.Held(ctx); err != nil {
 		return nil, err
 	}
-	h, err := get(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if r.Proxy == "" {
 		r.Proxy = proxyOf(ctx)
 	}
-	id, c, err := h.beginStream(ctx)
+	var (
+		h  *host
+		id int64
+		c  *call
+	)
+	err := onHost(func() (*host, error) { return get(ctx) }, func(got *host) (err error) {
+		h = got
+		id, c, err = h.beginStream(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	noteFetch()
 	line, err := fetchLine(id, r)
 	if err != nil {
 		c.settle(err)

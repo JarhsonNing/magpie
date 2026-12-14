@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,9 @@ type restartable struct {
 	// magpie wires: Claude Desktop runs twice with the isolated one on
 	// (desktopInstance)
 	macCmd func(cmd string) bool
+	// macMore, when set, are more bundles the app runs from, looked at
+	// first: Claude Magpie's copy of Claude.app (desktopTwinBundles)
+	macMore func() []string
 }
 
 // claudeDesktopApp is Claude Desktop's bundle (Claude 2.7032's Info.plist:
@@ -50,7 +54,9 @@ var claudeDesktopApp = desktopApp{id: "com.anthropic.claudefordesktop", names: [
 
 // restartApps are the agents whose desktop app the Agents row restarts.
 // macOS: Claude.app, WorkBuddy.app and WorkBuddy AI.app (both run an
-// executable named Electron) and OpenMausBot.app. Windows:
+// executable named Electron), OpenMausBot.app, PI-Desktop.app,
+// Tinycast.app, GitHub Copilot.app, Wox.app, Juggler.app and NextAI
+// Translator.app. Windows:
 // Claude Desktop is claude.exe, from Squirrel's %LOCALAPPDATA%\AnthropicClaude
 // (a claude.exe stub beside app-<version>\claude.exe) or its MSIX
 // (desktopdir's Claude_… and AnthropicPBC.Claude_…), never Claude
@@ -61,7 +67,7 @@ var claudeDesktopApp = desktopApp{id: "com.anthropic.claudefordesktop", names: [
 // Linux app; magpie doesn't restart it there. ZCode isn't here: it reads
 // magpie's provider again while it runs (zcode.go).
 var restartApps = map[string]restartable{
-	"claude-desktop": {mac: claudeDesktopApp, macCmd: desktopInstance, winExe: "claude.exe", win: func(image string) bool {
+	"claude-desktop": {mac: claudeDesktopApp, macCmd: desktopInstance, macMore: desktopTwinBundles, winExe: "claude.exe", win: func(image string) bool {
 		return winBase(image, "claude.exe") && (winHas(image, `\AnthropicClaude\`) || winHas(image, `\WindowsApps\Claude_`) || winHas(image, `\WindowsApps\AnthropicPBC.Claude_`))
 	}},
 	"workbuddy": {mac: workbuddyApp, winExe: "WorkBuddy.exe", win: func(image string) bool {
@@ -73,6 +79,34 @@ var restartApps = map[string]restartable{
 	// per-user NSIS, OpenMausBot.exe under Programs\openmausbot
 	"openmausbot": {mac: ombApp, winExe: "OpenMausBot.exe", win: func(image string) bool {
 		return winBase(image, "OpenMausBot.exe")
+	}},
+	// PI-Desktop's window lists the providers once at start
+	// (pidesktop.go); its Windows build (NSIS to a folder the user picks,
+	// or a portable exe run from a temporary folder) wasn't to hand, so it
+	// has no Restart there
+	"pi-desktop": {mac: piDesktopApp},
+	// Tinycast reads its AI connections at start, and again only when its
+	// own Settings window changes one (tinycast.go); it is macOS only
+	"tinycast": {mac: tinycastApp},
+	// Wox reads its AI providers once and keeps them (wox.go); its
+	// Windows build is a portable exe with no folder of its own, so it
+	// has no Restart there, nor on Linux
+	"wox": {mac: woxMac},
+	// Juggler lists its accounts once, as its server starts (juggler.go);
+	// quitting Juggler.app ends the server it started. Its Windows and
+	// Linux builds weren't tried, so it has no Restart there
+	"juggler": {mac: jugglerMac},
+	// NextAI Translator reads config.json once, as it starts, and writes
+	// what it holds back over it on its next settings save (nextai.go).
+	// Its Windows and Linux builds weren't tried, so it has no Restart there
+	"nextai-translator": {mac: nextaiMac},
+	// GitHub Copilot's open window may hold the models it listed
+	// (copilot_app.go); on Windows it is github.exe in a folder GitHub
+	// Copilot, the per-user installer's under %LOCALAPPDATA%\Programs or
+	// the MSI's under Program Files, or in the folder the user picked,
+	// as its installer recorded it (copilotAppWinInstalled)
+	"copilot-app": {mac: copilotAppMac, winExe: "github.exe", win: func(image string) bool {
+		return winBase(image, "github.exe") && (winHas(image, `\GitHub Copilot\`) || copilotAppWinInstalled(image))
 	}},
 	// the Antigravity app (2.x) reads agy's sign-in from the keyring at
 	// start, so a switch of agy's account (provider.AgySwitchedAt, #1908)
@@ -258,7 +292,11 @@ func findRestartable(r restartable) (appRunning, bool) {
 	if !restartOnMac || r.mac.id == "" {
 		return appRunning{}, false
 	}
-	for _, b := range macBundles(r.mac) {
+	bundles := macBundles(r.mac)
+	if r.macMore != nil {
+		bundles = append(r.macMore(), bundles...)
+	}
+	for _, b := range bundles {
 		exe := bundleExecutable(b, r.mac.id)
 		if exe == "" {
 			continue
@@ -326,6 +364,11 @@ func (a *Agent) AppBehind() *AppRun {
 	if !a.Wired() && !a.Disconnected() {
 		return nil
 	}
+	if a.ID == "openmausbot" && ombBotsPending(a.Path, a.Dir) { // bots it holds on what its engine no longer takes
+		if c, ok := findRestartable(r); ok {
+			return &AppRun{Since: c.since}
+		}
+	}
 	files, reads := a.appReads()
 	if len(files) == 0 {
 		return nil
@@ -346,6 +389,16 @@ func (a *Agent) AppBehind() *AppRun {
 // applied and magpie's profile (or the user's for magpie's gateway), with the models the gateway lists it.
 // WorkBuddy: magpie's models in its models.json (workbuddyPart).
 // OpenMausBot: magpie's engine in its config.json (ombPart).
+// PI-Desktop: magpie's row in pi.sqlite, which magpie writes through
+// its WAL (piDesktopPart).
+// Tinycast: magpie's connection in its defaults domain (tinycastPart).
+// GitHub Copilot: magpie's row and its models in data.db, which magpie
+// writes through its WAL (copilotAppPart).
+// Wox: magpie's provider in wox.db's AIProviders (woxPart).
+// Juggler: whether magpie's account is in its accounts.json (jugglerPart);
+// its address and key it reads again on each request.
+// NextAI Translator: magpie's engine settings in its config.json
+// (nextaiPart).
 // ZCode has none: it reads provider_config.json again while it runs
 // (zcode.go).
 func (a *Agent) appReads() (files []string, reads func() string) {
@@ -394,6 +447,18 @@ func (a *Agent) appReads() (files []string, reads func() string) {
 		return []string{a.Path}, func() string { return workbuddyPart(a.Path) }
 	case "openmausbot":
 		return []string{a.Path}, func() string { return ombPart(a.Path) }
+	case "pi-desktop":
+		return []string{a.Path, a.Path + "-wal"}, func() string { return piDesktopPart(a.Dir) }
+	case "tinycast":
+		return []string{a.Path}, func() string { return tinycastPart(a.Path) }
+	case "copilot-app":
+		return []string{a.Path, a.Path + "-wal"}, func() string { return copilotAppPart(a.Path) }
+	case "wox":
+		return []string{a.Path}, func() string { return woxPart(a.Path) }
+	case "juggler":
+		return []string{a.Path}, func() string { return jugglerPart(a.Path) }
+	case "nextai-translator":
+		return []string{a.Path}, func() string { return nextaiPart(a.Path) }
 	}
 	return nil, nil
 }
@@ -580,10 +645,19 @@ func reopenBundle(ctx context.Context, a *Agent, bundle, exe string) error {
 
 // appQuitDone runs once agent id's app has quit and before it opens
 // again: the Codex app's projects are carried to its other accounts then,
-// while it can't write over them (provider.CodexAppClosed). A var so
+// while it can't write over them (provider.CodexAppClosed), and
+// OpenMausBot's bots are moved to magpie's engine as it is now
+// (ombMoveBots). A var so
 // tests don't touch the state file.
 var appQuitDone = func(id string) {
-	if id == "codex" {
+	switch id {
+	case "codex":
 		provider.CodexAppClosed()
+	case "openmausbot": // its bots' choices, which it writes back while it runs (openmausbot_bots.go)
+		home, _ := homes()
+		o := openMausBot(home)
+		if err := ombMoveBots(o.Path, o.Dir); err != nil {
+			log.Printf("openmausbot: bots: %v", err)
+		}
 	}
 }

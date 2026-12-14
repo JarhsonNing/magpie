@@ -110,7 +110,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 		agents := map[string]agent.Look{}
 		// what a row is named and drawn as, beside the list, for listTag
 		var drawn strings.Builder
-		for _, a := range agent.Looks() {
+		for _, a := range looksAll() {
 			agents[a.ID] = a
 			drawn.WriteString(a.ID + "\x00" + a.Shared + "\x00" + a.Icon + "\x00")
 		}
@@ -182,6 +182,8 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			// drawn as the agent it ran in: Claude Desktop's Code tab's
 			// sessions are in Claude Code's folder (Session.App)
 			j.Name, j.Icon, j.Via = s.Agent, "generic", viaOf(vias, s)
+			// plain claude's or claude-magpie's, by where its last turn went
+			sessions.ClaudeSide(&j.Session, usage.LastVia(j.Via))
 			if a, ok := agents[cmp.Or(s.App, s.Agent)]; ok {
 				j.Name, j.Icon = a.Shared, a.Icon
 			}
@@ -211,7 +213,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("days"))
 		st, gen := statsForGen(n)
 		names := map[string]string{}
-		for _, a := range agent.Looks() {
+		for _, a := range looksAll() {
 			names[a.ID] = a.Shared
 		}
 		agents := map[string]string{}
@@ -281,7 +283,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			addCodexModelEffort(&s, usage.CodexModelEffort(usage.All))
 		}
 		j := sessionJSON{Session: s, Name: s.Agent, Icon: "generic"}
-		for _, a := range agent.Looks() {
+		for _, a := range looksAll() {
 			if a.ID == cmp.Or(s.App, s.Agent) {
 				j.Name, j.Icon = a.Shared, a.Icon
 			}
@@ -292,6 +294,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			since = s.Last
 		}
 		j.Via = viaOf(usage.Vias(since.Add(-time.Minute)), s)
+		sessions.ClaudeSide(&j.Session, usage.LastVia(j.Via))
 		j.Path = tilde(j.Path)
 		writeJSON(rw, j)
 	})
@@ -392,6 +395,10 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			return
 		}
 		s, ok := sessions.Find(in.Agent, in.ID)
+		// the side the page listed it on: plain claude's or claude-magpie's
+		one := []sessions.Session{s}
+		usage.ClaudeSides(one)
+		s = one[0]
 		run := s.Resume
 		if ok && in.In == "" {
 			run = sessions.ResumeNow(s)
@@ -566,7 +573,7 @@ func sessionMarkdown(agentID, id string, keep sessions.Kept) (stem string, md []
 		s = gatewaySession(g)
 	}
 	name := s.Agent
-	for _, a := range agent.Looks() {
+	for _, a := range looksAll() {
 		if a.ID == s.Agent {
 			name = a.Shared
 		}
@@ -624,6 +631,30 @@ type statsKept struct {
 	// used is the memo's ask count when this range was last asked: a count,
 	// not a clock, since Windows' clock can give two asks the same time.
 	used uint64
+	// base is what st's gateway sessions were merged onto; nil for stats
+	// kept without one
+	base *statsBase
+}
+
+// statsBase is a range's stats from the session files alone, the native
+// keys the gateway's sessions were told from, and the usage log's version
+// they were merged at. A call written to the log since is merged again at
+// the next ask (gatewayNow), not by a read behind later: Usage › Sessions
+// lists only the stats' keys, and a gateway session's first call, in the
+// list at once, was left out of it until a later poll's read behind had
+// counted it; a Reload asked again only found the read before's (gakiclin1
+// on X).
+type statsBase struct {
+	native     sessions.Stats
+	nativeKeys map[string]bool
+	log        uint64
+	logKnown   bool
+}
+
+// statsMade is a range's stats and what they were made from.
+type statsMade struct {
+	st   sessions.Stats
+	base *statsBase
 }
 
 // statsMemoMost is how many distinct ?days values the memo keeps: each one is
@@ -802,28 +833,59 @@ func statsForGen(days int) (sessions.Stats, uint64) {
 			go func() {
 				defer rest()
 				defer shared()
-				sts := combinedSessionStatsAll(ranges)
+				made := combinedSessionStatsMade(ranges)
 				statsMemo.Lock()
 				for i, o := range kept {
-					if !sameStats(o.st, sts[i]) {
-						o.st, o.gen = sts[i], statsGen.Add(1)
+					if !sameStats(o.st, made[i].st) {
+						o.st, o.gen = made[i].st, statsGen.Add(1)
 					}
+					o.base = made[i].base
 					o.at, o.busy = time.Now(), false
 				}
 				statsMemo.Unlock()
 			}()
 		}
-		st, gen := k.st, k.gen
 		statsMemo.Unlock()
-		return st, gen
+		return gatewayNow(days, k)
 	}
 	statsMemo.Unlock()
-	return keepStats(days, combinedSessionStats(days))
+	return keepStats(days, combinedSessionStatsMade([]int{days})[0])
 }
 
-// keepStats keeps st as days' stats unless another ask kept them first,
+// gatewayNow is k's stats with the gateway's sessions merged again onto
+// the same native ones when a call was written to the usage log since
+// they were merged: what the gateway served is in the log at once, while
+// the session files are read again behind (statsForGen). The merge is
+// outside the memo's lock, which every ask takes, and kept only if no
+// read stored another base meanwhile.
+func gatewayNow(days int, k *statsKept) (sessions.Stats, uint64) {
+	statsMemo.Lock()
+	st, gen, base := k.st, k.gen, k.base
+	statsMemo.Unlock()
+	if base == nil || !base.logKnown {
+		return st, gen
+	}
+	log, known := usage.LogVersion()
+	if !known || log == base.log {
+		return st, gen
+	}
+	next := withGatewaySessions(base.native, days, base.nativeKeys)
+	statsMemo.Lock()
+	defer statsMemo.Unlock()
+	if k.base != base {
+		return k.st, k.gen
+	}
+	if !sameStats(k.st, next) {
+		k.st, k.gen = next, statsGen.Add(1)
+	}
+	k.base = &statsBase{native: base.native, nativeKeys: base.nativeKeys, log: log, logKnown: true}
+	return k.st, k.gen
+}
+
+// keepStats keeps made as days' stats unless another ask kept them first,
 // and gives what is kept.
-func keepStats(days int, st sessions.Stats) (sessions.Stats, uint64) {
+func keepStats(days int, made statsMade) (sessions.Stats, uint64) {
+	st := made.st
 	gen := statsGen.Add(1)
 	statsMemo.Lock()
 	defer statsMemo.Unlock()
@@ -841,7 +903,7 @@ func keepStats(days int, st sessions.Stats) (sessions.Stats, uint64) {
 			delete(statsMemo.m, oldest)
 		}
 		statsMemo.asks++
-		statsMemo.m[days] = &statsKept{at: time.Now(), st: st, gen: gen, used: statsMemo.asks}
+		statsMemo.m[days] = &statsKept{at: time.Now(), st: st, gen: gen, used: statsMemo.asks, base: made.base}
 	}
 	return st, gen
 }
@@ -868,17 +930,19 @@ func warmStats(days ...int) {
 	if len(todo) == 0 {
 		return
 	}
-	for i, st := range combinedSessionStatsAll(todo) {
-		keepStats(todo[i], st)
+	for i, made := range combinedSessionStatsMade(todo) {
+		keepStats(todo[i], made)
 	}
 }
 
 // statsIdle is how long the Sessions page's stats are kept after the last
 // ask. The page polls every 15 s while it is open; once it has been shut
 // for this long, every range's Stats (a Summary for each session ever:
-// ~15 MB of a 14k-session history), the overviews and the answers' tags
-// go. The parsed session files stay, so the next ask sums them up again
-// (~0.1 s a range) without reading a file.
+// ~15 MB of a 14k-session history), the overviews, the answers' tags and
+// the gateway sessions' projection (usage.ForgetGatewaySessions) go. The
+// parsed session files stay, so the next ask sums them up again (~0.1 s a
+// range) without reading a file; the projection is counted from the log
+// again.
 const statsIdle = 2 * time.Minute
 
 var statsIdleTimer struct {
@@ -935,6 +999,8 @@ func letGoStats() bool {
 	statsTags.m = nil
 	statsTags.Unlock()
 	sessions.ForgetKeptRanges()
+	// what every range's gateway sessions are read out of, built for them
+	usage.ForgetGatewaySessions()
 	return true
 }
 
@@ -945,11 +1011,28 @@ func combinedSessionStats(days int) sessions.Stats {
 // combinedSessionStatsAll is combinedSessionStats for each of days, the
 // session files read once for all of them.
 func combinedSessionStatsAll(days []int) []sessions.Stats {
-	sts, nativeKeys := statsAndNative(days)
-	for i := range sts {
-		sts[i] = withGatewaySessions(sts[i], days[i], nativeKeys)
+	made := combinedSessionStatsMade(days)
+	sts := make([]sessions.Stats, len(made))
+	for i := range made {
+		sts[i] = made[i].st
 	}
 	return sts
+}
+
+// combinedSessionStatsMade is combinedSessionStatsAll with what each
+// range's stats were made from. The log's version is read first: a call
+// written while the files are read is merged again at the next ask.
+func combinedSessionStatsMade(days []int) []statsMade {
+	log, known := usage.LogVersion()
+	sts, nativeKeys := statsAndNative(days)
+	made := make([]statsMade, len(sts))
+	for i := range sts {
+		made[i] = statsMade{
+			st:   withGatewaySessions(sts[i], days[i], nativeKeys),
+			base: &statsBase{native: sts[i], nativeKeys: nativeKeys, log: log, logKnown: known},
+		}
+	}
+	return made
 }
 
 func withGatewaySessions(st sessions.Stats, days int, nativeKeys map[string]bool) sessions.Stats {
@@ -1099,6 +1182,10 @@ func coldTurn(h http.HandlerFunc) http.HandlerFunc {
 			case coldTurns.turn <- struct{}{}:
 				defer coldTurnDone()
 			case <-t.C:
+			case <-r.Context().Done():
+				// the reader went while it waited: nothing to read for it
+				t.Stop()
+				return
 			}
 			t.Stop()
 		}
@@ -1342,6 +1429,10 @@ func agentLine(a *agent.Agent, launch, goos string) string {
 	if launch != "" {
 		return launch
 	}
+	if dir, bin := a.ClaudeFolder(); dir != "" {
+		home, _ := os.UserHomeDir()
+		return claudeFolderLine(dir, bin, home, goos)
+	}
 	if bin := a.BinPath(); bin != "" {
 		if goos == "windows" {
 			return "& '" + strings.ReplaceAll(bin, "'", "''") + "'"
@@ -1349,6 +1440,14 @@ func agentLine(a *agent.Agent, launch, goos string) string {
 		return shellQuote(bin)
 	}
 	return ""
+}
+
+// claudeFolderLine starts claude, bin, on the Claude Code config folder
+// dir, as the user would type it in goos's terminal
+// (sessions.ClaudeFolderLine, which resuming a session of such a folder
+// shares).
+func claudeFolderLine(dir, bin, home, goos string) string {
+	return sessions.ClaudeFolderLine(dir, bin, home, goos)
 }
 
 // plainBin is a program name a distro's shell takes as it is.
@@ -1423,12 +1522,7 @@ func openMacTerminal(command, label, choice string) error {
 // viaOf is what the gateway sent a session's calls to, under any key its
 // gateway record can carry (sessions.GatewayKeys: Raft's Pi says it is Pi).
 func viaOf(x usage.ViaIndex, s sessions.Session) []usage.Via {
-	for _, k := range sessions.GatewayKeys(s) {
-		if v := x.Of(k); v != nil {
-			return v
-		}
-	}
-	return nil
+	return x.OfSession(s)
 }
 
 // statsAnswer writes the stats answer to w as an Encoder of

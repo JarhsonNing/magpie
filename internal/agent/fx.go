@@ -47,7 +47,10 @@ var fxEffortName = lazyre.New(`^[A-Za-z0-9._-]{1,64}$`)
 // another program's (the JSON viewer's fx is 30 on); "" when unknown. A
 // var so tests can set it.
 var fxVersion = func(home string) string {
-	for _, bin := range []string{filepath.Join(home, ".local", "bin", "fx"), binAt("fx")} {
+	bins := []string{filepath.Join(home, ".local", "bin", "fx")}
+	// the JSON viewer's fx first on PATH, the agent's further down
+	bins = slices.AppendSeq(bins, binsFrom(binAt("fx"), "fx"))
+	for _, bin := range bins {
 		if bin == "" || !isFile(bin) {
 			continue
 		}
@@ -66,12 +69,32 @@ func fxTakesEfforts(v string) bool {
 }
 
 // fxVersion is fx's version at the place: a distro's as its probe found it
-// (none is asked yet, so "": #6636), this machine's asked of its binary.
+// (the fx its login shell runs, else ~/.local/bin's: #6636), this
+// machine's asked of its binary; "" for one that isn't 0.x, the JSON
+// viewer's.
 func (p place) fxVersion() string {
 	if p.spell != nil {
-		return p.version
+		if strings.HasPrefix(p.version, "0.") {
+			return p.version
+		}
+		return ""
 	}
 	return fxVersion(p.home)
+}
+
+// FxVersion is the version of the fx a is: a WSL distro's as its probe
+// found it, this machine's asked of its binary (place.fxVersion); "" when
+// not known, and for one that isn't 0.x, the JSON viewer's. An fx in WSL
+// whose target is made as this machine's (the Library's own-folder
+// copies) still has its distro's home, so its version is the distro's.
+func FxVersion(a *Agent) string {
+	if a.WSL != "" || a.Home != "" {
+		if strings.HasPrefix(a.wslVersion, "0.") {
+			return a.wslVersion
+		}
+		return ""
+	}
+	return fxVersion(filepath.Dir(a.Dir))
 }
 
 // fxEfforts is a model's reasoning_efforts for fx: each level the catalog
@@ -129,9 +152,12 @@ func fxIn(at place) *Agent {
 	return &Agent{
 		ID: "fx", Name: "fx", Icon: "fx", Spelled: prefixed, NoNames: true,
 		Dir: dir, Path: path,
-		// ~/.fx is where its settings are. No command: `fx` is a common name
-		// (the JSON viewer has it too), as in WSL (wsl.go).
-		detect:   func() bool { return agentDir(dir) },
+		// ~/.fx is where its settings are, made at fx's first start; before
+		// it, an fx that says a 0.x version (fxVersion): `fx` is a common
+		// name, and the JSON viewer's is 30 on (eachg0 on X: an fx just
+		// installed, never run, wasn't found). In WSL the probe asks
+		// (wsl.go).
+		detect:   func() bool { return agentDir(dir) || !Taken(dir) && at.fxVersion() != "" },
 		ListOnly: true,
 		Sync: func() error {
 			return syncJSON(path, "providers."+magpieID, func() any { return fxProvider(fxModels(path)[magpieID]) })

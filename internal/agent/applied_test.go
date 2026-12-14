@@ -198,6 +198,10 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
+	// Air starts OpenCode: one installed, not this computer's (#8984)
+	oc := filepath.Join(home, ".opencode", "bin", "opencode")
+	writeFile(t, oc, "#!/bin/sh\n")
+	airOpenCodeAt(t, home, oc)
 	almaApp := startAlma(t)       // Alma keeps its providers in the app
 	shelleyApp := startShelley(t) // so does Shelley its models
 	// OpenHanako gives the model to an agent of its own
@@ -232,6 +236,9 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 			var f Field
 			want := ""
 			for _, g := range a.Fields {
+				if g.Options == nil { // a text setting (Codex's account name)
+					continue
+				}
 				for _, o := range g.Options(a.Values()) {
 					if o.Ref == "fake/m1" && want == "" {
 						f, want = g, o.Value
@@ -240,6 +247,9 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 			}
 			// or the one that puts it on magpie as a whole (Claude Desktop)
 			for _, g := range a.Fields {
+				if g.Options == nil { // a text setting (Codex's account name)
+					continue
+				}
 				for _, o := range g.Options(a.Values()) {
 					if o.Value == magpieID && want == "" {
 						f, want = g, o.Value

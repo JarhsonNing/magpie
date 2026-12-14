@@ -97,11 +97,14 @@ function windowCell(w, name) {
     const track = el("div", "quota-track"), fill = el("i");
     fill.style.width = quotaFill(w) + "%";
     track.append(fill);
+    // how much of the window's time has gone by (fysly on X)
+    elapsedMark(track, w);
+    markerMark(track, w);
     box.append(track);
   }
   const at = w.resetsAt ? new Date(w.resetsAt) : null;
   if (at) box.append(el("div", "qt-reset", at > Date.now() ? resetClock(at) : t("Reset time passed")));
-  box.title = tipLines(t(w.name) + " · " + text, at && resetText(at, at.toLocaleString(intlLang())), w.tiers && tiersText(w));
+  box.title = tipLines(winName(w) + " · " + text, at && resetTip(at), elapsedTip(w), w.tiers && tiersText(w));
   return box;
 }
 
@@ -127,10 +130,11 @@ function quotaTable(subs) {
     .sort(([a, i], [b, j]) => hrs(a) - hrs(b) || i - j).map(([n]) => n);
   const inCol = (ws, k) => ws.filter((w) => columnOf(w).key === k);
   const extra = (r) => r.ws.filter((w) => !names.includes(columnOf(w).key));
-  const bare = (r) => r.sub.balance && !r.ws.length && !r.sub.error; // a balance and no window
+  // a balance and no window, or a provider's spend (spendCards)
+  const bare = (r) => (r.sub.balance || r.sub.spend) && !r.ws.length && !r.sub.error;
   const more = rows.some((r) => extra(r).length || (r.sub.balance && r.ws.length)) || (!names.length && rows.some(bare));
   const value = (r, key) => key === "sub" ? quotaName(r.sub).toLowerCase()
-    : key === "acct" ? (r.sub.alias || r.sub.user || "").toLowerCase() || null
+    : key === "acct" ? quotaShown(r.sub).text.toLowerCase() || null
     : Math.max(-1, ...inCol(r.ws, key).map(share));
   if (sorted && sorted.key !== "sub" && sorted.key !== "acct" && !names.includes(sorted.key)) sorted = null;
   const by = (val) => (a, b) => {
@@ -146,9 +150,27 @@ function quotaTable(subs) {
     const g = r.sub.user && groups.find((x) => x.rows[0].sub.user && x.rows[0].sub.provider === r.sub.provider);
     if (g) g.rows.push(r); else groups.push({ order: r.order, rows: [r] });
   }
+  // unread: a column whose windows count some models only (forModels) and
+  // that an account of the group on one of their plans, serving one of
+  // those models, has none of: such a window is there only while it holds
+  // its account (WorkBuddy AI's deepseek-v4.1-flash tokens once refused),
+  // so the others' figure isn't read and the accounts' together isn't
+  // known, as the cards' strip says it (mergeQuotas; ywxzm03 on X, #10123:
+  // 0% left over eight accounts, one of them with nearly all of it)
+  // unread is how many such accounts there are
+  const unread = (g, key) => {
+    const rs = g.rows.filter((r) => !r.sub.off && !r.sub.error && r.ws.length);
+    const models = new Set(), plans = new Set();
+    for (const r of rs) for (const w of inCol(r.ws, key)) for (const x of w.forModels || []) { models.add(String(x).toLowerCase()); plans.add(r.sub.plan || ""); }
+    return models.size === 0 ? 0 : rs.filter((r) => !inCol(r.ws, key).length && !inCol(r.sub.modelsOffWindows || [], key).length && plans.has(r.sub.plan || "")
+      && (!r.sub.models?.length || r.sub.models.some((x) => models.has(String(x).toLowerCase())))).length;
+  };
   // a column's share over a provider's accounts: their mean, -1 when none has one
+  // or it isn't known (unread)
+  // an account turned off or paused (off) is none of the mean (蛋仔 on Discord)
   const mean = (g, key) => {
-    const v = g.rows.map((r) => value(r, key)).filter((x) => x >= 0);
+    if (unread(g, key)) return -1;
+    const v = g.rows.filter((r) => !r.sub.off).map((r) => value(r, key)).filter((x) => x >= 0);
     return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : -1;
   };
   if (sorted) {
@@ -221,7 +243,13 @@ function quotaTable(subs) {
       if (ci) s.append(ci);
       for (const k of names) {
         const c = el("td", "qt-w"), v = mean(g, k);
-        if (v >= 0) {
+        const lack = unread(g, k);
+        if (lack) {
+          const box = el("div", "qt-win");
+          box.append(el("div", "qt-fig", el("span", "qt-n", t("Unknown"))));
+          box.title = t("{n} more don't report it: what is left of it together isn't known", { n: lack });
+          c.append(box);
+        } else if (v >= 0) {
           const box = el("div", "qt-win"), track = el("div", "quota-track"), fill = el("i");
           fill.style.width = v + "%";
           track.append(fill);
@@ -271,7 +299,7 @@ function quotaTable(subs) {
         tr.append(e);
       } else {
         if (bare({ sub, ws })) {
-          const b = el("td", "qt-msg", t("{n} left", { n: sub.balance }));
+          const b = el("td", "qt-msg", sub.spend ? spendText(sub) : t("{n} left", { n: sub.balance }));
           b.colSpan = cols;
           tr.append(b);
         } else for (const n of names) {

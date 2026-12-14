@@ -27,16 +27,20 @@ const compactFill = function (list, a) {
     // the opened row is built before the settings are read; drawn again then,
     // and only when its values changed, so the page under it holds still
     const s = prefs || {}, own = (s.agentCompacts || {})[kind];
-    const key = JSON.stringify([own, s.compactAt, s.fullContext]);
+    const key = JSON.stringify([own, s.compactAt, s.fullContext, s.defaultWindow]);
     if (key === drawn) return;
     drawn = key;
-    const full = own ? !!own.full : !!s.fullContext || (kind === "grok" && !s.compactAt);
+    // Grok Build by magpie's default runs each model's listed window
+    // (settings.ForAgent), not the most it takes (FullWindowChosen)
+    const mode = own ? (own.full ? (own.default ? "default" : "full") : "at")
+      : s.fullContext ? (s.defaultWindow ? "default" : "full") : kind === "grok" && !s.compactAt ? "default" : "at";
+    const full = mode !== "at";
     const at = own ? own.at || 0 : s.compactAt || 0;
     const set = (body) => writingPrefs(api("settings/agent-compact", { agent: kind, own: true, ...body }))
       .then((ns) => { prefs = ns; renderSettings(); if (row.isConnected) draw(); }).catch(settingsErr);
     const size = contextsText({ "*": at || 272000 });
-    const sg = segs([["at", t("Compact at {n}", { n: size.toUpperCase() })], ["full", t("Full window")]], full ? "full" : "at",
-      (v) => set({ full: v === "full", at }));
+    const sg = segs([["at", t("Compact at {n}", { n: size.toUpperCase() })], ["default", t("Default window")], ["full", t("Full window")]], mode,
+      (v) => set({ full: v !== "at", at, ...(v === "default" ? { default: true } : {}) }));
     const num = input(at ? size : "", "272k");
     num.className = "words compact-num";
     num.hidden = full;
@@ -47,7 +51,7 @@ const compactFill = function (list, a) {
       if (r.error || Object.keys(r.map).some((k) => k !== "*")) return status(t("Compact at: {v} is not a number of tokens like 272k", { v: num.value.trim() }), "err");
       set({ full: false, at: r.map["*"] || 0 });
     };
-    const line = el("div", "compact-at");
+    const line = el("div", "compact-at window-at");
     line.append(sg, num);
     box.replaceChildren(line, held);
   };
@@ -248,7 +252,7 @@ function compactPctRow(a) {
 // taken back when magpie lets go of the agent. The compaction percent
 // (compactPctRow) comes first in the same fold.
 function ownFieldsFold(list, a) {
-  const own = a.own || [];
+  const own = (a.own || []).filter((f) => !f.setting || f.setting.advanced);
   const pct = compactPctRow(a);
   if (!own.length && !pct) return;
   // built at once where the list is placed already (Details measures its
@@ -259,6 +263,10 @@ function ownFieldsFold(list, a) {
     const [fold, inner] = advFold({ cls: "own-fields", inner: "list prefs" });
     if (pct) inner.append(pct);
     for (const f of own) {
+      if (f.setting) {
+        inner.append(settingRow(a, f));
+        continue;
+      }
       const label = f.label[0].toUpperCase() + f.label.slice(1);
       const row = el("div", "row pref own-field");
       row.dataset.key = f.key;
@@ -297,9 +305,129 @@ function ownFieldsFold(list, a) {
   else queueMicrotask(build);
 }
 
+// A setting a plugin's agent declares (agent.settings: FremontDango's
+// claude-split, 11-30), drawn as magpie's own rows are: its label and the
+// plugin's hint, a toggle or a few choices as segments, more choices in
+// the app's menu, text in a field. Nothing in its file shows the default,
+// and nothing is written until the user picks.
+function settingRow(a, f) {
+  const s = f.setting, label = inLang(s.labels, s.label);
+  const row = el("div", "row pref ag-setting");
+  row.dataset.key = f.key;
+  const who = el("div", "who"), val = el("div", "val");
+  who.append(el("div", "name", label));
+  const hint = inLang(s.hints, s.hint);
+  if (hint) who.append(el("div", "sub", hint));
+  // one with no file is magpie's own (Orca's Codex as Codex TUI), which
+  // the gateway reads on the next request, the agent left running
+  if (s.file) who.title = t("Written in {file}: {keys}", { file: s.file, keys: s.path });
+  row.append(who, val);
+  const write = (v, back) => api("set", { agent: a.id, field: f.key, value: v }).then((ns) => {
+    state = ns;
+    f.value = v;
+    status(s.file ? t("Takes effect when {agent} next starts", { agent: a.name }) : t("Saved"), "ok", s.file ? undefined : 1500);
+  }, (err) => { status(t(err.message), "err"); back(); });
+  const draw = () => {
+    const cur = f.value || s.default;
+    const opts = s.type === "toggle" ? [["false", t("Off")], ["true", t("On")]]
+      : (s.options || []).map((o) => [o.value, inLang(o.labels, o.label || o.value)]);
+    if (s.type === "text") {
+      const box = input(f.value || "", s.default);
+      box.className = "words";
+      box.setAttribute("aria-label", label);
+      let was = f.value || "";
+      box.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") box.blur();
+        else if (e.key === "Escape") { box.value = was; box.blur(); }
+      };
+      box.onchange = () => {
+        const v = box.value.trim();
+        if (v === was) return;
+        const old = was;
+        was = v;
+        write(v, () => { was = old; box.value = old; });
+      };
+      return val.replaceChildren(box);
+    }
+    // a few short ones side by side, as magpie's own rows have them
+    if (opts.length <= 3 && opts.every(([, n]) => n.length <= 16)) {
+      const box = segs(opts, cur, (v) => { if (v !== (f.value || s.default)) write(v, draw); });
+      box.setAttribute("aria-label", label);
+      return val.replaceChildren(box);
+    }
+    const b = el("button", "sess-pick");
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-haspopup", "menu");
+    b.setAttribute("aria-expanded", "false");
+    const known = opts.find(([v]) => v === cur);
+    b.append(el("span", "", known ? known[1] : cur), svg(CHEV, 11, 1.6));
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (b.classList.contains("open")) return closeProtoMenu();
+      openProtoMenu(b, opts.map(([v, name]) => ({ v, name, literalName: true, note: "" })), cur, (v) => {
+        if (v === f.value) return;
+        write(v, draw).then(() => { if (row.isConnected) draw(); });
+      }, label, "sess-menu", "right");
+    };
+    val.replaceChildren(b);
+  };
+  draw();
+  return row;
+}
+
+// compactOwnLines says, under every agent's Long conversations (box), which
+// agents have one of their own and so don't follow it, each with a way to
+// follow it again. With no Agents page (a gateway in Docker) an agent's own
+// row is nowhere to be seen, and Claude Code kept 272K whatever every
+// agent's said (zjy040525 on X). Not .compact-held: Codex's own row takes
+// those (compactFill).
+window.compactOwnLines = function (box, s) {
+  box.querySelectorAll(".compact-own").forEach((l) => l.remove());
+  for (const [kind, name] of [["codex", "Codex"], ["claude", "Claude Code"], ["grok", "Grok Build"]]) {
+    const own = (s.agentCompacts || {})[kind];
+    if (!own) continue;
+    const what = own.full ? t(own.default ? "Default window" : "Full window") : t("Compact at {n}", { n: contextsText({ "*": own.at || 272000 }).toUpperCase() });
+    const line = box.appendChild(el("div", "compact-own", t("{agent} has its own: {what}", { agent: name, what })));
+    line.dataset.agent = kind;
+    const go = line.appendChild(el("button", "text", t("Follow this one")));
+    go.type = "button";
+    go.onclick = () => prefWrite(api("settings/agent-compact", { agent: kind, own: false }));
+  }
+};
+
 // Its own context windows come in the same sheet, last (agentwindow.js).
 window.agentCompactFill = function (list, a, ids) {
   if (ids.includes("fullContextRow")) compactFill(list, a);
+  for (const f of a.own || []) if (f.setting && !f.setting.advanced) list.append(settingRow(a, f));
   ownFieldsFold(list, a);
   if (a.fields.length) import("./agentwindow.js").then(() => agentWindowFill(list, a), () => {});
+};
+
+// drawCodexAsync: Codex's background compaction (#2490), Settings' row
+// and Codex's sheet's: [features.async_compaction] and its threshold,
+// written where magpie routes Codex (codex_async.go). app.js imports this
+// when it draws the row, out of the core script.
+window.drawCodexAsync = function (s) {
+  const setAsync = (body) => prefWrite(api("settings/codex-async-compact", body));
+  const asyncSegs = segs([["off", t("Off")], ["on", t("On")]], s.codexAsyncCompact ? "on" : "off", (v) => setAsync({ on: v === "on" }));
+  const asyncNum = input(s.codexAsyncCompactPercent ? s.codexAsyncCompactPercent + "%" : "", "65%");
+  asyncNum.className = "words compact-num";
+  asyncNum.hidden = !s.codexAsyncCompact;
+  asyncNum.title = t("Background compaction at");
+  asyncNum.setAttribute("aria-label", t("Background compaction at"));
+  asyncNum.onchange = () => {
+    const v = asyncNum.value.trim().replace(/\s*%$/, "");
+    const n = v === "" ? 0 : Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 100) return status(t("Background compaction at: {v} is not a percent from 1 to 100", { v: asyncNum.value.trim() }), "err");
+    setAsync({ on: true, percent: n });
+  };
+  const asyncRow = el("div", "compact-at");
+  asyncRow.append(asyncSegs, asyncNum);
+  // a Codex here before 0.163, or of no known version (codexAsyncHeld)
+  const held = s.codexAsyncCompact && s.codexAsyncHeld || [], box = el("div");
+  box.append(asyncRow);
+  if (held.length) box.append(el("div", "hint codex-async-held", codexHeld(held)));
+  $("#codexAsyncSegs").replaceChildren(box);
 };

@@ -94,6 +94,11 @@ func TestTapStreamsBeforeWhole(t *testing.T) {
 // A message the transcript has before its stream begins waits for it: a
 // stream is open, and its message_start comes after.
 func TestTapMessageWaitsForItsStream(t *testing.T) {
+	// long, as a loaded runner can stall the stream's writer past a short
+	// one (#7370); the message is told as soon as its stream begins
+	old := tapWait
+	tapWait = 10 * time.Second
+	t.Cleanup(func() { tapWait = old })
 	l := &lines{}
 	tp, write := testTap(t, l)
 	tr := newTranslator(l)
@@ -122,8 +127,11 @@ func TestTapMessageWaitsForItsStream(t *testing.T) {
 // whole, and its stream, come late, says nothing.
 func TestTapMessageWithoutStream(t *testing.T) {
 	old := tapWait
-	tapWait = 200 * time.Millisecond
 	t.Cleanup(func() { tapWait = old })
+	// a message told at once takes no time of its own, and a loaded
+	// runner can stall it past a short tapWait's half (#7370): a long
+	// one tells "at once" from "waited out"
+	tapWait = 10 * time.Second
 	l := &lines{}
 	tp, write := testTap(t, l)
 	tr := newTranslator(l)
@@ -134,6 +142,8 @@ func TestTapMessageWithoutStream(t *testing.T) {
 	if took := time.Since(start); took > tapWait/2 {
 		t.Fatalf("a message with no stream open waited %s", took)
 	}
+	// one that waits waits all of tapWait, however loaded: a short one
+	tapWait = 200 * time.Millisecond
 	write(`{"s":1,"open":true}`)
 	start = time.Now()
 	tr.row(whole("msg_1"))
@@ -178,6 +188,10 @@ func TestTapCutStreamStops(t *testing.T) {
 // A Claude Code that isn't Bun, or doesn't load the tap, writes nothing
 // to it: its messages are told whole, at once.
 func TestTapNotLoaded(t *testing.T) {
+	// long, as a loaded runner can stall a message told at once (#7370)
+	old := tapWait
+	tapWait = 10 * time.Second
+	t.Cleanup(func() { tapWait = old })
 	for _, first := range []string{"", `{"tap":"none"}`} {
 		l := &lines{}
 		tp, write := testTap(t, l)
@@ -394,5 +408,24 @@ func TestTapKeptLimitsNotAfterNewer(t *testing.T) {
 				t.Fatalf("told %v, want %s alone", got, wantLimits)
 			}
 		})
+	}
+}
+
+// gakiclin1 on X: a reply's anthropic-ratelimit-unified-<window>-status
+// is told with its window, as -p tells it, so the bridge says it again;
+// a status Claude Code takes none of is left out.
+func TestTapTellsEachWindowsStatus(t *testing.T) {
+	l := &lines{}
+	tp, write := testTap(t, l)
+	tr := newTranslator(l)
+	tr.tap = tp
+	h := strings.TrimSuffix(replyLimits, "}") + `,"anthropic-ratelimit-unified-5h-status":"allowed_warning","anthropic-ratelimit-unified-7d-status":"soon"}`
+	write(`{"tap":"on"}`, `{"s":1,"open":true,"h":`+h+`}`)
+	write(tapReply(1, "msg_1")...)
+	tr.row(whole("msg_1"))
+	tr.row([]byte(`{"type":"system","subtype":"turn_duration"}`))
+	want := `{"status":"allowed","unifiedWindows":{"five_hour":{"resetsAt":1790700000,"status":"allowed_warning","utilization":0.42},"seven_day":{"resetsAt":1791000000,"utilization":0.17}}}`
+	if got := limitsTold(t, l); !slices.Equal(got, []string{want}) {
+		t.Fatalf("told %v, want %s", got, want)
 	}
 }

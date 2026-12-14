@@ -10,7 +10,7 @@
 import "./navorder.js";
 import "./guideback.js";
 const navPagesOf = (nav) => [...nav.querySelectorAll(":scope > button[data-view]")]
-  .filter((b) => !(gatewayMode && GATEWAY_HIDES.includes(b.dataset.view)) && !featureHides(b))
+  .filter((b) => !gatewayHides(b.dataset.view) && !featureHides(b))
   .map((b) => ({ v: b.dataset.view, name: (b.querySelector("span[data-t]") || b.querySelector("span"))?.textContent || b.textContent.trim(), plugin: "pluginPage" in b.dataset }));
 
 function navPagesSave(k, list) {
@@ -110,6 +110,7 @@ function navPagesMenu(anchor) {
 
 window.renderNavPages = function () {
   window.guideBack(); // Get started, beside these (guideback.js)
+  window.panelArtBack?.(); // the panel's artifacts, by the tray's options (plugins/library/panelart.js)
   const row = $("#navPagesRow"), nav = $("#nav");
   if (!row) return;
   // only a window has a sidebar: the panel has no #nav (#6139)

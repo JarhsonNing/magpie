@@ -138,8 +138,8 @@ func TestPiConnectedBeforeStaysConnected(t *testing.T) {
 // Every agent whose magpie is a provider of its own config (Spelled) holds
 // a provider magpie didn't put there as the user's, as Pi does.
 func TestHandWiredMagpieProviderSiblings(t *testing.T) {
-	ids := []string{"agy", "opencode", "openchamber", "mimocode", "deveco", "pi", "aside", "omo", "prime-agent", "mu", "goose", "zed", "vscode",
-		"crush", "dsh", "ds-bot", "commandcode", "fx", "omp", "hermes", "morph", "kimi", "empryo", "nanobot", "miniq", "paimon", "craft-agents", "minimax-code", "droid",
+	ids := []string{"agy", "opencode", "openchamber", "mimocode", "deveco", "pi", "aside", "omo", "prime-agent", "mu", "feynman", "goose", "zed", "vscode",
+		"crush", "dsh", "ds-bot", "commandcode", "fx", "omp", "hermes", "morph", "kimi", "empryo", "oi", "nanobot", "miniq", "paimon", "craft-agents", "minimax-code", "droid",
 		"qoder", "qoder-cn", "grok", "kigi", "atomcode", "cline", "snow", "tuanjie-cowork", "open-code-review"}
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
@@ -182,6 +182,25 @@ func TestHandWiredMagpieProviderSiblings(t *testing.T) {
 			}
 			if d := a.Drift(); d != nil {
 				t.Errorf("drift: %+v", d)
+			}
+			// the provider of its model switched off (or removed) in
+			// magpie: the agent's pick is the user's, and its file stays
+			// (Howard on Discord: dsh's whole route went with it)
+			was, _ := os.ReadFile(a.Path)
+			moves, err := Reseat(func() error { return provider.SetOff("relay", true) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range moves {
+				if m.Agent == a.Name {
+					t.Errorf("moved: %+v", m)
+				}
+			}
+			if now, _ := os.ReadFile(a.Path); string(now) != string(was) {
+				t.Errorf("its provider switched off, %s was written:\n%s", a.Path, now)
+			}
+			if err := provider.SetOff("relay", false); err != nil {
+				t.Fatal(err)
 			}
 			if err := a.Connect(); err != nil {
 				t.Fatal(err)

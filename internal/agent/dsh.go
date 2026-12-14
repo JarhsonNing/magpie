@@ -26,6 +26,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -36,6 +37,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -73,6 +75,10 @@ const (
 // provider agent-default-model names for a model through magpie.
 const dshRoute = magpieID
 
+// dshStartPlugin is the start plugin's name, which its config editor
+// matches an entry's name against.
+const dshStartPlugin = "@deepseek-ai/dsh-agent-default-model"
+
 // dshPiRow is the row custom providers are configured on, and its plugin.
 const (
 	dshPiRow    = "llm-pi-ai"
@@ -106,7 +112,11 @@ func dshAt(at place) *Agent {
 	if dir == "" {
 		dir = at.join(".dsh")
 	}
-	if at.spell != nil {
+	if at.gen {
+		// files made for another computer (gen.go): its models are the
+		// generation's, and nothing of it is kept past it
+		dshApps.Store(filepath.Clean(dir), at.list("dsh"))
+	} else if at.spell != nil {
 		// read by the distro's dsh, whose version its probe found
 		dshDistros.Store(filepath.Clean(dir), at.version)
 	}
@@ -136,7 +146,7 @@ func dshAt(at place) *Agent {
 		}
 		return ""
 	}
-	a := dshOn(at, dir, "dsh", fresh, lead)
+	a := dshOn(at, dir, at.list("dsh"), fresh, lead)
 	a.ID, a.Name, a.Icon, a.Aliases = "dsh", "DeepSeek Harness", "deepseek-color", []string{"deepseek-harness"}
 	a.UA = []string{"deepseek-harness"}
 	a.Bin = "dsh"
@@ -200,28 +210,29 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 	modern := func() bool { return dshModern(dir, fresh) }
 	path := filepath.Join(dir, "config.yaml")
 	// a stopped distro's folder is never listed: that starts it (#3896)
-	var files []string
 	if !at.cold {
-		files = dshProfiles(dir)
+		if profile := dshLead(dir, lead()); profile != "" {
+			path = profile
+		}
 	}
-	if len(files) > 0 {
-		path = files[0]
-	} else if f := fresh(); f != "" {
-		path = f
+	if path == filepath.Join(dir, "config.yaml") {
+		if f := fresh(); f != "" {
+			path = f
+		}
 	}
 	joined := func() bool {
-		files := dshProfilesHeld(dir)
-		if len(files) == 0 {
+		profile := dshLead(dir, lead())
+		if profile == "" {
 			return false
 		}
-		_, items, err := dshLook(files[0]) // dshOver changes a copy
+		_, items, err := dshLook(profile) // dshOver changes a copy
 		return err == nil && dshWired(dshOver(dir, items))
 	}
 	a := &Agent{
 		Spelled: prefixed,
 		Dir:     dir, Path: path,
 		Sync:  func() error { return dshSyncFresh(at, dir, gw(), fresh) },
-		Check: func() string { return dshCheck(dir, gw()) },
+		Check: func() string { return dshCheck(dir, gw(), lead()) },
 		// a model of DeepSeek's own picked in dsh (saved in its settings)
 		// leaves magpie's route in its list: dsh is still connected, its
 		// /model has magpie's models beside DeepSeek's (Fate on Discord:
@@ -267,6 +278,9 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 				}
 				return dshSet(at, dir, v, gw())
 			},
+			// a start on a model magpie gives no longer: dsh's own back,
+			// magpie's route kept with the models it still gives
+			Unpick: func() error { return dshUnstart(at, dir, gw()) },
 			Options: func(map[string]string) []Option {
 				own := append([]Option{}, dshModels...)
 				// since 0.1.5 dsh's own go to DeepSeek on its own key, its
@@ -298,7 +312,9 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 			},
 		}},
 	}
-	if list == "dsh" {
+	// which API magpie's models are asked on (dshProtocolField)
+	a.Fields = append(a.Fields, dshProtocolField(at, dir, modern, a.Sync))
+	if genBase(list) == "dsh" {
 		a.Fields = append(a.Fields, dshCompactField(func() bool { return !at.cold && joined() }, list))
 	}
 	a.through = func(prefix string) error { return dshThrough(at, dir, prefix, fresh) }
@@ -312,8 +328,8 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 // each agent preset's whole config, which a profile patch can only replace
 // whole, so it is magpie's setting (settings.DshCompactModel), read by
 // the gateway on each request (gateway dshCompactTo): Live, and a change
-// needs no restart. Offered while dsh is on magpie's route; DS Bot, whose
-// requests the gateway can't tell from dsh's, has none of its own. Its
+// needs no restart. Offered while dsh is on magpie's route, and DS Bot
+// follows the same compaction setting. Its
 // models are spelt as the model field's, magpie/<id>, so `magpie dsh
 // deepseek/flash` is still the model (the CLI gives a bare value to the
 // first field offering it), and either spelling is taken. joined looks at
@@ -365,7 +381,7 @@ func dshListFor(path string) string {
 
 // DshAppHome is whether dir is the home of an app that runs a dsh of its
 // own there (DS Bot's): that home is the app's, not dsh's (#5624).
-func DshAppHome(dir string) bool { return dshListFor(dir) != "dsh" }
+func DshAppHome(dir string) bool { return genBase(dshListFor(dir)) != "dsh" }
 
 // dshProfiles are the profiles' patch lists (dsh 0.1.5 on), web's first.
 func dshProfiles(dir string) []string {
@@ -611,8 +627,8 @@ func dshMirrorHome(dir string, models []catalog.Model, gw string, start bool) er
 	if len(models) > 0 {
 		items = dshStartOnItsRoute(items, models)
 	}
-	if i := dshConfigIndex(items, "agent-default-model"); start && i >= 0 {
-		j := dshFindLast(web, "agent-default-model")
+	if i := dshFindStartConfig(items); start && i >= 0 {
+		j := dshFindStartConfig(web)
 		switch {
 		case j >= 0 && dshOurs(web[j]):
 			if !dshOurs(items[i]) {
@@ -779,6 +795,33 @@ func dshFindLast(items []dshItem, id string) int {
 		if items[i].id == id {
 			return i
 		}
+	}
+	return -1
+}
+
+// dshFindStartConfig is the start dsh goes by: the last agent-default-model
+// entry its config editor would edit (no insert list, no name or the
+// plugin's own) that has a config. An entry with no config (a metadata-only
+// patch) is not one: the loader applies patches in order, so the config
+// before it stays in effect, and writing there would add a second source.
+func dshFindStartConfig(items []dshItem) int {
+	for i := len(items) - 1; i >= 0; i-- {
+		it := items[i]
+		if it.id != "agent-default-model" {
+			continue
+		}
+		n, err := dshNodeShared(it)
+		if err != nil || yamlKey(n, "insert") != nil {
+			continue
+		}
+		if yamlKey(n, "config") == nil {
+			continue
+		}
+		name := yamlKey(n, "name")
+		if name != nil && (name.Kind != yaml.ScalarNode || name.Value != "" && name.Value != dshStartPlugin) {
+			continue
+		}
+		return i
 	}
 	return -1
 }
@@ -975,13 +1018,11 @@ func dshRoutesIn(items []dshItem) map[string]*yaml.Node {
 	}
 	providers := yamlKey(yamlKey(n, "config"), "providers")
 	var out map[string]*yaml.Node
-	for _, k := range dshKinds {
-		if r := yamlKey(providers, k.key); r != nil {
-			if out == nil {
-				out = map[string]*yaml.Node{}
-			}
-			out[k.key] = r
+	for _, k := range dshRouteKeys(providers) {
+		if out == nil {
+			out = map[string]*yaml.Node{}
 		}
+		out[k] = yamlKey(providers, k)
 	}
 	return out
 }
@@ -1034,12 +1075,16 @@ var dshModelLine = lazyre.New(`^\s+model:\s*(.+?)\s*$`)
 
 // dshLead is the profile whose start magpie shows: the one named lead
 // when there is one (the desktop app's when DeepSeek Harness Desktop is
-// installed, DS Bot's in its home), else the first, web's; "" before
-// profiles. dsh saves a model picked in it into the profile in
-// use alone (ConfigEditor.edit in dsh-config-editor), so the profiles can
-// start on different models, each the user's own. Read from web's alone,
-// the Agents page showed a model the desktop app's sessions don't start
-// on, and picking what it showed changed nothing there (#5222).
+// installed, DS Bot's in its home), else web's. With no lead named, a web
+// profile read whole and still dsh's empty template gives way to the first
+// other profile with a start model (#4312): the user set up the desktop
+// app's, never web's. A start in settings.yaml or the home layer goes over
+// every profile, so then web's stays, and so does a web profile that
+// can't be read. dsh saves a model picked in it into the profile in use
+// alone (ConfigEditor.edit in dsh-config-editor), so the profiles can start
+// on different models, each the user's own. Read from web's alone, the
+// Agents page showed a model the desktop app's sessions don't start on,
+// and picking what it showed changed nothing there (#5222).
 func dshLead(dir, lead string) string {
 	files := dshProfilesHeld(dir)
 	if len(files) == 0 {
@@ -1051,8 +1096,20 @@ func dshLead(dir, lead string) string {
 				return f
 			}
 		}
+		return files[0]
 	}
-	return files[0]
+	first := files[0]
+	_, items, err := dshLook(first)
+	if err != nil || len(items) > 0 || dshStart(dir, items) != "" {
+		return first
+	}
+	for _, f := range files[1:] {
+		_, items, err := dshLook(f)
+		if err == nil && dshStart(dir, items) != "" {
+			return f
+		}
+	}
+	return first
 }
 
 // dshGet reads the model new sessions start on: the one last picked in dsh,
@@ -1095,7 +1152,7 @@ func dshStart(dir string, items []dshItem) string {
 func dshStartSel(dir string, items []dshItem) map[string]string {
 	sel := edit.GetYAMLMap(filepath.Join(dir, "settings.yaml"), "agent-default-model")
 	if sel["model"] == "" {
-		if i := dshFindLast(items, "agent-default-model"); i >= 0 {
+		if i := dshFindStartConfig(items); i >= 0 {
 			sel = dshConfig(items[i])
 		}
 	}
@@ -1146,14 +1203,35 @@ func DshURL(a *Agent) string {
 		return ""
 	}
 	r := dshRoutesIn(dshOver(a.Dir, items))
-	for _, k := range dshKinds {
-		if n := r[k.key]; n != nil {
-			if v := yamlKey(n, "baseURL"); v != nil && v.Kind == yaml.ScalarNode {
-				return v.Value
-			}
+	// magpie's first route, else, written by provider, the first on
+	// Chat Completions as magpie's first is
+	keys := slices.Sorted(maps.Keys(r))
+	slices.SortStableFunc(keys, func(a, b string) int {
+		return dshKindRank(a) - dshKindRank(b)
+	})
+	for _, k := range keys {
+		if v := yamlKey(r[k], "baseURL"); v != nil && v.Kind == yaml.ScalarNode {
+			return v.Value
 		}
 	}
 	return ""
+}
+
+// dshKindRank is where a route of magpie's key stands among dshKinds: its
+// own place, or a provider's route's by its protocol, after the four.
+func dshKindRank(key string) int {
+	for i, k := range dshKinds {
+		if k.key == key {
+			return i
+		}
+	}
+	k := dshKindOf(key)
+	for i := range dshKinds {
+		if k != nil && dshKinds[i].api == k.api {
+			return len(dshKinds) + i
+		}
+	}
+	return 2 * len(dshKinds)
 }
 
 // dshReach is gw behind the prefix magpie's routes in dsh's profiles go
@@ -1213,8 +1291,8 @@ func dshOverAll(dir string) []dshItem {
 // elsewhere, the model it starts on one the route doesn't list, or — since
 // 0.1.5 — the key it names gone from .env, or another key under that name in
 // dsh's own store, which it reads first.
-func dshCheck(dir, gw string) string {
-	if !usesMagpie(dshGet(dir, "")) {
+func dshCheck(dir, gw, lead string) string {
+	if !usesMagpie(dshGet(dir, lead)) {
 		return ""
 	}
 	files := dshProfiles(dir)
@@ -1232,8 +1310,9 @@ func dshCheck(dir, gw string) string {
 		get := func(string) (string, bool) { return base, base != "" }
 		return wiringOff("DeepSeek Harness", path, get, "baseURL", gw+"/v1")
 	}
-	_, items, _ := dshLook(files[0])
-	routeFile := files[0]
+	profile := dshLead(dir, lead)
+	_, items, _ := dshLook(profile)
+	routeFile := profile
 	if dshHomeHas(dir, dshPiRow) {
 		routeFile = dshHomePatch(dir)
 		// the home layer's llm-pi-ai goes over every profile's: without
@@ -1250,7 +1329,10 @@ func dshCheck(dir, gw string) string {
 	// its start with it, is said as before, and so is one still on the old
 	// wiring, which dshSync moves rather than this round writing beside.
 	canWriteBack := len(sharedModels(dshListFor(dir))) > 0
-	for _, f := range files[1:] {
+	for _, f := range files {
+		if f == profile {
+			continue
+		}
 		_, items, err := dshLook(f)
 		if err != nil || dshWired(dshOver(dir, items)) {
 			continue
@@ -1280,11 +1362,8 @@ func dshCheck(dir, gw string) string {
 			return off
 		}
 	}
-	for _, k := range dshKinds {
-		route := routes[k.key]
-		if route == nil {
-			continue
-		}
+	for _, key := range slices.Sorted(maps.Keys(routes)) {
+		k, route := dshKindOf(key), routes[key]
 		get := func(key string) (string, bool) {
 			if v := yamlKey(route, key); v != nil && v.Kind == yaml.ScalarNode {
 				return v.Value, true
@@ -1318,10 +1397,18 @@ func dshCheck(dir, gw string) string {
 		// the route the start names (magpie's first for one still on dsh's
 		// DeepSeek row), which must list its model
 		on := dshStartSel(dir, over)["provider"]
+		ref, viaGateway := strings.CutPrefix(dshStart(dir, it), magpieID+"/")
 		if !isDshRoute(on) {
+			// one still on dsh's DeepSeek row, moved to the route that
+			// lists it: magpie's first, or its provider's
 			on = dshRoute
+			for _, k := range slices.Sorted(maps.Keys(routes)) {
+				if routes[on] == nil && dshRouteLists(routes[k], ref) {
+					on = k
+				}
+			}
 		}
-		if ref, ok := strings.CutPrefix(dshStart(dir, it), magpieID+"/"); ok && !dshRouteLists(routes[on], ref) {
+		if viaGateway && !dshRouteLists(routes[on], ref) {
 			// a route out of date is written again — Apply again, or picking
 			// a model of magpie's in dsh, does it; one naming a model magpie
 			// no longer gives dsh is not, so that one asks for another model
@@ -1334,11 +1421,11 @@ func dshCheck(dir, gw string) string {
 	}
 	env := filepath.Join(dir, ".env")
 	if off := wiringOff("DeepSeek Harness", env, func(k string) (string, bool) { return edit.GetEnvFile(env, k) },
-		dshKeyRef, keyAt(gw)); off != "" {
+		dshKeyRef, dshKeyAt(dir, gw)); off != "" {
 		return off
 	}
 	creds := filepath.Join(dir, ".credentials.yaml")
-	if v, ok := edit.GetYAML(creds, "refs."+dshKeyRef); ok && v != keyAt(gw) && !gatewayTakes(v) {
+	if v, ok := edit.GetYAML(creds, "refs."+dshKeyRef); ok && v != dshKeyAt(dir, gw) && !gatewayTakes(v) {
 		if onAnotherMachine(gw) {
 			return "DeepSeek Harness's own key store (" + creds + ") holds another " + dshKeyRef + ", which it uses over magpie's; remove it there (dsh's Models page, Magpie's key) to go through magpie"
 		}
@@ -1360,7 +1447,7 @@ func dshCheckStripped(dir, gw string) string {
 	}
 	env := filepath.Join(dir, ".env")
 	if off := wiringOff("DeepSeek Harness", env, func(k string) (string, bool) { return edit.GetEnvFile(env, k) },
-		dshKeyRef, keyAt(gw)); off != "" {
+		dshKeyRef, dshKeyAt(dir, gw)); off != "" {
 		return off
 	}
 	return ""
@@ -1438,6 +1525,54 @@ func dshSetLocked(at place, dir, v, gw string) error {
 	return nil
 }
 
+// dshUnstart takes the start off magpie's route, in every profile and the
+// home layer, where its model is one magpie no longer gives dsh (Reseat,
+// with no other provider serving it): the user's start from before magpie
+// wrote its own back, else none, which is dsh's own default, and magpie's
+// web search entry, which asked that model, out. magpie's route stays, for the models dsh still lists through it; the catalog
+// sync takes the gone one out of it. Setting dsh's own default (dshSet
+// with "") takes the route out too, and one provider removed took every
+// model of magpie's out of dsh's list (Howard on Discord). A dsh before
+// profiles, with one model and no list, is set to its own default.
+func dshUnstart(at place, dir, gw string) error {
+	dshWrites.Lock()
+	defer dshWrites.Unlock()
+	files := dshProfiles(dir)
+	if len(files) == 0 {
+		return dshSetLocked(at, dir, "", gw)
+	}
+	for _, f := range files {
+		head, items, err := dshRead(f)
+		if err != nil {
+			return err
+		}
+		i := dshFindStartConfig(items)
+		if i < 0 || !dshOurs(items[i]) {
+			continue
+		}
+		if old := unstash(dshStashKey(f, "agent-default-model")); old != "" {
+			items[i] = dshItem{id: "agent-default-model", lines: strings.Split(old, "\n")}
+		} else {
+			items = append(items[:i], items[i+1:]...)
+		}
+		// its web search asked the start's model, as with dsh's own
+		// model picked here (dshSetFile)
+		items = dshPutSearch(items, f, "", gw)
+		if err := dshWrite(f, head, items); err != nil {
+			return err
+		}
+	}
+	if err := dshMirrorHome(dir, dshModelsAt(dir), gw, true); err != nil {
+		return err
+	}
+	// dsh 0.1.x's pick, read over every profile's start
+	settings := filepath.Join(dir, "settings.yaml")
+	if sel := edit.GetYAMLMap(settings, "agent-default-model"); sel != nil && isDshRoute(sel["provider"]) {
+		return edit.DelYAML(settings, "agent-default-model")
+	}
+	return nil
+}
+
 // dshKeepPick hands a profile's start back to the user where dsh saved their
 // own pick into magpie's agent-default-model entry. Since 0.2 dsh no longer
 // keeps a pick in ~/.dsh/settings.yaml: its /model (and the one-time import
@@ -1453,7 +1588,7 @@ func dshKeepPick(f string) error {
 	if err != nil || dshOldWiring(items) {
 		return nil
 	}
-	i := dshFind(items, "agent-default-model")
+	i := dshFindStartConfig(items)
 	if i < 0 || !items[i].magpie {
 		return nil
 	}
@@ -1476,8 +1611,8 @@ func dshEnv(at place, dir, gw string, on, take bool) error {
 	}
 	env := filepath.Join(dir, ".env")
 	if on {
-		if v, ok := edit.GetEnvFile(env, dshKeyRef); !ok || v != keyAt(gw) {
-			if err := edit.SetEnvFile(env, edit.KV{Path: dshKeyRef, Value: keyAt(gw)}); err != nil {
+		if v, ok := edit.GetEnvFile(env, dshKeyRef); !ok || v != dshKeyAt(dir, gw) {
+			if err := edit.SetEnvFile(env, edit.KV{Path: dshKeyRef, Value: dshKeyAt(dir, gw)}); err != nil {
 				return err
 			}
 		}
@@ -1491,6 +1626,15 @@ func dshEnv(at place, dir, gw string, on, take bool) error {
 		}
 	}
 	return nil
+}
+
+// dshKeyAt names an app running its own dsh so its requests and usage
+// belong to that app even when its User-Agent names DeepSeek Harness
+func dshKeyAt(dir, gw string) string {
+	if id := dshListFor(dir); genBase(id) != "dsh" {
+		return agentKeyAt(id, gw)
+	}
+	return keyAt(gw)
 }
 
 // dshCreds puts the key for the gateway in dsh's own key store,
@@ -1526,7 +1670,7 @@ func dshCreds(at place, dir, gw string, on, take bool) error {
 		return at.ownerOnly(creds)
 	}
 	for _, k := range []string{dshKeyRef, dshOldKeyRef} {
-		if v, ok := edit.GetYAML(creds, "refs."+k); ok && ourKey(v) {
+		if v, ok := edit.GetYAML(creds, "refs."+k); ok && (ourKey(v) || v == dshKeyAt(dir, gw)) {
 			if err := edit.DelYAML(creds, "refs."+k); err != nil {
 				return err
 			}
@@ -1543,7 +1687,7 @@ func dshCreds(at place, dir, gw string, on, take bool) error {
 // dshCredsPut is dshCreds putting the key in.
 func dshCredsPut(creds, dir, gw string, take bool, raw []byte) error {
 	v, ok := edit.GetYAML(creds, "refs."+dshKeyRef)
-	if ok && v == keyAt(gw) {
+	if ok && v == dshKeyAt(dir, gw) {
 		return nil
 	}
 	if ok && !ourKey(v) {
@@ -1560,7 +1704,7 @@ func dshCredsPut(creds, dir, gw string, take bool, raw []byte) error {
 			return err
 		}
 	}
-	return edit.SetYAML(creds, edit.KV{Path: "refs." + dshKeyRef, Value: keyAt(gw)})
+	return edit.SetYAML(creds, edit.KV{Path: "refs." + dshKeyRef, Value: dshKeyAt(dir, gw)})
 }
 
 // dshCredsOurs says whether magpie may write dsh's key store: there is none
@@ -1701,8 +1845,8 @@ func dshProfilesCompat(dir string, providers *yaml.Node) {
 		if from == nil || from.Kind != yaml.MappingNode {
 			continue
 		}
-		for _, k := range dshKinds {
-			cur, route := yamlKey(from, k.key), yamlKey(providers, k.key)
+		for _, k := range dshRouteKeys(from) {
+			cur, route := yamlKey(from, k), yamlKey(providers, k)
 			if cur != nil && cur.Kind == yaml.MappingNode && route != nil && route.Kind == yaml.MappingNode {
 				dshKeepCompat(cur, route)
 			}
@@ -1803,6 +1947,9 @@ func dshSetFile(path, v string, modern bool, models []catalog.Model, gw string) 
 	}
 	put := func(id string, lines []string) {
 		i := dshFind(items, id)
+		if id == "agent-default-model" {
+			i = dshFindStartConfig(items)
+		}
 		if i >= 0 && !dshOurs(items[i]) {
 			stash(map[string]string{dshStashKey(path, id): strings.Join(items[i].lines, "\n")})
 		}
@@ -1815,6 +1962,9 @@ func dshSetFile(path, v string, modern bool, models []catalog.Model, gw string) 
 	}
 	drop := func(id string) {
 		i := dshFind(items, id)
+		if id == "agent-default-model" {
+			i = dshFindStartConfig(items)
+		}
 		if i < 0 || !dshOurs(items[i]) {
 			return
 		}
@@ -1929,8 +2079,8 @@ func dshPutRoute(items []dshItem, on bool, models []catalog.Model, gw string) ([
 // picked for magpie's in dsh's Models page.
 func dshPutProviders(providers *yaml.Node, on bool, models []catalog.Model, gw string) error {
 	if !on {
-		for _, k := range dshKinds {
-			yamlDelKey(providers, k.key)
+		for _, k := range dshRouteKeys(providers) {
+			yamlDelKey(providers, k)
 		}
 		return nil
 	}
@@ -1940,13 +2090,32 @@ func dshPutProviders(providers *yaml.Node, on bool, models []catalog.Model, gw s
 	for _, m := range models {
 		byRoute[dshRouteOf(m)] = append(byRoute[dshRouteOf(m)], m)
 	}
+	kinds := dshRouteKinds(models)
+	// magpie's routes as they are in the file, those about to go too: a
+	// model moved onto another route (Provider before model names turned
+	// on or off, or the route of its API left with none) keeps what the
+	// user set on it there, its maxTokens and compat switches (#9102)
+	var prev []*yaml.Node
+	for _, k := range dshRouteKeys(providers) {
+		if n := yamlKey(providers, k); n != nil && n.Kind == yaml.MappingNode {
+			prev = append(prev, n)
+		}
+	}
+	// a route of the other way of writing them goes: by provider's
+	// when Provider before model names is turned off, magpie's by
+	// protocol when it is turned on
+	for _, k := range dshRouteKeys(providers) {
+		if !slices.ContainsFunc(kinds, func(o dshKind) bool { return o.key == k }) {
+			yamlDelKey(providers, k)
+		}
+	}
 	type routeOf struct {
 		key string
 		cfg dshPiRoute
 		cur *yaml.Node
 	}
 	var routes []routeOf
-	for _, k := range dshKinds {
+	for _, k := range kinds {
 		ms := byRoute[k.key]
 		if len(ms) == 0 && (k.key != dshRoute || len(models) > 0) {
 			yamlDelKey(providers, k.key)
@@ -1960,24 +2129,33 @@ func dshPutProviders(providers *yaml.Node, on bool, models []catalog.Model, gw s
 		}
 		routes = append(routes, routeOf{k.key, dshKindConfig(k, ms, api, gw), yamlKey(providers, k.key)})
 	}
-	cfgs, curs := make([]*dshPiRoute, len(routes)), make([]*yaml.Node, len(routes))
+	cfgs := make([]*dshPiRoute, len(routes))
 	for i := range routes {
-		cfgs[i], curs[i] = &routes[i].cfg, routes[i].cur
+		cfgs[i] = &routes[i].cfg
 	}
-	dshOutputsKept(cfgs, curs)
+	dshOutputsKept(cfgs, prev, gw)
 	for _, r := range routes {
 		var route yaml.Node
 		cfg, cur := r.cfg, r.cur
 		if err := route.Encode(cfg); err != nil {
 			return err
 		}
+		// the compat switches of the route's own models first, then of
+		// a model that was on another route of the same protocol
+		if cur != nil && cur.Kind == yaml.MappingNode {
+			dshKeepCompat(cur, &route)
+		}
+		for _, p := range prev {
+			if p != cur {
+				dshKeepCompat(p, &route)
+			}
+		}
 		// what dsh's Models page added to it (a default level, headers)
 		// stays; magpie's fields are put as they are now
 		if cur != nil && cur.Kind == yaml.MappingNode {
-			dshKeepCompat(cur, &route)
 			for j := 0; j+1 < len(route.Content); j += 2 {
-				if route.Content[j].Value == dshIdleKey && yamlKey(cur, dshIdleKey) != nil {
-					continue // the user's own wait, or the one magpie wrote
+				if k := route.Content[j].Value; (k == dshIdleKey || k == dshDefaultOutputKey) && yamlKey(cur, k) != nil {
+					continue // the user's own value, or the one magpie wrote
 				}
 				yamlSetKey(cur, route.Content[j].Value, route.Content[j+1])
 			}
@@ -1985,15 +2163,74 @@ func dshPutProviders(providers *yaml.Node, on bool, models []catalog.Model, gw s
 			yamlSetKey(providers, r.key, &route)
 		}
 	}
+	if kinds[0].key != dshRoute {
+		dshRoutesInOrder(providers, kinds)
+	}
 	return nil
+}
+
+// dshRouteKeys are the keys of magpie's routes in a providers mapping.
+func dshRouteKeys(providers *yaml.Node) []string {
+	if providers == nil || providers.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []string
+	for i := 0; i+1 < len(providers.Content); i += 2 {
+		if k := providers.Content[i].Value; isDshRoute(k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// dshRoutesInOrder puts magpie's routes of a providers mapping in the
+// order of kinds, where the first of them stands: dsh lists the routes
+// past its own in the order its config has them, and a provider's route
+// added since would otherwise go last.
+func dshRoutesInOrder(providers *yaml.Node, kinds []dshKind) {
+	if providers == nil || providers.Kind != yaml.MappingNode {
+		return
+	}
+	rank := map[string]int{}
+	for i, k := range kinds {
+		rank[k.key] = i
+	}
+	type pair struct{ k, v *yaml.Node }
+	var ours []pair
+	at := -1
+	var rest []*yaml.Node
+	for i := 0; i+1 < len(providers.Content); i += 2 {
+		k, v := providers.Content[i], providers.Content[i+1]
+		if _, ok := rank[k.Value]; ok {
+			if at < 0 {
+				at = len(rest)
+			}
+			ours = append(ours, pair{k, v})
+			continue
+		}
+		rest = append(rest, k, v)
+	}
+	if at < 0 {
+		return
+	}
+	slices.SortStableFunc(ours, func(a, b pair) int { return rank[a.k.Value] - rank[b.k.Value] })
+	out := make([]*yaml.Node, 0, len(providers.Content))
+	out = append(out, rest[:at]...)
+	for _, p := range ours {
+		out = append(out, p.k, p.v)
+	}
+	out = append(out, rest[at:]...)
+	providers.Content = out
 }
 
 // dshKeepCompat carries the compat switches set by hand in dsh's Models page
 // (maxTokensField, say) from route cur, as it is in the file, into route,
 // as magpie writes it now (#2504, h4rk8s): a model that works only with
 // them would fail again after each sync. They stay on the same model of a
-// route still on the same protocol; a model new to the route, or a route
-// whose protocol changed, starts without them. A switch magpie sets itself
+// route still on the same protocol, or of another of magpie's routes on
+// that protocol it moved from (dshPutProviders: Provider before model
+// names turned on or off, #9102); a new model, or one whose protocol
+// changed, starts without them. A switch magpie sets itself
 // is put as magpie has it now, unless it stands false in the file: magpie
 // writes its switches only as true (omitempty), so a false there is the
 // user's, and it stays (forceAdaptiveThinking turned off by hand on a model
@@ -2033,21 +2270,29 @@ func dshKeepCompat(cur, route *yaml.Node) {
 
 // dshOutputsKept keeps a maxTokens the user typed into one of magpie's
 // models on routes curs, in dsh's Models page or by hand, in rs, the
-// routes as magpie writes them (outputsKept), rs[i] the one curs[i] is in
-// the file now. One record serves every route and every file dsh keeps
+// routes as magpie writes them (outputsKept). curs are every route of
+// magpie's in the file now, those going too, so a model that moves to
+// another route keeps it (#9102). One record serves every route and every file dsh keeps
 // them in: what magpie wanted for a model is the same in each. Every
 // route goes in one call: a call a route wrote the record with only its
 // own models, so each sync wrote stash.json once a route, each dropping
 // what the routes before had recorded (and every cache built on the files
 // read with it), and a maxTokens typed into a model of any route but the
 // last had no record to stay by, and was written over.
-func dshOutputsKept(rs []*dshPiRoute, curs []*yaml.Node) {
+//
+// A model magpie lists with no maxTokens (dshRouteMaxTokens) is in want as
+// 0: a value magpie wrote for it before goes, one the user typed stays.
+//
+// The record is the stash's "dsh:routes", one for every dsh folder; the
+// routes written for another computer (Generate, its gateway a
+// magpie-gen- address) keep theirs in the generation's memory, as every
+// other agent's file under the generation's folder does, never in this
+// computer's stash.
+func dshOutputsKept(rs []*dshPiRoute, curs []*yaml.Node, gw string) {
 	want := map[string]int{}
 	for _, r := range rs {
 		for _, m := range r.Models {
-			if m.MaxTokens > 0 {
-				want[m.ID] = m.MaxTokens
-			}
+			want[m.ID] = m.MaxTokens
 		}
 	}
 	if len(want) == 0 {
@@ -2068,7 +2313,11 @@ func dshOutputsKept(rs []*dshPiRoute, curs []*yaml.Node) {
 			}
 		}
 	}
-	kept := outputsKept("dsh:routes", want, have)
+	path := "dsh:routes"
+	if isGenKey(gw) {
+		path += "@" + gw
+	}
+	kept := outputsKept(path, want, have)
 	for _, r := range rs {
 		for i := range r.Models {
 			if n := kept[r.Models[i].ID]; n > 0 {
@@ -2089,6 +2338,8 @@ type dshPiRoute struct {
 	Models      []dshPiModel `yaml:"models"`
 	// StreamIdleTimeoutMs is dshIdleWait.
 	StreamIdleTimeoutMs int `yaml:"streamIdleTimeoutMs,omitempty"`
+	// DefaultMaxTokens is dshDefaultOutput.
+	DefaultMaxTokens int `yaml:"defaultMaxTokens,omitempty"`
 }
 
 // dshIdleWait is how long llm-pi-ai waits on magpie's route for the next
@@ -2109,9 +2360,11 @@ const dshIdleWait = 600000
 // dshIdleKey is the route's field dshIdleWait goes in.
 const dshIdleKey = "streamIdleTimeoutMs"
 
-// dshPiModel is one model of the route. Without contextWindow and maxTokens
-// dsh takes every model for a 128K one writing 16K at most, and without
-// input for a text-only one; without reasoningEfforts it offers none.
+// dshPiModel is one model of the route. Without contextWindow dsh takes it
+// for the route's defaultContextWindow (llm-pi-ai's 262144, 1000000 from
+// 0.2.2), without maxTokens it asks the route's defaultMaxTokens and
+// reserves none (dshRouteMaxTokens), and without input it takes it for a
+// text-only one; without reasoningEfforts it offers none.
 type dshPiModel struct {
 	ID               string       `yaml:"id"`
 	Name             string       `yaml:"name,omitempty"`
@@ -2193,27 +2446,184 @@ func isDshRoute(key string) bool {
 }
 
 // dshKindOf is magpie's route of this key, nil for a route of anyone else's.
+// A route of one provider's (dshByPrefix) is the kind of its protocol, by
+// its own key.
 func dshKindOf(key string) *dshKind {
 	for i := range dshKinds {
 		if dshKinds[i].key == key {
 			return &dshKinds[i]
 		}
 	}
-	return nil
+	rest, ok := strings.CutPrefix(key, dshByPrefix)
+	if !ok || rest == "" {
+		return nil
+	}
+	k := dshKinds[0]
+	for _, p := range dshKinds[1:] {
+		if strings.HasSuffix(rest, dshBySep+strings.TrimPrefix(p.key, dshRoute+"-")) {
+			k = p
+		}
+	}
+	k.key = key
+	return &k
 }
 
+// dshByPrefix starts the key of a route of one provider's: with Provider
+// before model names (provider.SuffixFirst) magpie writes dsh a route per
+// provider and protocol, magpie-by-<provider>[--<protocol>], since dsh's
+// model picker (its desktop app's and /model) heads its models by route
+// and has no other heading a model can carry (Kanade_01022 on X: dsh 什么
+// 时候适配). Its displayName is the provider's name, the heading.
+const (
+	dshByPrefix      = dshRoute + "-by-"
+	dshBySep         = "--"
+	dshGroupsHeading = "Routing groups"
+	dshGroupsKey     = "routing-groups"
+)
+
 // dshRouteOf is the route of magpie's a model goes on: the one for the API
-// its provider serves it on natively, the first otherwise.
+// its provider serves it on natively, the first otherwise; in a list that
+// heads its models by provider (catalog.Model.Heading), that provider's
+// route for the API.
 func dshRouteOf(m catalog.Model) string {
+	k := dshRoute
 	switch {
 	case slices.Contains(m.APIs, string(provider.Gemini)):
-		return dshKinds[3].key
+		k = dshKinds[3].key
 	case slices.Contains(m.APIs, string(provider.Responses)):
-		return dshKinds[1].key
+		k = dshKinds[1].key
 	case slices.Contains(m.APIs, string(provider.Anthropic)):
-		return dshKinds[2].key
+		k = dshKinds[2].key
 	}
-	return dshRoute
+	if m.Heading == "" {
+		return k
+	}
+	by := dshGroupsKey
+	if m.HeadingKey != "" {
+		by = dshSlug(m.HeadingKey)
+	}
+	if p := strings.TrimPrefix(k, dshRoute); p != "" {
+		by += dshBySep + strings.TrimPrefix(p, "-")
+	}
+	return dshByPrefix + by
+}
+
+// dshSlug is a provider's id as it goes in a route's key: lower case,
+// letters and digits, single dashes between, so the protocol after "--"
+// is never read into it.
+func dshSlug(id string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(id) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return cmp.Or(b.String(), "provider")
+}
+
+// dshRouteKinds are the routes models go on, in the order dsh is to list
+// them: magpie's four by protocol, or, in a list headed by provider, one
+// per provider in the order their models come, each named by its provider
+// (dshOneAPIPerHeading has put each provider's models on one protocol).
+func dshRouteKinds(models []catalog.Model) []dshKind {
+	if len(models) == 0 || models[0].Heading == "" {
+		return dshKinds
+	}
+	var out []dshKind
+	for _, m := range models {
+		key := dshRouteOf(m)
+		if slices.ContainsFunc(out, func(k dshKind) bool { return k.key == key }) {
+			continue
+		}
+		k := *dshKindOf(key)
+		k.name = m.Heading
+		out = append(out, k)
+	}
+	return out
+}
+
+// dshOneAPIPerHeading puts every model of a heading (catalog.Model.Heading,
+// in a list headed by provider) on the one API dshHeadingAPIs picks for
+// it, in place, so a provider is one route of magpie's and one heading in
+// dsh's picker. A route speaks one API as a whole (llm-pi-ai has no api of
+// a model's own), so a provider whose models were each on the route of the
+// API it is best on showed as "Relay", "Relay · Responses" and "Relay ·
+// Anthropic" (Kanade_01022 on X). A model asked
+// on another API than its best is relayed there where its provider serves
+// it so, and translated by the gateway where the models share no API, as
+// on Chat before dsh had a route per API. Every other list is left as it
+// is.
+func dshOneAPIPerHeading(models []catalog.Model) {
+	if len(models) == 0 || models[0].Heading == "" {
+		return
+	}
+	heads := map[string][]int{}
+	for i, m := range models {
+		heads[m.HeadingKey] = append(heads[m.HeadingKey], i)
+	}
+	ms := make([]catalog.Model, 0, len(models))
+	for _, at := range heads {
+		ms = ms[:0]
+		for _, i := range at {
+			ms = append(ms, models[i])
+		}
+		apis := dshHeadingAPIs(ms)
+		for _, i := range at {
+			models[i].APIs = apis
+		}
+	}
+}
+
+// dshHeadingAPIs are the APIs every model of one heading goes on in dsh
+// (catalog.Model.APIs, read by dshRouteOf): of Gemini's, Responses,
+// Messages and Chat, the ones every model takes as it is — best there, or
+// relayed there (catalog.Model.Endpoints), or translated anyway, which
+// has no say — and of those the one most of them are best on, the first
+// in that order on a tie; Chat where none is taken by all, or none of
+// them is best on any. So a vendor
+// whose models are each relayed on every API of its stays relayed, and
+// one whose models share none goes on Chat, as a routing group whose
+// members share none does (dshGroupAPIs, provider.GroupAPI).
+func dshHeadingAPIs(ms []catalog.Model) []string {
+	order := []provider.Protocol{provider.Gemini, provider.Responses, provider.Anthropic, provider.Chat}
+	path := map[provider.Protocol]string{provider.Chat: "/v1/chat/completions", provider.Responses: "/v1/responses", provider.Anthropic: "/v1/messages"}
+	best := func(m catalog.Model) provider.Protocol {
+		for _, pr := range order[:3] {
+			if slices.Contains(m.APIs, string(pr)) {
+				return pr
+			}
+		}
+		return provider.Chat
+	}
+	pick, most := provider.Protocol(""), -1
+	for _, pr := range order {
+		n, all := 0, true
+		for _, m := range ms {
+			anyway := len(m.APIs) == 0 && len(m.Endpoints) == 0
+			if !anyway && !slices.Contains(m.APIs, string(pr)) && !slices.Contains(m.Endpoints, path[pr]) {
+				all = false
+				break
+			}
+			if !anyway && best(m) == pr {
+				n++
+			}
+		}
+		// one no model is best on is never picked over Chat
+		if all && n > most && (n > 0 || pr == provider.Chat) {
+			pick, most = pr, n
+		}
+	}
+	if pick == "" || pick == provider.Chat {
+		return nil
+	}
+	return []string{string(pick)}
 }
 
 // dshRouteFor is the route of magpie's the catalog model id goes on.
@@ -2398,22 +2808,39 @@ func dshLevelsOn(efforts []string, api string) ([]string, *dshPiLevels) {
 // dshLevels are the thinking levels dsh offers for a catalog model of list
 // on the route it goes on where Gemini's API is not spoken (dshAsked).
 func dshLevels(list, ref string) []string {
-	return dshLevelsWith(list, ref, false)
+	return dshLevelsWith(list, ref, false, "")
 }
 
 // dshLevelsAt are the thinking levels dsh offers for a catalog model in
 // the dsh home holding path, on the route it goes on there.
 func dshLevelsAt(path, ref string) []string {
-	return dshLevelsWith(dshListFor(path), ref, dshSpeaksGemini(path))
+	return dshLevelsWith(dshListFor(path), ref, dshSpeaksGemini(path), dshProtocolPick(path))
 }
 
-func dshLevelsWith(list, ref string, gemini bool) []string {
+// dshLevelsWith is dshLevelsAt for a dsh of list that speaks Gemini's API
+// or doesn't, with the protocol pick picked for it ("" for none).
+func dshLevelsWith(list, ref string, gemini bool, pick string) []string {
 	for _, m := range sharedModels(list) {
-		if m.ID == ref {
-			api := dshKindOf(dshRouteOf(dshAskedOne(m, gemini))).api
-			levels, _ := dshLevelsOn(m.Efforts, api)
-			return levels
+		if m.ID != ref {
+			continue
 		}
+		asked := dshAskedOne(m, gemini)
+		if m.Heading != "" {
+			// on its provider's one route (dshOneAPIPerHeading)
+			var same []catalog.Model
+			for _, o := range sharedModels(list) {
+				if o.Heading != "" && o.HeadingKey == m.HeadingKey {
+					same = append(same, dshAskedOne(o, gemini))
+				}
+			}
+			asked.APIs = dshHeadingAPIs(same)
+		}
+		// on the route of the protocol picked (dshOnPick)
+		if apis, ok := dshPickAPIs(pick); ok {
+			asked.APIs = apis
+		}
+		levels, _ := dshLevelsOn(m.Efforts, dshKindOf(dshRouteOf(asked)).api)
+		return levels
 	}
 	return nil
 }
@@ -2485,7 +2912,7 @@ func dshBundledVersion(app desktopApp) string {
 // read fails its whole config, where a Gemini on the Chat route is only
 // translated.
 func dshSpeaksGemini(path string) bool {
-	if path == "" || dshListFor(path) != "dsh" {
+	if path == "" || genBase(dshListFor(path)) != "dsh" {
 		return false
 	}
 	p := filepath.Clean(path)
@@ -2531,12 +2958,19 @@ func dshAskedOne(m catalog.Model, gemini bool) catalog.Model {
 }
 
 // dshAsked is models (a copy of magpie's list, written in place) as the
-// dsh home holding path is given them (dshAskedOne).
+// dsh home holding path is given them (dshAskedOne), on the protocol
+// picked for it (dshOnPick).
 func dshAsked(path string, models []catalog.Model) []catalog.Model {
-	gemini := dshSpeaksGemini(path)
+	return dshOnPick(dshAskedAll(models, dshSpeaksGemini(path)), dshProtocolPick(path))
+}
+
+// dshAskedAll is models (written in place) as a dsh is given them: each
+// as dshAskedOne, then a provider's on one API (dshOneAPIPerHeading).
+func dshAskedAll(models []catalog.Model, gemini bool) []catalog.Model {
 	for i := range models {
 		models[i] = dshAskedOne(models[i], gemini)
 	}
+	dshOneAPIPerHeading(models)
 	return models
 }
 
@@ -2559,7 +2993,9 @@ func dshModelsAt(path string) []catalog.Model {
 // DeepSeek's 393216 on its 1000000 window to 250000, where dsh compacts at
 // 541248 with all of it (#3298); 500000 with 393216 is held to 184464 and
 // compacts at 250000. A Max output the user set stays as they set it
-// (outputOr).
+// (outputOr). Only the llm-deepseek entry of a dsh before 0.1.5 is
+// written with it now, whose adapter reserves 256000 for a model listed
+// without one; magpie's llm-pi-ai routes have dshRouteMaxTokens.
 func dshMaxTokens(m catalog.Model) int {
 	if m.Context <= 0 {
 		return maxTokens(m)
@@ -2571,6 +3007,64 @@ func dshMaxTokens(m catalog.Model) int {
 // dshHeadroom is compaction-basic's default headroomTokens: what dsh keeps
 // free beside a request's maxTokens before it compacts.
 const dshHeadroom = 65536
+
+// dshRouteMaxTokens is the maxTokens magpie lists m with on its llm-pi-ai
+// routes, 0 for none. llm-pi-ai hands dsh a listed maxTokens as the
+// model's defaultMaxTokens, which compaction-basic reserves, with
+// dshHeadroom, out of the window: it compacts at the smaller of 80% of the
+// window and window - maxTokens - 65536. A model left without one reserves
+// nothing (reservedCompletionTokens: "no declared cap means no
+// reservation"), so dsh compacts it where it compacts a model of its own
+// catalog, and its requests ask the route's defaultMaxTokens
+// (dshDefaultOutput). dshMaxTokens' half-a-window rule still had a 200K
+// model compact at 84464 and a 256K one at 126464, where dsh's own route
+// to the same model compacts at 134464 and 190464 (mathfournity on X:
+// "会导致上下文提前压缩"; #2561's Codex at 62464).
+//
+// Even a limit held to leave 80% (window*0.2 - 65536) kept dsh from
+// compacting later than that: a thresholdRatio the user raised in dsh
+// still met window - maxTokens - 65536 first (mathfournity: 1000000 with
+// 384000 compacted at 55% whatever the ratio). So a vendor limit at or
+// above what dsh asks unlisted (dshDefaultOutput) is not listed: the
+// model compacts where dsh's own route has it, at the user's ratio, and
+// replies within dshDefaultOutput, as dsh's own models did before 0.2.2.
+// A limit under it is listed, sparing the vendor a request above it,
+// where dsh still compacts at half of where it would without it or later;
+// where it doesn't (100000 with 32000 left dsh 2464 tokens, under what
+// compaction-basic keeps of the conversation, so it failed), the request
+// asks dshDefaultOutput and the gateway asks again within the limit the
+// vendor's refusal names (refitOverOutput). A Max output the user set
+// stays as they set it.
+func dshRouteMaxTokens(m catalog.Model) int {
+	out := maxTokens(m)
+	switch {
+	case out <= 0:
+		return 0
+	case m.OutputSet:
+		return out
+	case out >= dshDefaultOutput:
+		return 0
+	case m.Context <= 0:
+		return out
+	}
+	// where dsh compacts m listed without a maxTokens, at its default ratio
+	own := min(m.Context*8/10, m.Context-dshHeadroom)
+	if m.Context-out-dshHeadroom >= own/2 {
+		return out
+	}
+	return 0
+}
+
+// dshDefaultOutput is the defaultMaxTokens magpie puts on its llm-pi-ai
+// routes: what dsh asks of a model listed with no maxTokens. It is
+// llm-pi-ai's own default from 0.1.5 to 0.2.1 and Claude Code's; 0.2.2
+// took it to 128000, more than many vendors answer, and a plain model's
+// max_tokens reaches the vendor as dsh asks it. A value already on the
+// route (one set in dsh, or by hand) stays.
+const dshDefaultOutput = 32768
+
+// dshDefaultOutputKey is the route's field dshDefaultOutput goes in.
+const dshDefaultOutputKey = "defaultMaxTokens"
 
 // dshRouteConfig is magpie's first route with every one of models on it.
 func dshRouteConfig(models []catalog.Model, api, gw string) dshPiRoute {
@@ -2586,11 +3080,11 @@ func dshRouteConfig(models []catalog.Model, api, gw string) dshPiRoute {
 // thinking adaptively, output_config.effort on Messages.
 func dshKindConfig(k dshKind, models []catalog.Model, api, gw string) dshPiRoute {
 	api = dshAPI(api, k.api)
-	r := dshPiRoute{DisplayName: k.name, APIKeyEnv: dshKeyRef, API: api, BaseURL: dshBaseURL(api, gw), Models: []dshPiModel{}, StreamIdleTimeoutMs: dshIdleWait}
+	r := dshPiRoute{DisplayName: k.name, APIKeyEnv: dshKeyRef, API: api, BaseURL: dshBaseURL(api, gw), Models: []dshPiModel{}, StreamIdleTimeoutMs: dshIdleWait, DefaultMaxTokens: dshDefaultOutput}
 	for _, m := range models {
 		e := dshPiModel{ID: m.ID, Name: m.Name, ContextWindow: m.Context}
 		if m.Output > 0 {
-			e.MaxTokens = dshMaxTokens(m)
+			e.MaxTokens = dshRouteMaxTokens(m)
 		}
 		switch {
 		case m.Images:
@@ -2632,46 +3126,46 @@ func dshKindConfig(k dshKind, models []catalog.Model, api, gw string) dshPiRoute
 // everything else in the entry stay, and so does a start on a model magpie
 // no longer gives dsh (dshCheck says so).
 func dshStartOnItsRoute(items []dshItem, models []catalog.Model) []dshItem {
-	for i, it := range items {
-		if it.id != "agent-default-model" {
-			continue
-		}
-		c := dshConfig(it)
-		if !isDshRoute(c["provider"]) || c["model"] == "" {
-			continue
-		}
-		want, id := "", c["model"]
-		// each ref is worked out only when the one before it isn't listed:
-		// PublicRef and RenamedRef of an auto ref look at the whole catalog
-		refs := []func(string) string{
-			func(id string) string { return id },
-			provider.PublicRef,
-			provider.RenamedRef,
-			func(id string) string { return provider.PublicRef(provider.RenamedRef(id)) },
-		}
-		for _, of := range refs {
-			ref := of(c["model"])
-			for _, m := range models {
-				if m.ID == ref {
-					want, id = dshRouteOf(m), ref
-				}
-			}
-			if want != "" {
-				break
+	i := dshFindStartConfig(items)
+	if i < 0 {
+		return items
+	}
+	it := items[i]
+	c := dshConfig(it)
+	if !isDshRoute(c["provider"]) || c["model"] == "" {
+		return items
+	}
+	want, id := "", c["model"]
+	// each ref is worked out only when the one before it isn't listed:
+	// PublicRef and RenamedRef of an auto ref look at the whole catalog
+	refs := []func(string) string{
+		func(id string) string { return id },
+		provider.PublicRef,
+		provider.RenamedRef,
+		func(id string) string { return provider.PublicRef(provider.RenamedRef(id)) },
+	}
+	for _, of := range refs {
+		ref := of(c["model"])
+		for _, m := range models {
+			if m.ID == ref {
+				want, id = dshRouteOf(m), ref
 			}
 		}
-		if want == "" || want == c["provider"] && id == c["model"] {
-			continue
+		if want != "" {
+			break
 		}
-		n, err := dshNode(it)
-		if err != nil {
-			continue
-		}
-		yamlSetKey(yamlMapping(n, "config"), "provider", &yaml.Node{Kind: yaml.ScalarNode, Value: want})
-		yamlSetKey(yamlMapping(n, "config"), "model", &yaml.Node{Kind: yaml.ScalarNode, Value: id, Style: yaml.DoubleQuotedStyle})
-		if lines, err := dshNodeLines(n); err == nil {
-			items[i].lines = lines
-		}
+	}
+	if want == "" || want == c["provider"] && id == c["model"] {
+		return items
+	}
+	n, err := dshNode(it)
+	if err != nil {
+		return items
+	}
+	yamlSetKey(yamlMapping(n, "config"), "provider", &yaml.Node{Kind: yaml.ScalarNode, Value: want})
+	yamlSetKey(yamlMapping(n, "config"), "model", &yaml.Node{Kind: yaml.ScalarNode, Value: id, Style: yaml.DoubleQuotedStyle})
+	if lines, err := dshNodeLines(n); err == nil {
+		items[i].lines = lines
 	}
 	return items
 }
@@ -2841,7 +3335,7 @@ func dshCarried(v string, files []string) bool {
 			return false
 		}
 		// a start of the user's own, picked in dsh since
-		if i := dshFindLast(items, "agent-default-model"); i >= 0 && !dshOurs(items[i]) {
+		if i := dshFindStartConfig(items); i >= 0 && !dshOurs(items[i]) {
 			return false
 		}
 	}
@@ -3210,6 +3704,12 @@ func (r *dshRounds) once() string {
 	if r.done && key == r.last {
 		return ""
 	}
+	if dshHandWired(list) {
+		// nothing here is magpie's to keep: kept as read, the round is
+		// done again once a file changes (a Connect writes them)
+		r.last, r.done = key, true
+		return ""
+	}
 	if models == nil {
 		models = dshAsked(dir, magpieModels(list))
 	}
@@ -3222,6 +3722,23 @@ func (r *dshRounds) once() string {
 		dshKeepRound(dir, list, key)
 	}
 	return trouble
+}
+
+// dshHandWired reports whether the agent whose dsh home a round keeps
+// (dsh, or DS Bot by its list) is one magpie never set up (handWired), as
+// the catalog sync asks before it writes there. A provider the user added
+// by hand in dsh's Models page and named magpie reads as magpie's route,
+// and the round wrote magpie's over it every 30 seconds: its models
+// replaced with magpie's whole list, and its apiKeyEnv, MAGPIE_API_KEY
+// as dsh names the key typed for that route, with magpie's own key name
+// (Howard on Discord: 获取模型列表之后 cordis.patch.yml 会被修改).
+func dshHandWired(list string) bool {
+	home, _ := homes()
+	a := dsh(home)
+	if list == dsbotID {
+		a = dsbot(home)
+	}
+	return a.handWired()
 }
 
 // dshWiredWith is a round's work, with the models it writes the route from.
@@ -3302,7 +3819,7 @@ func dshHome() string {
 // onto magpie's route, the model and effort kept.
 func dshMove(f string, items []dshItem, models []catalog.Model, gw string) error {
 	model := ""
-	if i := dshFindLast(items, "agent-default-model"); i >= 0 {
+	if i := dshFindStartConfig(items); i >= 0 {
 		if c := dshConfig(items[i]); c["provider"] == "deepseek-official" {
 			model = c["model"]
 		}
@@ -3367,7 +3884,7 @@ func dshFillNewProfiles(files []string, models []catalog.Model, gw string) error
 			continue
 		}
 		wired = true
-		if i := dshFindLast(items, "agent-default-model"); i >= 0 && model == "" {
+		if i := dshFindStartConfig(items); i >= 0 && model == "" {
 			if c := dshConfig(items[i]); isDshRoute(c["provider"]) {
 				model = c["model"]
 			}
@@ -3381,7 +3898,7 @@ func dshFillNewProfiles(files []string, models []catalog.Model, gw string) error
 		if err != nil {
 			continue
 		}
-		if i := dshFind(items, "agent-default-model"); model != "" && (i < 0 || dshOurs(items[i])) {
+		if i := dshFindStartConfig(items); model != "" && (i < 0 || dshOurs(items[i])) {
 			if err := dshSetFile(f, magpieID+"/"+model, true, models, gw); err != nil {
 				return err
 			}
@@ -3421,7 +3938,7 @@ func dshEffortIn(items []dshItem) string {
 // dshEffortOf is the effort sessions start with in a profile (0.1.5 on):
 // agent-default-model's, else, not yet moved, magpie's llm-deepseek's.
 func dshEffortOf(items []dshItem) string {
-	if i := dshFindLast(items, "agent-default-model"); i >= 0 {
+	if i := dshFindStartConfig(items); i >= 0 {
 		if e := dshConfig(items[i])["reasoningEffort"]; e != "" {
 			return e
 		}
@@ -3504,7 +4021,7 @@ func dshEffortWrote(f, effort string) {
 // effort is the one magpie wrote. A start magpie wrote before it kept
 // that record is taken for one with magpie's effort.
 func dshStartYields(f string, items []dshItem) []dshItem {
-	i := dshConfigIndex(items, "agent-default-model")
+	i := dshFindStartConfig(items)
 	if i < 0 || !items[i].magpie {
 		return items
 	}
@@ -3669,14 +4186,11 @@ func dshSetEffort(dir, v, gw, lead string) error {
 			if viaGateway {
 				p = route
 			}
-			if i := dshConfigIndex(items, "agent-default-model"); i >= 0 {
+			i := dshFindStartConfig(items)
+			if i >= 0 {
 				if c := dshConfig(items[i]); c["model"] != "" && c["provider"] != "" {
 					p, m = c["provider"], c["model"]
 				}
-			}
-			i := dshConfigIndex(items, "agent-default-model")
-			if i < 0 {
-				i = dshFindLast(items, "agent-default-model")
 			}
 			if i >= 0 && !dshOurs(items[i]) {
 				stash(map[string]string{dshStashKey(f, "agent-default-model"): strings.Join(items[i].lines, "\n")})
@@ -3858,4 +4372,37 @@ func dshKeepRound(dir, list string, key dshRoundKey) {
 	}
 	os.MkdirAll(filepath.Dir(p), 0o700)
 	edit.WriteAtomic(p, b)
+}
+
+// DshDesktopCLI is the dsh command DeepSeek Harness Desktop carries, and
+// the app's version, the dsh it runs; "" when the official app isn't
+// installed here or carries none. It is the one dsh that may change the
+// app's own profile, profiles/desktop: the npm CLI refuses `--profile
+// desktop` ("managed exclusively by the Electron application", apps/cli's
+// rejectElectronProfile), while this one runs the CLI as the app's carrier
+// (manageDesktopProfile, with the app's own pnpm: runDesktopCli in
+// apps/desktop-host/src/cli.ts). The app ships it as
+// runtime/cli/bin/dsh in its resources, dsh.cmd on Windows
+// (apps/desktop/scripts/prepare-cli.ts, since 0.2.1). The community's
+// shells (DSH NEXT, DSH Desktop) carry none.
+func DshDesktopCLI() (bin, version string) {
+	app := desktopApps["dsh"]
+	for _, bundle := range macBundles(app) {
+		info, ok := bundleInfo(bundle)
+		if !ok || info.id != app.id || info.version == "" {
+			continue
+		}
+		if p := filepath.Join(bundle, "Contents", "Resources", "runtime", "cli", "bin", "dsh"); isFile(p) {
+			return p, info.version
+		}
+	}
+	// on Windows, beside the exe its installer registered with the version
+	dir, v := app.registered()
+	if dir == "" || v == "" {
+		return "", ""
+	}
+	if p := filepath.Join(dir, "resources", "runtime", "cli", "bin", "dsh.cmd"); isFile(p) {
+		return p, v
+	}
+	return "", ""
 }

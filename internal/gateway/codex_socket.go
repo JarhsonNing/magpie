@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -180,6 +181,8 @@ func shunCodexSocket(host string, why string, d time.Duration) {
 // goes through next.
 type codexSocket struct{ next http.RoundTripper }
 
+type translatedSocketInputKey struct{}
+
 func (t codexSocket) RoundTrip(req *http.Request) (*http.Response, error) {
 	if codexSocketOff.Load() || req.Method != http.MethodPost || req.GetBody == nil {
 		return t.next.RoundTrip(req)
@@ -214,7 +217,7 @@ func (t codexSocket) overSocket(req *http.Request, shun, relay bool) (*http.Resp
 	}
 	body, ok := codexSocketMessage(req)
 	copilot := provider.CopilotSocketTurn(req)
-	if !ok || (copilot && !provider.CopilotSocketModel(gjson.GetBytes(body, "model").String())) {
+	if !ok || (copilot && !provider.CopilotSocketModel(topGet(body, "model").String())) {
 		return viaHTTP()
 	}
 	create := codexCreate
@@ -240,11 +243,16 @@ func (t codexSocket) overSocket(req *http.Request, shun, relay bool) (*http.Resp
 			key = ""
 		}
 	}
-	if k := codexKeepTake(key); k != nil {
+	if k := codexKeepTake(key); k != nil && netproxy.FreshAsked(req.Context()) {
+		// asked again on a connection of its own (FirstToken's one more
+		// try): the kept socket may be the one that stalled
+		k.close()
+	} else if k != nil {
 		send, after := msg, ""
+		translated, _ := req.Context().Value(translatedSocketInputKey{}).(bool)
 		if relay && codexDeltaLapsed(req.URL.Host) {
 			// it answered a delta not as one lately: whole on its socket
-		} else if d, ok := k.delta(body, shape); ok {
+		} else if d, ok := k.delta(body, shape, translated); ok {
 			send = create(d)
 			if relay {
 				after = k.replyID
@@ -301,7 +309,9 @@ func codexSocketMessage(req *http.Request) ([]byte, bool) {
 	defer rc.Close()
 	plain := rc
 	if enc := req.Header.Get("Content-Encoding"); enc != "" {
-		if !strings.EqualFold(enc, "zstd") {
+		switch strings.ToLower(strings.TrimSpace(enc)) {
+		case "zstd", "gzip", "x-gzip":
+		default:
 			return nil, false
 		}
 		d := &http.Request{Header: http.Header{"Content-Encoding": {enc}}, Body: rc}
@@ -318,7 +328,7 @@ func codexSocketMessage(req *http.Request) ([]byte, bool) {
 	if len(body) < 2 || body[0] != '{' || !gjson.ValidBytes(body) {
 		return nil, false
 	}
-	if !gjson.GetBytes(body, "stream").Bool() || gjson.GetBytes(body, "type").Exists() {
+	if !topGet(body, "stream").Bool() || topGet(body, "type").Exists() {
 		return nil, false
 	}
 	// what Codex says in a header over HTTP and in client_metadata here
@@ -372,7 +382,7 @@ func copilotCreate(body []byte, initiator string) []byte {
 // withoutClientMetadata is body with key gone from its client_metadata,
 // every other byte as it was, and body itself when it has no such key.
 func withoutClientMetadata(body []byte, key string) []byte {
-	cm := gjson.GetBytes(body, "client_metadata")
+	cm := topGet(body, "client_metadata")
 	if !cm.IsObject() || cm.Index <= 0 || !cm.Get(gjson.Escape(key)).Exists() {
 		return body
 	}
@@ -394,7 +404,7 @@ func withoutClientMetadata(body []byte, key string) []byte {
 // withClientMetadata is body with meta's keys set in its client_metadata,
 // every other byte as it was.
 func withClientMetadata(body []byte, meta map[string]string) ([]byte, bool) {
-	cm := gjson.GetBytes(body, "client_metadata")
+	cm := topGet(body, "client_metadata")
 	have := map[string]any{}
 	if cm.Exists() && cm.Type != gjson.Null {
 		if !cm.IsObject() || json.Unmarshal([]byte(cm.Raw), &have) != nil {
@@ -494,9 +504,14 @@ func (t codexSocket) socket(req *http.Request, msg []byte, key string, shape *co
 			// a 401 too: a relay that answers HTTP with the same key
 			// may answer the socket's path with anything
 			shunCodexSocket(u.Host, hs.Status, codexRelayShun)
-		case hs.StatusCode == http.StatusUnauthorized || hs.StatusCode == http.StatusTooManyRequests ||
-			hs.StatusCode >= 500:
-			// the account's or a passing fault: HTTP says it as it is
+		case hs.StatusCode == http.StatusUnauthorized || hs.StatusCode == http.StatusPaymentRequired ||
+			hs.StatusCode == http.StatusTooManyRequests || hs.StatusCode >= 500:
+			// the account's or a passing fault: HTTP says it as it is,
+			// and the account rests on it. A 402 too: Copilot's quota
+			// spent (copilotQuotaOut) is one account's, and shunning the
+			// host sent every account there over HTTP for 10 minutes,
+			// the spent one's socket tried again each time it ended
+			// (plugins#2123)
 		default:
 			shunCodexSocket(u.Host, hs.Status, codexSocketShun)
 		}
@@ -561,6 +576,12 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 		trace.WroteRequest(httptrace.WroteRequestInfo{})
 	}
 	header := k.header.Clone()
+	if reused {
+		// the handshake's cookies were kept from its first turn; said
+		// again on a later one they would put back what a reply since
+		// changed (codex_cookies.go)
+		header.Del("Set-Cookie")
+	}
 	body := &codexSocketBody{ctx: req.Context(), k: k, shape: shape}
 	for i := range codexSocketPrelude {
 		frame, err := body.frame()
@@ -575,12 +596,12 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 		if frame == nil { // dropped
 			continue
 		}
-		kind := gjson.GetBytes(frame, "type").String()
+		kind := topGet(frame, "type").String()
 		switch kind {
 		case "codex.rate_limits":
 			codexLimitHeaders(header, frame)
 		case "codex.response.metadata":
-			gjson.GetBytes(frame, "headers").ForEach(func(k, v gjson.Result) bool {
+			topGet(frame, "headers").ForEach(func(k, v gjson.Result) bool {
 				if header.Get(k.String()) == "" {
 					header.Set(k.String(), v.String())
 				}
@@ -607,7 +628,7 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 			}
 		}
 		if after != "" && kind != "codex.rate_limits" && kind != "codex.response.metadata" &&
-			(kind != "response.created" || gjson.GetBytes(frame, "response.previous_response_id").String() != after) {
+			(kind != "response.created" || topGet(frame, "response").Get("previous_response_id").String() != after) {
 			// a relay that answers the new input alone as a whole
 			// conversation: nothing has been handed on, and the turn goes
 			// whole on a new socket
@@ -678,13 +699,13 @@ func codexSocketEnded(host string, size int, err error) error {
 // the reply stands for, and true when the turn is to go over HTTP
 // instead; neither for one the stream carries on with.
 func codexSocketError(req *http.Request, header http.Header, frame []byte, copilot bool) (*http.Response, bool) {
-	code := gjson.GetBytes(frame, "error.code").String()
+	code := topGet(frame, "error").Get("code").String()
 	if code == "websocket_connection_limit_reached" {
 		return nil, true
 	}
-	status := int(gjson.GetBytes(frame, "status").Int())
+	status := int(topGet(frame, "status").Int())
 	if status == 0 {
-		status = int(gjson.GetBytes(frame, "status_code").Int())
+		status = int(topGet(frame, "status_code").Int())
 	}
 	if status < 400 || status > 599 {
 		// Copilot's error frames name no status
@@ -702,7 +723,7 @@ func codexSocketError(req *http.Request, header http.Header, frame []byte, copil
 	}
 	h.Set("Content-Type", "application/json")
 	var b []byte
-	if e := gjson.GetBytes(frame, "error"); e.IsObject() {
+	if e := topGet(frame, "error"); e.IsObject() {
 		b = []byte(`{"error":` + e.Raw + `}`)
 	} else {
 		b = frame
@@ -830,21 +851,21 @@ func (b *codexSocketBody) frame() ([]byte, error) {
 		return nil, nil
 	}
 	data = bytes.TrimSpace(data)
-	switch gjson.GetBytes(data, "type").String() {
+	switch topGet(data, "type").String() {
 	case "responsesapi.websocket_timing":
 		return nil, nil
 	case "response.output_item.done":
 		if b.shape != nil {
 			if sum, ok := codexReplyItem(data); ok {
 				b.output = append(b.output, sum)
-				b.sealed = append(b.sealed, gjson.GetBytes(data, "item.type").String() == "reasoning")
+				b.sealed = append(b.sealed, topGet(data, "item").Get("type").String() == "reasoning")
 			} else {
 				b.shape = nil
 			}
 		}
 	case "response.completed":
 		b.done = true
-		if id := gjson.GetBytes(data, "response.id").String(); id != "" && b.shape != nil {
+		if id := topGet(data, "response").Get("id").String(); id != "" && b.shape != nil {
 			// kept for the conversation's next turn, which may carry on
 			// from this one
 			b.k.fields, b.k.input = b.shape.fields, b.shape.sums
@@ -879,7 +900,7 @@ func (b *codexSocketBody) Read(p []byte) (int, error) {
 			continue
 		}
 		if frame != nil {
-			b.pending = sseEvent(gjson.GetBytes(frame, "type").String(), frame)
+			b.pending = sseEvent(topGet(frame, "type").String(), frame)
 		}
 	}
 	n := copy(p, b.pending)

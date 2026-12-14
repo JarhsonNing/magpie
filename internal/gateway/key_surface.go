@@ -32,7 +32,7 @@ var keyModelRoutes = map[string]bool{
 	"GET /v1/magpie/quotas": true, "GET /v1/magpie/quotas/history": true, "GET " + AccountsPath: true,
 	mgmtAuthFilesPattern: true, mgmtAPICallPattern: true, mgmtPattern: true,
 	"GET " + provider.RemoteCardsPath: true, "POST " + provider.RemoteRefreshPath: true,
-	"POST " + provider.RemoteCodexResetPath: true, "GET " + provider.RemoteAgentModelsPath: true,
+	"POST " + provider.RemoteCodexResetPath: true, "GET " + provider.RemoteAgentModelsPath: true, "POST " + AgentConfigPath: true,
 	"GET /v1/magpie/route": true, "GET " + StatuslinePath: true, "POST " + StatuslinePath: true,
 	"GET /v1/magpie/trace": true, "GET " + routeSnapshotPath: true, "GET " + routeEventsPath: true,
 	"GET " + ChatPagePath + "/models":                     true,
@@ -67,7 +67,7 @@ var keyModelRoutes = map[string]bool{
 	"DELETE " + NativePath + "{provider}/{path...}": true, "PUT " + NativePath + "{provider}/{path...}": true,
 	"PATCH " + NativePath + "{provider}/{path...}": true,
 	CodexPath + "/": true, "GET " + CodexCatalogPath: true,
-	"GET /v1beta/models": true, "POST /v1beta/models/{call...}": true,
+	"GET /v1beta/models": true, "POST /v1beta/models/{call...}": true, "POST " + interactionsPath: true,
 }
 
 // keyMCPRoutes are the routes that reach an MCP server: the hub, the
@@ -76,7 +76,7 @@ var keyModelRoutes = map[string]bool{
 var keyMCPRoutes = map[string]bool{
 	"/mcp/{name}": true, "/mcp/run/{name}": true,
 	SearchMCPPath: true, VisionMCPPath: true, ImageMCPPath: true, ImageMCPFiles + "{name}": true,
-	BrowserMCPPath: true, MemoryMCPPath: true, SessionsMCPPath: true, ArtifactsMCPPath: true,
+	BrowserMCPPath: true, MemoryMCPPath: true, SessionsMCPPath: true, SettingsMCPPath: true, MailboxMCPPath: true, ArtifactsMCPPath: true,
 	ToolsMCPPath: true, ToolsMCPOne + "{plugin}": true,
 	HubMCPPath + "{agent}": true, HubMCPAll: true,
 	"GET " + OwnMCPPath:                           true,

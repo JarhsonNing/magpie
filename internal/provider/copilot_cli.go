@@ -80,8 +80,8 @@ var copilotWSL struct {
 	at    time.Time
 	app   copilotApp
 	ok    bool
-	done  chan struct{} // closed when the read in flight ends
-	start time.Time     // when it started
+	done  *inFlight // the read in flight, nil with none
+	start time.Time // when it started
 }
 
 // copilotCLILogin is the account the Copilot CLI is signed in to, with its
@@ -106,7 +106,7 @@ func copilotCLILogin() (copilotApp, bool) {
 		return c.app, c.ok
 	}
 	if c.done == nil {
-		done, dirs := make(chan struct{}), CopilotWSLDirs
+		done, dirs := newInFlight(), CopilotWSLDirs
 		c.done, c.start = done, time.Now()
 		go func() {
 			var found copilotApp
@@ -120,7 +120,7 @@ func copilotCLILogin() (copilotApp, bool) {
 			c.Lock()
 			c.app, c.ok, c.at, c.done = found, ok, time.Now(), nil
 			c.Unlock()
-			close(done)
+			done.end()
 		}()
 	}
 	if !c.at.IsZero() {
@@ -135,8 +135,10 @@ func copilotCLILogin() (copilotApp, bool) {
 	c.Unlock()
 	t := time.NewTimer(time.Until(start.Add(copilotWSLWait)))
 	defer t.Stop()
+	ended, stop := done.ended()
+	defer stop()
 	select {
-	case <-done:
+	case <-ended:
 	case <-t.C:
 	}
 	c.Lock()
@@ -217,7 +219,17 @@ var copilotCLISecret = func(account string) string {
 	var out []byte
 	switch runtime.GOOS {
 	case "darwin":
-		out, _ = proc.Command("security", "find-generic-password", "-s", "copilot-cli", "-a", account, "-w").Output()
+		// apart from the caller, ended after keychainAsk (#9846): a read
+		// not answered is unknown, and what was read before stands
+		o, err := keychainHeld(keychainAsk, "find-generic-password", "-s", "copilot-cli", "-a", account, "-w")
+		switch {
+		case errors.Is(err, errKeychainWaiting):
+			return c.tok[account]
+		case err != nil && !keychainItemMissing(err):
+			c.at[account] = time.Now()
+			return c.tok[account]
+		}
+		out = o
 	case "linux":
 		if p, err := exec.LookPath("secret-tool"); err == nil {
 			out = []byte(copilotSecretTool(p, account))

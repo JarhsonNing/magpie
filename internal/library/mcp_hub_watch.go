@@ -6,9 +6,10 @@ package library
 // router's first list for good).
 //
 //   - The hub's Version changes with library.json and whenever a server's
-//     tools are listed other than before (hubListsChanged); the gateway
-//     tells each client holding the hub's event stream (gateway.hubEvents),
-//     which lists its tools again.
+//     tools are listed other than before (hubGen, counted before the new
+//     list is given out, so no reader has it under the old Version); the
+//     gateway tells each client holding the hub's event stream
+//     (gateway.hubEvents), which lists its tools again.
 //   - A server that is another magpie's router (isRouter) is held to by
 //     that router's event stream (watch): told its tools changed, it is
 //     listed again at once, and this hub's own clients are told when the
@@ -19,6 +20,7 @@ package library
 //     doesn't answer then has its last list kept.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +31,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,19 +42,70 @@ import (
 // they were before.
 var hubGen atomic.Int64
 
-// hubListsChanged is that a server's tools were listed other than before.
-func hubListsChanged() {
-	hubGen.Add(1)
-	gateway.HubChanged()
+// Version is library.json as it is, and hubGen: what the hub gives
+// anyone changes with one of them. With a Remote magpie's router in the
+// Library it is also which of magpie's own tools are dead (deadOwn), so
+// one that can answer again is listed again, and the router's copy, which
+// a call is looked for in the list, isn't called after it is gone. That
+// is read only then, and once in deadEvery: the Version is read every 2s
+// while a stream is open, and the read parses providers.json.
+func (theHub) Version() string {
+	gen := hubGen.Load()
+	p := path()
+	fi, err := os.Stat(p)
+	hubRead.Lock()
+	if err != nil || hubRead.fi == nil || hubRead.p != p || !os.SameFile(fi, hubRead.fi) || fi.Size() != hubRead.fi.Size() || !fi.ModTime().Equal(hubRead.fi.ModTime()) {
+		h := fnv.New64a()
+		b, _ := os.ReadFile(p)
+		h.Write(b)
+		hubRead.sum, hubRead.bridge, hubRead.v = h.Sum64(), bytes.Contains(b, []byte(`"bridge":`)), ""
+		hubRead.fi, hubRead.p = nil, p
+		if err == nil {
+			hubRead.fi = fi
+		}
+	}
+	if hubRead.v == "" || hubRead.gen != gen {
+		hubRead.v, hubRead.gen = fmt.Sprintf("%x.%d", hubRead.sum, gen), gen
+	}
+	v, bridge := hubRead.v, hubRead.bridge
+	hubRead.Unlock()
+	if bridge {
+		v += "." + deadState()
+	}
+	return v
 }
 
-// Version is library.json as it is, and hubGen: what the hub gives
-// anyone changes with one of them.
-func (theHub) Version() string {
-	h := fnv.New64a()
-	b, _ := os.ReadFile(path())
-	h.Write(b)
-	return fmt.Sprintf("%x.%d", h.Sum64(), hubGen.Load())
+// hubRead is library.json's last read for the Version, kept while the
+// file is the same one (library.json is written by a rename, so a save
+// is another file) with the same size and time: the Version is asked
+// every 2 s while a client holds the hub's event stream, and reading the
+// whole file each time was ~1.5 MB of a live idle gateway's 5 minutes.
+var hubRead struct {
+	sync.Mutex
+	p      string
+	fi     os.FileInfo
+	sum    uint64
+	bridge bool
+	gen    int64
+	v      string // without deadState
+}
+
+// deadEvery is how long gateway.OwnDeadState is kept for the Version.
+var deadEvery = 10 * time.Second
+
+var deadRead struct {
+	sync.Mutex
+	at time.Time
+	v  string
+}
+
+func deadState() string {
+	deadRead.Lock()
+	defer deadRead.Unlock()
+	if deadRead.at.IsZero() || time.Since(deadRead.at) >= deadEvery {
+		deadRead.v, deadRead.at = gateway.OwnDeadState(), time.Now()
+	}
+	return deadRead.v
 }
 
 // sameTools is whether two lists of a server's tools are the same.
@@ -142,6 +196,13 @@ var errNoStream = errors.New("it offers no event stream")
 // reads it until ctx ends or it does: opened once it is open, changed for
 // each notifications/tools/list_changed.
 func (c *httpSession) listen(ctx context.Context, opened, changed func()) error {
+	c.mu.Lock()
+	md := c.md
+	c.mu.Unlock()
+	if md != nil {
+		// a server of the versions with no initialize has no GET stream
+		return errNoStream
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.s.URL, nil)
 	if err != nil {
 		return err
@@ -174,8 +235,16 @@ func (c *httpSession) listen(ctx context.Context, opened, changed func()) error 
 			continue
 		}
 		var m rpcMsg
-		if json.Unmarshal([]byte(e.data), &m) == nil && m.Method == "notifications/tools/list_changed" {
+		if json.Unmarshal([]byte(e.data), &m) != nil {
+			continue
+		}
+		switch {
+		case m.Method == "notifications/tools/list_changed":
 			changed()
+		case m.Method != "" && len(m.ID) > 0 && string(m.ID) != "null":
+			// a request of no call's: ping is answered, anything else
+			// isn't offered
+			answerServer(&m, func() *callNotes { return nil }, c.answerer(ctx))
 		}
 	}
 	return ctx.Err()

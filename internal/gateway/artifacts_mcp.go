@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -59,11 +60,24 @@ const (
 	artifactOpenTool    = "open_artifact"
 	artifactDataTool    = "artifact_data"
 	artifactGuideTool   = "artifact_guide"
+	artifactShareTool   = "share_artifact"
 
-	// artifactsMCPBody is the most a message may be: a version's 64 MiB in
-	// base64, and the JSON around it
+	// artifactsMCPBody is the most a message may be: 64 MiB given inline
+	// (html, text, base64), in base64, and the JSON around it. The message
+	// is read whole, so a bigger version is made of files given by their
+	// path (artifact.Publish.From), which the store copies, or of several
+	// publishes, each keeping the files of the one before.
 	artifactsMCPBody = 96 << 20
+	// artifactInlineMost is what one publish carries inline, through
+	// either route that reads its body whole (artifactsMCPBody,
+	// artifactPublishBody)
+	artifactInlineMost = 64 << 20
 )
+
+// artifactLimits says what a publish may hold, as its tool and its
+// refusals word it.
+var artifactLimits = fmt.Sprintf("%d MiB (an HTML one %d MiB) and a version %d GiB; content given inline comes to at most %d MiB a call",
+	artifact.MaxFile>>20, artifact.MaxPage>>20, artifact.MaxVersion>>30, artifactInlineMost>>20)
 
 // artifactPageCSP is what an artifact's page and files are served under:
 // a sandbox without allow-same-origin, so the page's origin is opaque.
@@ -164,7 +178,7 @@ func artifactsMCPTools() []any {
 				"Supporting files (scripts, styles, data, images, more pages) go in files, by the relative path the page uses, each from a local file. " +
 				"To change an artifact, pass its id: a new version is made at the same address; files left out are kept and null removes one. " +
 				"Pass the version you last read or published to refuse a publish over a newer one. Give the user the address from the answer. " +
-				"Only the user shares an artifact, from magpie; once they have, its shared link shows each version published after.",
+				"It stays private until shared (" + artifactShareTool + ", only when the user asks); once shared, its link shows each version published after.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -175,7 +189,7 @@ func artifactsMCPTools() []any {
 					"id":          map[string]any{"type": "string", "description": "An artifact to update (its id or address); left out, a new one is made"},
 					"files": map[string]any{
 						"type":        "object",
-						"description": "Files beside the page, by the relative path the page references (e.g. \"app.js\", \"img/logo.png\"). Each is a local file's path, {\"text\": \"…\"} or {\"base64\": \"…\"} for content given here, or null to remove the file from an update.",
+						"description": "Files beside the page, by the relative path the page references (e.g. \"app.js\", \"img/logo.png\"). Each is a local file's path, {\"text\": \"…\"} or {\"base64\": \"…\"} for content given here, or null to remove the file from an update. A file is at most " + artifactLimits + ".",
 						"additionalProperties": map[string]any{"anyOf": []any{
 							map[string]any{"type": "string"},
 							map[string]any{"type": "object", "properties": map[string]any{"from": map[string]any{"type": "string"}, "text": map[string]any{"type": "string"}, "base64": map[string]any{"type": "string"}}},
@@ -291,6 +305,22 @@ func artifactsMCPTools() []any {
 			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false},
 		},
 		map[string]any{
+			"name":  artifactShareTool,
+			"title": "Share artifact",
+			"description": "Shares an artifact on usemagpie.ai, or stops sharing it: anyone with the link opens its newest version, and each version published after shows at the same link, until it stops being shared or is deleted. " +
+				"Only when the user asks for this artifact to be shared (or to stop): the page, its files and the files people added go public to whoever has the link, and a page that declares db takes its data there, where visitors read and write it; stopping brings the data back. " +
+				"Give the user the link from the answer. Shared already, it brings the link up to the newest version.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"id":   ref,
+					"stop": map[string]any{"type": "boolean", "description": "Stop sharing it: the link no longer opens"},
+				},
+				"required": []string{"id"},
+			},
+			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": true},
+		},
+		map[string]any{
 			"name":        artifactDeleteTool,
 			"title":       "Delete artifact",
 			"description": "Deletes an artifact and every version of it, for good: its address stops working. Only when the user asks for that artifact to be deleted.",
@@ -365,6 +395,8 @@ type artifactArgs struct {
 	OldStr  *string           `json:"old_str"`
 	NewStr  *string           `json:"new_str"`
 	Ops     []artifact.Op     `json:"ops"`
+	// share_artifact's
+	Stop bool `json:"stop"`
 }
 
 // artifactCaller is who publishes, and the folder its relative paths are
@@ -467,6 +499,19 @@ func (c *artifactCaller) dir() string {
 
 // readLocal reads the file p names, relative to the caller's folder.
 func (c *artifactCaller) readLocal(p string, most int64) ([]byte, error) {
+	p, fi, err := c.localFile(p)
+	if err != nil {
+		return nil, err
+	}
+	if fi.Size() > most {
+		return nil, fmt.Errorf("%s is %d bytes; the most is %d", p, fi.Size(), most)
+	}
+	return os.ReadFile(p)
+}
+
+// localFile is where the file p names is, relative to the caller's
+// folder, and what it is.
+func (c *artifactCaller) localFile(p string) (string, fs.FileInfo, error) {
 	p = strings.TrimSpace(p)
 	if strings.HasPrefix(p, "~/") || p == "~" {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -481,28 +526,25 @@ func (c *artifactCaller) readLocal(p string, most int64) ([]byte, error) {
 	if !filepath.IsAbs(p) {
 		if c.away() {
 			// relative to the agent's own folder, which isn't here
-			return nil, artifactFarFile(p)
+			return "", nil, artifactFarFile(p)
 		}
 		d := c.dir()
 		if d == "" {
-			return nil, fmt.Errorf("%s: give its absolute path; the folder you work in isn't known here", p)
+			return "", nil, fmt.Errorf("%s: give its absolute path; the folder you work in isn't known here", p)
 		}
 		p = filepath.Join(d, p)
 	}
 	fi, err := os.Stat(p)
 	if err != nil {
 		if c.away() && errors.Is(err, fs.ErrNotExist) {
-			return nil, artifactFarFile(p)
+			return "", nil, artifactFarFile(p)
 		}
-		return nil, err
+		return "", nil, err
 	}
 	if fi.IsDir() {
-		return nil, fmt.Errorf("%s is a folder, not a file", p)
+		return "", nil, fmt.Errorf("%s is a folder, not a file", p)
 	}
-	if fi.Size() > most {
-		return nil, fmt.Errorf("%s is %d bytes; the most is %d", p, fi.Size(), most)
-	}
-	return os.ReadFile(p)
+	return p, fi, nil
 }
 
 func (s *Server) artifactsMCPCall(r *http.Request, m mcpMessage) (any, map[string]any) {
@@ -520,7 +562,7 @@ func (s *Server) artifactsMCPCall(r *http.Request, m mcpMessage) (any, map[strin
 				"Artifacts are private pages on this computer, kept with every version. " +
 				"Make one whenever a page would be clearer than text, or the user would use the page rather than only read it (an explainer, a prototype, a calculator), then give the user its address. " +
 				"A page saved in the folder is published too, unless it is a project's own source (a site or an app the folder is the code of). " +
-				"To change one, read it first with " + artifactReadTool + " and publish with its id. Delete one only when the user asks. " +
+				"To change one, read it first with " + artifactReadTool + " and publish with its id. Share one at a public link with " + artifactShareTool + ", or delete one, only when the user asks. " +
 				"Files are read on the computer this server runs on: an agent on another computer or in another container passes the page as html. " +
 				"A page that keeps data (a poll, a tracker, a board, a sign-up sheet) declares capabilities {\"db\": {}, \"user\": {}} and reads it with `await claude.use(\"db\")`, as Claude's artifacts do; seed and read its data with " + artifactDataTool + ". " +
 				"A page that is its own record (a checklist kept in the page) declares {\"artifact\": {}} and publishes itself with `(await claude.use(\"artifact\")).publish(html)`.",
@@ -561,13 +603,15 @@ func (s *Server) artifactsMCPCall(r *http.Request, m mcpMessage) (any, map[strin
 			said, err = artifactOpen(c, a)
 		case artifactDeleteTool:
 			said, err = artifactDelete(c, a)
+		case artifactShareTool:
+			said, err = artifactShare(r.Context(), a)
 		case artifactDataTool:
 			said, err = artifactData(a)
 		case artifactGuideTool:
 			said, err = artifactGuide(a)
 		default:
 			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " +
-				strings.Join([]string{artifactPublishTool, artifactGuideTool, artifactReadTool, artifactListTool, artifactOpenTool, artifactDataTool, artifactDeleteTool}, ", ")}
+				strings.Join([]string{artifactPublishTool, artifactGuideTool, artifactReadTool, artifactListTool, artifactOpenTool, artifactDataTool, artifactShareTool, artifactDeleteTool}, ", ")}
 		}
 		if err != nil {
 			return toolResult(err.Error(), true), nil
@@ -664,11 +708,16 @@ func artifactPublish(c *artifactCaller, a artifactArgs) (string, error) {
 		case src.inline:
 			p.Files[name] = []byte(src.text)
 		default:
-			b, err := c.readLocal(src.from, artifact.MaxFile)
+			// copied into the version by the store, never held here
+			where, _, err := c.localFile(src.from)
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", name, err)
 			}
-			p.Files[name] = b
+			if p.From == nil {
+				p.From = map[string]string{}
+			}
+			p.From[name] = where
+			continue
 		}
 		if p.Files[name] == nil && !(src == nil || src.remove) {
 			p.Files[name] = []byte{}
@@ -894,6 +943,51 @@ func artifactDelete(c *artifactCaller, a artifactArgs) (string, error) {
 	return said + ".", nil
 }
 
+// artifactShare shares the artifact's newest version on usemagpie.ai, or
+// with Stop takes its link down, as Work › Artifacts' Share… and Stop
+// sharing do.
+func artifactShare(ctx context.Context, a artifactArgs) (string, error) {
+	art, n, err := artifactNamed(a)
+	if err != nil {
+		return "", err
+	}
+	if n != 0 {
+		return "", fmt.Errorf("sharing takes the whole artifact, its newest version and each one after: give %s without @%d", art.ID, n)
+	}
+	old, err := artifact.Shared(art.ID)
+	if err != nil {
+		return "", err
+	}
+	if a.Stop {
+		if old == nil {
+			return fmt.Sprintf("%q isn't shared.", art.Title), nil
+		}
+		if err := artifact.Unshare(ctx, art.ID); err != nil {
+			return "", fmt.Errorf("it is still shared at %s: %v", old.URL, err)
+		}
+		return fmt.Sprintf("%q isn't shared any more: %s no longer opens.", art.Title, old.URL), nil
+	}
+	sh, err := artifact.ShareLatest(ctx, art.ID)
+	if errors.Is(err, artifact.ErrSharedGone) {
+		// a reported page: never shared again unless the user asks again
+		return "", fmt.Errorf("%q's shared link, %s, was taken down on usemagpie.ai, so it isn't shared any more. Tell the user; share it again only if they ask again", art.Title, old.URL)
+	}
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	if old != nil {
+		fmt.Fprintf(&b, "%q was shared already; its link, %s, shows version %d.", art.Title, sh.URL, sh.Version)
+	} else {
+		fmt.Fprintf(&b, "Shared %q: anyone with its link, %s, opens version %d, and each version published after shows there too.", art.Title, sh.URL, sh.Version)
+	}
+	if sh.Note != "" {
+		fmt.Fprintf(&b, " On the shared copy, %s: say so.", sh.Note)
+	}
+	b.WriteString(" Give the user the link.")
+	return b.String(), nil
+}
+
 // artifactPageRead: r reads an artifact's page, file or asset, which the
 // page itself asks for with Origin: null (a module script, a fetch of its
 // data), and corsGuard lets it.
@@ -903,8 +997,8 @@ func artifactPageRead(r *http.Request) bool {
 
 // artifactPageAsked: r, from another computer, reads an artifact's page
 // or one of its files, by the address an agent there was given (#7890).
-// lanGuard lets it in without a key while magpie is on the network
-// (remoteKeyed): the page's id, 128 random bits, is what opens it, as a
+// lanGuard lets it in without a key while magpie is on the network, or
+// takes the tunnel it came through in (keyedFrom): the page's id, 128 random bits, is what opens it, as a
 // shared copy's link on usemagpie.ai is. Its store (artifactAPIDir) and
 // assets aren't reached this way.
 func artifactPageAsked(r *http.Request) bool {
@@ -925,7 +1019,7 @@ func (s *Server) artifactPage(w http.ResponseWriter, r *http.Request) {
 	reader := !local(r)
 	// from this computer, at its own name only: a page rebound to
 	// 127.0.0.1 by its DNS (another Host) reads nothing here
-	if reader && !remoteKeyed() || !reader && !loopbackHost(r.Host) {
+	if reader && !keyedFrom(r) || !reader && !loopbackHost(r.Host) {
 		http.Error(w, "an artifact opens in a browser on this computer, at "+URL(), http.StatusForbidden)
 		return
 	}
@@ -975,11 +1069,6 @@ func serveArtifact(s *Server, w http.ResponseWriter, r *http.Request, base, ref,
 		http.Error(w, "the artifact can't be read: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	body, err := os.ReadFile(where)
-	if err != nil {
-		http.Error(w, "the artifact can't be read: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
 	page := name == "" || name == artifact.Page
 	if page && !reader && r.Header.Get("Sec-Fetch-Dest") == "document" {
 		// a tab gets the viewer shell, which frames the page (served
@@ -988,13 +1077,34 @@ func serveArtifact(s *Server, w http.ResponseWriter, r *http.Request, base, ref,
 		s.artifactShell(w, r, art, ref, n)
 		return
 	}
+	f, err := os.Open(where)
+	if err != nil {
+		http.Error(w, "the artifact can't be read: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
 	ct := artifactType(name)
 	if page {
 		ct = "text/html; charset=utf-8"
+	}
+	isHTML := strings.HasPrefix(ct, "text/html")
+	// any other file is served from the disk as it is, a range at a
+	// time: a version's file may be up to artifact.MaxFile, and a video
+	// asks for many ranges
+	var content io.ReadSeeker = f
+	var body []byte
+	if isHTML {
+		// at most artifact.MaxPage, read whole to put the runtime in
+		if body, err = io.ReadAll(io.LimitReader(f, artifact.MaxPage+1)); err != nil {
+			http.Error(w, "the artifact can't be read: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if page {
 		body = artifact.Served(body)
 	}
 	h := w.Header()
-	if strings.HasPrefix(ct, "text/html") {
+	if isHTML {
 		// the page's runtime, and the token to its store, go into what a
 		// browser navigates to alone (artifactRuntimeFor)
 		h.Add("Vary", "Sec-Fetch-Mode")
@@ -1028,7 +1138,10 @@ func serveArtifact(s *Server, w http.ResponseWriter, r *http.Request, base, ref,
 		h.Set("Cache-Control", "no-cache")
 		h.Set("ETag", strconv.Quote(art.ID+"-"+strconv.Itoa(art.Latest().N)))
 	}
-	http.ServeContent(w, r, "", art.Latest().At, bytes.NewReader(body))
+	if isHTML {
+		content = bytes.NewReader(body)
+	}
+	http.ServeContent(w, r, "", art.Latest().At, content)
 }
 
 // artifactShell serves the viewer shell for the page at ref
@@ -1058,7 +1171,7 @@ func (s *Server) artifactShell(w http.ResponseWriter, r *http.Request, art *arti
 		Version: shown,
 		Pinned:  n > 0,
 		Origin:  requestOrigin(r),
-		Lang:    settings.Load().Lang,
+		Lang:    settings.Shared().Lang,
 		App:     ArtifactPagePath + art.ID + "/" + strings.TrimSuffix(artifactAPIDir, "/"),
 	})
 	h := w.Header()
@@ -1098,7 +1211,7 @@ func (s *Server) artifactApp(w http.ResponseWriter, r *http.Request, id, name st
 		h.Set("Content-Type", "application/manifest+json")
 		h.Set("Cache-Control", "no-cache")
 	case name == artifact.AppWorker:
-		body = artifact.AppWorkerJS(settings.Load().Lang)
+		body = artifact.AppWorkerJS(settings.Shared().Lang)
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
 		h.Set("Cache-Control", "no-cache")
 		// its scope is the page's folder, above _api where it is

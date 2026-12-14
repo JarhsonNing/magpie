@@ -46,20 +46,54 @@ type lanes struct {
 	// and idle (#6958)
 	planned map[string]int
 	// read is how many turns had come back on each when one of its turns
-	// last took its lane: a reply tells the usage as its turn begins, so
-	// the reading it brings has those turns and none come back since
-	// (cap_near.go, #6958)
+	// took its lane whose reply has told the usage since: a reply tells
+	// the usage as its turn begins, so the reading it brings has those
+	// turns and none come back since (cap_near.go, #6958, #9137)
 	read map[string]int
 }
 
-// began notes that one of who's turns took its lane now.
-func (l *lanes) began(who string) {
+// began notes that one of who's turns took its lane now, and answers
+// the reading its reply will bring: the turns come back by now. That
+// counts as read (inReading) once the reply tells it (readClaim.told),
+// not as the turn goes: till then the reading is the one before, without
+// them, and taken to have them a turn near the cap saw a reading that
+// hadn't moved over five turns, took each to spend a fifth of a point,
+// and two more four-point turns went past a 90% cap (#9137).
+func (l *lanes) began(who string) readClaim {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.read == nil {
-		l.read = map[string]int{}
+	return readClaim{l: l, who: who, n: l.turns[who]}
+}
+
+// readClaim is what the reading a turn's reply tells has: the first n
+// turns come back on who.
+type readClaim struct {
+	l   *lanes
+	who string
+	n   int
+}
+
+// told notes that the reply told its reading.
+func (c readClaim) told() {
+	if c.l != nil {
+		c.l.readThrough(c.who, c.n)
 	}
-	l.read[who] = l.turns[who]
+}
+
+type readClaimKey struct{}
+
+// withReadClaim is ctx carrying the claim of the turn it sends, for its
+// reply to make good (toldReading).
+func withReadClaim(ctx context.Context, c readClaim) context.Context {
+	return context.WithValue(ctx, readClaimKey{}, c)
+}
+
+// toldReading notes that the reply to the turn ctx sends told its
+// account's usage.
+func toldReading(ctx context.Context) {
+	if c, ok := ctx.Value(readClaimKey{}).(readClaim); ok {
+		c.told()
+	}
 }
 
 // readThrough notes a reading of who's usage that has its first n turns
@@ -156,7 +190,9 @@ type lane struct {
 // group or an agent. A provider's QueueLimit bounds how many wait for each
 // of its lanes: one more is turned away at once (errQueueFull), and one
 // that waited QueueWait seconds is turned away (errQueueWait) and leaves
-// the queue. Turned away, a try is passed on as a failure that rests
+// the queue. One set to queue none (NoQueue, hxy920830 on X) turns away
+// at once a request that finds every slot taken. Turned away, a try is
+// passed on as a failure that rests
 // nobody: to the next key, account or member, else told to the agent as a
 // 429 in its API's own shape, with Retry-After.
 //
@@ -176,6 +212,8 @@ type lane struct {
 // ZCode accounts at three at once, the first two resting after a 405; once
 // they were back, the requests already waiting for the third waited on
 // behind its long turns, in every routing, until its own were cut by hand.
+// A kept request within a turn instead waits on its own account, still
+// bounded by QueueLimit and QueueWait (staysWithin, #9058).
 
 // errQueueFull and errQueueWait turn a request away from a lane: its queue
 // at its bound, or the request waited as long as it may.
@@ -202,7 +240,8 @@ func (l *lanes) acquire(ctx context.Context, who string, limit int) (release fun
 	return release, err == nil
 }
 
-// take is acquire with at most queue waiting (0: no bound) for at most
+// take is acquire with at most queue waiting (0: no bound, below 0: none,
+// the provider's NoQueue) for at most
 // wait (0: as long as it takes): errQueueFull, errQueueWait, or ctx's
 // error when it ended first, with no slot taken. waited is how long it
 // stood in the queue: 0 when a slot was free at once or there is no
@@ -238,7 +277,8 @@ func (l *lanes) take(ctx context.Context, who string, limit, queue int, wait tim
 		l.mu.Unlock()
 		return l.releaser(who, ln), 0, nil
 	}
-	if queue > 0 && len(ln.queue) >= queue {
+	if queue < 0 || queue > 0 && len(ln.queue) >= queue {
+		// at its bound, or it queues none (NoQueue): turned away at once
 		l.mu.Unlock()
 		return nil, 0, errQueueFull
 	}
@@ -492,6 +532,9 @@ func laneMessage(c candidate, err error, queued int64) string {
 		return fmt.Sprintf("%s: %s; try again then", c.label(), e.Error())
 	}
 	lim := c.p.LaneLimit()
+	if errors.Is(err, errQueueFull) && c.p.NoQueue {
+		return fmt.Sprintf("%s: %d requests at once is its limit, all in use, and it is set to queue none; try again shortly", c.label(), lim)
+	}
 	if errors.Is(err, errQueueFull) {
 		return fmt.Sprintf("%s: %d requests at once is its limit, and its queue is full (%d waiting); try again shortly", c.label(), lim, c.p.QueueLimit)
 	}

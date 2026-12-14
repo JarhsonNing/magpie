@@ -28,6 +28,7 @@ type Writer struct {
 	pending *held
 	done    bool
 	put     map[string]int // placeholders put back, each place counted
+	missed  int            // placeholders with no value to put back
 }
 
 const (
@@ -73,6 +74,11 @@ func (rw *Writer) Header() http.Header { return rw.w.Header() }
 // Put is how many places of each placeholder the answer had put back,
 // so far: for the record of what masking did.
 func (rw *Writer) Put() map[string]int { return rw.put }
+
+// Unresolved is how many places in the answer had a placeholder this
+// magpie no longer knows a value for, as after a restart. It is a count:
+// the placeholder itself never leaves the writer.
+func (rw *Writer) Unresolved() int { return rw.missed }
 
 func (rw *Writer) count() map[string]int {
 	if rw.put == nil {
@@ -159,7 +165,10 @@ func (rw *Writer) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		ev := append([]byte(nil), b[:i+n]...)
+		// the event is read where it sits in the buffer: nothing is
+		// written to the buffer before event is done with it, and what
+		// it holds for the next event is copied out
+		ev := b[:i+n]
 		rw.buf.Next(i + n)
 		if err := rw.event(ev); err != nil {
 			return len(p), err
@@ -212,14 +221,14 @@ func (rw *Writer) Finish() {
 	rw.done = true
 	switch rw.mode {
 	case whole:
-		rw.w.Write(restoreJSON(rw.buf.Bytes(), rw.count()))
+		rw.w.Write(restoreJSON(rw.buf.Bytes(), rw.count(), &rw.missed))
 	case stream:
 		if rw.pending != nil {
 			rw.w.Write(rw.pending.full)
 			rw.pending = nil
 		}
 		if rw.buf.Len() > 0 {
-			rw.w.Write([]byte(restore(rw.buf.String(), false, rw.count())))
+			rw.w.Write([]byte(restore(rw.buf.String(), false, rw.count(), &rw.missed)))
 		}
 	}
 	rw.Flush()
@@ -245,7 +254,7 @@ func (rw *Writer) event(ev []byte) error {
 		if err := rw.release(); err != nil {
 			return err
 		}
-		_, err := rw.w.Write([]byte(restore(string(ev), false, rw.count())))
+		_, err := rw.w.Write([]byte(restore(string(ev), false, rw.count(), &rw.missed)))
 		return err
 	}
 	if rw.pending != nil && waiting(name, data) {
@@ -253,17 +262,26 @@ func (rw *Writer) event(ev []byte) error {
 		// piece held: released for it, the held piece went out with the
 		// start of its placeholder as it was, the next piece with the
 		// rest, and neither was a placeholder to put back (#5287)
-		_, err := rw.w.Write(rebuild(pre, restoreJSON(data, rw.count()), post))
+		_, err := rw.w.Write(rebuild(pre, restoreJSON(data, rw.count(), &rw.missed), post))
 		return err
 	}
-	ctx := name + "|" + eventCtx(data)
+	// ctx is read only when an event is held, or one is: it was a walk
+	// of every event's JSON, beside its type's and the one putting
+	// values back
+	ctx := ""
+	ctxOf := func() string {
+		if ctx == "" {
+			ctx = name + "|" + eventCtx(data)
+		}
+		return ctx
+	}
 	var texts *pieces // read once, if this event goes on with a text or holds one
 	// the starts of placeholders the last event ended in go on here, each
 	// on the string of the text it was cut from
 	var carry map[string]string
 	if p := rw.pending; p != nil {
 		var on map[string]bool
-		if p.ctx == ctx {
+		if p.ctx == ctxOf() {
 			texts = piecesOf(data)
 			for path, t := range texts.on(p.tails) {
 				if carry == nil {
@@ -290,6 +308,7 @@ func (rw *Writer) event(ev []byte) error {
 		if sealedText(key, s) {
 			return s
 		}
+		rw.noteUnresolved(s)
 		// the tail is looked for before anything is put back, so a
 		// placeholder whose last brace is still to come isn't put back
 		// without it and the brace left behind
@@ -313,15 +332,26 @@ func (rw *Writer) event(ev []byte) error {
 		}
 		// counted here only: cut is s again without its tail, and
 		// whichever of the two goes out, the places are these
-		return restore(s, asJSON(key, typ), rw.count())
+		return restore(s, asJSON(key, typ), rw.count(), nil)
 	})
 	full := rebuild(pre, restored, post)
 	if tails == nil {
 		_, err := rw.w.Write(full)
 		return err
 	}
-	rw.pending = &held{ctx: ctx, tails: tails, text: text, cuts: cuts, full: full, pre: pre, post: post, data: restored}
+	// pre, post and what was put back may be ev's own bytes, which are
+	// the buffer's until the next write
+	rw.pending = &held{ctx: ctxOf(), tails: tails, text: text, cuts: cuts, full: full,
+		pre: bytes.Clone(pre), post: bytes.Clone(post), data: bytes.Clone(restored)}
 	return nil
+}
+
+// noteUnresolved adds one to the count for each placeholder s has that
+// memory no longer has a value for.
+func (rw *Writer) noteUnresolved(s string) {
+	mu.RLock()
+	rw.missed += unresolvedIn(s)
+	mu.RUnlock()
 }
 
 // waitEvents are the events a stream sends while the model is slow, which
@@ -343,7 +373,7 @@ func waiting(name string, data []byte) bool {
 // sealedText says a string of a vendor's answer goes on as it came: what the
 // vendor sealed (signatureKeys) and a file's encoded data.
 func sealedText(key, s string) bool {
-	return slices.Contains(signatureKeys, key) || strings.HasPrefix(s, "data:") ||
+	return slices.Contains(signatureKeys, key) || dataURL(s) ||
 		key == "data" && len(s) >= 64 && !strings.ContainsAny(s, " \n")
 }
 

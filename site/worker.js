@@ -12,8 +12,10 @@
 //                          the same for the Daily channel: the newest release
 //                          with a green CI run and all its files, picked once
 //                          a day at 20:00 UTC ("The Daily channel" below)
-//   /api/notes?after=&upto=&limit= {releases: [{version, notes, url, published}]}, newest
-//                          first: what changed since the version an app last ran
+//   /api/notes?after=&upto=&limit=&tables= {releases: [{version, notes, url, published}]}, newest
+//                          first: what changed since the version an app last ran;
+//                          tables as bullets for an app from before it drew them
+//                          (TABLES_FROM), unless it says tables=1
 //                          Both take ?lang=zh for the notes in Chinese, where a
 //                          release has them (below its <!-- lang:zh --> marker);
 //                          any other lang, or none, is the English alone.
@@ -35,6 +37,8 @@
 //                          wall, at each deploy)
 //   /c/<id>                a contributor's card (cards.js), from
 //                          public/contributors/c/<id>.json
+//   /cards                 every card at once, a deck in WebGL (cards.js
+//                          deckPage, public/deck.js)
 //   /c/<id>/og.jpg         its link preview's picture, drawn by headless
 //                          Chrome (BROWSER) and kept in R2 (CARDS)
 //   /download              the Apple Silicon dmg
@@ -69,6 +73,13 @@
 //   /api/groups/like       shared routing groups: a group's page and the
 //                          gallery, and sharing, listing, counting and
 //                          liking them (groups.js)
+//   /r/<id>, /i/<id>, /rules, /instructions, /api/library/<kind>,
+//   /api/library/<kind>/<id>, /api/library/report, /api/library/like
+//                          shared rules and instructions: an item's page and
+//                          the markets, and sharing, listing, counting and
+//                          liking them (libshares.js); /r/<id> is a rule's
+//                          page only for a 12-letter id, so the PostHog
+//                          relay's /r/ paths below are not reached
 //
 // Everything else is the static site in public/.
 
@@ -79,8 +90,9 @@ import { serve as serveFile, held, onR2, mirror, githubFile } from "./files.js";
 import { handle as pluginStats, prune as prunePlugins } from "./pluginstats.js";
 import { api as shareAPI, page as sharePage, content as shareContent, prune as pruneShares, CONTENT as SHARE_HOST } from "./shares.js";
 import { api as groupAPI, page as groupPage, prune as pruneGroups } from "./groups.js";
+import { api as libraryAPI, page as libraryPage, prune as pruneLibrary } from "./libshares.js";
 import { api as liveAPI, ShareLive } from "./live.js";
-import { page as cardPage, ogImage as cardPicture } from "./cards.js";
+import { page as cardPage, ogImage as cardPicture, deckPage } from "./cards.js";
 
 // each shared page's data and room (live.js)
 export { ShareLive };
@@ -133,6 +145,15 @@ export default {
     if (url.pathname === "/api/groups" || url.pathname.startsWith("/api/groups/")) return groupAPI(req, env, ctx);
     if (url.pathname.startsWith("/g/") || url.pathname === "/groups" || url.pathname === "/groups/") {
       const got = await groupPage(req, env);
+      if (got) return got;
+    }
+    if (url.pathname === "/api/library" || url.pathname.startsWith("/api/library/")) return libraryAPI(req, env, ctx);
+    if (/^\/(r|i)\/[a-z2-7]{12}\/?$/.test(url.pathname) || /^\/(rules|instructions)\/?$/.test(url.pathname)) {
+      const got = await libraryPage(req, env);
+      if (got) return got;
+    }
+    if (url.pathname === "/cards" || url.pathname === "/cards/") {
+      const got = await deckPage(req);
       if (got) return got;
     }
     if (url.pathname.startsWith("/c/")) {
@@ -192,7 +213,9 @@ export default {
       const oldest = got.list.at(-1);
       const short = after ? !oldest || newer(oldest.version, after) : limit > 0 ? pick.length < limit : !pick.some((r) => r.version === upto);
       if (short && upto) pick = [...pick, ...(await fromLedger(env, oldest && oldest.version, after, upto, limit > 0 ? limit - pick.length : LEDGER_MOST))];
-      pick = pick.slice(0, limit > 0 ? limit : undefined).map((r) => ({ ...r, notes: inLang(r.notes, lang) }));
+      // an app from before tables gets each table's rows as bullets
+      const tables = drawsTables(after, upto, url.searchParams.has("tables"));
+      pick = pick.slice(0, limit > 0 ? limit : undefined).map((r) => ({ ...r, notes: tables ? inLang(r.notes, lang) : tablesAsLines(inLang(r.notes, lang)) }));
       return json({ releases: pick }, 200, cacheFor(got));
     }
     if (url.pathname === "/api/icon") return icon(url.searchParams.get("url"));
@@ -260,8 +283,9 @@ export default {
   },
   // the crons (wrangler.jsonc's triggers): every quarter hour the ledger
   // the Stable channel is chosen from, then the day's Daily pick, and
-  // Discover's and shared groups' old counts pruned; every five minutes
-  // the newest, the Stable and the Daily release's files into R2
+  // Discover's, shared groups' and the library's old counts pruned; every
+  // five minutes the newest, the Stable and the Daily release's files into
+  // R2
   async scheduled(event, env, ctx) {
     if (event.cron === MIRROR_CRON) ctx.waitUntil(keepFiles(ctx, env));
     else {
@@ -269,6 +293,7 @@ export default {
       ctx.waitUntil(prunePlugins(env));
       ctx.waitUntil(pruneShares(env).catch((e) => console.log("shares", String(e))));
       ctx.waitUntil(pruneGroups(env).catch((e) => console.log("groups", String(e))));
+      ctx.waitUntil(pruneLibrary(env).catch((e) => console.log("library", String(e))));
     }
   },
 };
@@ -907,7 +932,7 @@ async function channelRelease(ctx, env, channel, pick) {
 // never goes back. Until the first pick it isn't known (503). The Docker
 // image's daily tag follows this feed (.github/workflows/docker-daily.yml).
 const DAILY_HOUR = 20;
-export const RELEASE_FILES = 17; // the dmgs, zips, apps, CLIs, SHA256SUMS and its signature
+export const RELEASE_FILES = 31; // the dmgs, zips, apps, CLIs, their patches from the release before and DELTAS.json, SHA256SUMS and its signature
 const SOURCE = "yetone/magpie"; // where the tags and their CI runs are
 const DAILY_ASKS = 6; // tag lookups (ten versions each) one pick makes at most
 
@@ -1099,11 +1124,41 @@ export async function keepLedger(env, now) {
     return rels;
   };
   const first = await page(1);
-  if (!first) for (const r of (await fromFeed()) || []) got.set(r.version, r);
+  const feed = first ? null : await fromFeed();
+  for (const r of feed || []) got.set(r.version, r);
   // a hole (the cron stopped for a day): the pages after the first until
   // one meets what the ledger had
-  let n = 1;
-  for (let last = first; last && last.length === 100 && had.size && !last.some((r) => had.has(r.version)) && asks < LEDGER_PAGES; ) last = await page(++n);
+  let n = 1, last = first, read = first;
+  while (last && last.length === 100 && had.size && !last.some((r) => had.has(r.version)) && asks < LEDGER_PAGES) if ((last = await page(++n))) read = last;
+  // one LEDGER_PAGES asks (or a page that couldn't be read) don't get
+  // across, or the feed's ten over a ledger they don't meet, stays a hole
+  // (#8864): {v: the oldest release read above it, n: the page to go on
+  // from}, and the runs after go on there until a page meets a release
+  // the ledger had from under v. A release the ledger has from over v is
+  // one these runs read, not the other side of the hole, so v moves down
+  // to the oldest each run reads. A second hole over one still open keeps
+  // the first's v: going on from the new one reads down through both.
+  const under = (rels, v) => rels.some((r) => had.has(r.version) && newer(v, r.version));
+  const gone = (rels) => rels.length > 0 && Date.parse(rels[rels.length - 1].published) < now - LEDGER_DAYS * DAY;
+  let hole = ix.hole && typeof ix.hole.v === "string" && Number.isInteger(ix.hole.n) && ix.hole.n > 0 ? { v: ix.hole.v, n: ix.hole.n } : null;
+  const above = first ? (read.length === 100 ? read : null) : feed && feed.length >= 10 ? feed : null;
+  if (above && had.size && !above.some((r) => had.has(r.version))) hole = { v: hole ? hole.v : above[above.length - 1].version, n: !first ? 1 : last ? n + 1 : n };
+  else if (hole && first) {
+    // the pages this run read may reach under it already; past
+    // LEDGER_DAYS there is nothing left to mend; a page that couldn't be
+    // read is asked again next run
+    let k = Math.max(hole.n, n + 1), v = hole.v, done = under([...got.values()], v);
+    while (!done && asks < LEDGER_PAGES) {
+      const rels = await page(k);
+      if (!rels) break;
+      done = rels.length < 100 || under(rels, v) || gone(rels);
+      // what this walk read under v is had from the next run on
+      const low = rels.length ? rels[rels.length - 1].version : v;
+      if (newer(v, low)) v = low;
+      n = k++;
+    }
+    hole = done ? null : { v, n: k };
+  }
   // reaching back: the page where the ledger's oldest is, then on
   const oldest = () => {
     let o = null;
@@ -1130,8 +1185,7 @@ export async function keepLedger(env, now) {
   const list = [...merged.values()]
     .filter((r) => r.v && Date.parse(r.p) >= keep)
     .sort((a, b) => (newer(a.v, b.v) ? -1 : newer(b.v, a.v) ? 1 : 0));
-  const next = { list, bottom };
-  if (JSON.stringify(next) !== JSON.stringify({ list: ix.list, bottom: !!ix.bottom })) await kv.put("index", JSON.stringify(next));
+  const next = { list, bottom, ...(hole ? { hole } : {}) };
   // each day's notes, written where they changed
   const days = new Map();
   for (const r of got.values()) {
@@ -1142,6 +1196,9 @@ export async function keepLedger(env, now) {
     if (!days.has(d)) days.set(d, []);
     days.get(d).push(r);
   }
+  // Publish the index only after every day's notes are saved, so a failed
+  // bucket is reached again by the next catch-up run (#9113)
+  let booksOk = true;
   for (const [d, rels] of days) {
     const key = "notes:" + d;
     let book;
@@ -1149,7 +1206,8 @@ export async function keepLedger(env, now) {
       book = (await kv.get(key, { type: "json" })) || {};
     } catch (e) {
       console.log("ledger notes", d, e);
-      continue; // unreadable: left as it is
+      booksOk = false;
+      continue;
     }
     let changed = false;
     for (const r of rels) {
@@ -1161,8 +1219,16 @@ export async function keepLedger(env, now) {
         changed = true;
       }
     }
-    if (changed) await kv.put(key, JSON.stringify(book), { expirationTtl: (LEDGER_DAYS + 15) * 86400 });
+    if (changed) {
+      try {
+        await kv.put(key, JSON.stringify(book), { expirationTtl: (LEDGER_DAYS + 15) * 86400 });
+      } catch (e) {
+        console.log("ledger notes", d, e);
+        booksOk = false;
+      }
+    }
   }
+  if (booksOk && JSON.stringify(next) !== JSON.stringify({ list: ix.list, bottom: !!ix.bottom, ...(ix.hole ? { hole: ix.hole } : {}) })) await kv.put("index", JSON.stringify(next));
 }
 
 // fromFeed is the newest releases from GitHub's releases feed (Atom), which
@@ -1212,6 +1278,23 @@ function unhtml(s) {
     .replace(/&amp;/g, "&");
 }
 
+// table is an HTML table's rows as a GitHub table: the header row, a
+// delimiter row with its alignment, then the rest; a cell's "|" escaped.
+// The feed used to lose every table (the performance releases' numbers)
+// when GitHub's API was limited.
+function table(html) {
+  const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(([, tr]) =>
+    [...tr.matchAll(/<(th|td)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map(([, , attrs, c]) => ({
+      text: inline(c).replace(/\|/g, "\\|"),
+      align: (attrs.match(/\balign="(left|right|center)"/) || [])[1] || "",
+    })),
+  ).filter((r) => r.length);
+  if (!rows.length) return "";
+  const line = (cells) => "| " + cells.join(" | ") + " |";
+  const mark = { left: ":---", right: "---:", center: ":---:", "": "---" };
+  return [line(rows[0].map((c) => c.text)), line(rows[0].map((c) => mark[c.align])), ...rows.slice(1).map((r) => line(r.map((c) => c.text)))].join("\n");
+}
+
 // inline is a piece of HTML as markdown text: bold, code and links kept,
 // every other tag dropped.
 function inline(html) {
@@ -1228,14 +1311,14 @@ function inline(html) {
 const HAN = /\p{Script=Han}/u;
 
 // notes turns a release's HTML (as the feed has it) back into markdown:
-// headings, bullets and paragraphs. GitHub drops the HTML comment the
-// Chinese notes start under, so it goes back before the first heading in
-// Chinese that follows an English one.
+// headings, bullets, paragraphs and tables. GitHub drops the HTML comment
+// the Chinese notes start under, so it goes back before the first heading
+// in Chinese that follows an English one.
 export function notes(html) {
   const lines = [];
   let english = false, zh = false, prev = "";
-  for (const [, tag, body] of html.matchAll(/<(h[1-6]|li|p|pre)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
-    const text = tag === "pre" ? unhtml(body.replace(/<[^>]+>/g, "")).trim() : inline(body);
+  for (const [, tag, body] of html.matchAll(/<(h[1-6]|li|p|pre|table)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+    const text = tag === "pre" ? unhtml(body.replace(/<[^>]+>/g, "")).trim() : tag === "table" ? table(body) : inline(body);
     if (!text) continue;
     if (tag[0] === "h") {
       const isZh = HAN.test(text);
@@ -1274,6 +1357,77 @@ function inLang(notes, lang) {
     if (zh) return zh;
   }
   return notes.slice(0, i).trim();
+}
+
+// TABLES_FROM is the first app that draws a markdown table in its release
+// notes (whatsnew.js). An app before it showed each table line as a bullet
+// of its own: the header and the "| --- |" row among the numbers, and the
+// rows reordered by the ones that name your agents (WeltAn_X on X, asked to
+// update to v0.1.6280). The update's ask is drawn by the app being
+// replaced, so nothing in the new release can mend that; the notes sent to
+// it can. An app asking for notes is the one after which they start
+// (after; Settings' "this version and 10 before it", upto); an app that
+// draws tables says so (tables=1) and gets them as written.
+export const TABLES_FROM = "0.1.6070";
+
+export function drawsTables(after, upto, says) {
+  const app = after || upto;
+  return says || !app || !newer(TABLES_FROM, app);
+}
+
+// tablesAsLines is md with each GitHub table (a header row, a delimiter
+// row of as many cells, the rows under it, as the app's tableAt reads one)
+// written as a bullet per row that names its columns: "a 424 KB request:
+// Before 1.27 ms · After 0.78 ms · Change **−39%**". Lines that aren't a
+// table stay as they are.
+export function tablesAsLines(md) {
+  const lines = String(md || "").split(/\r?\n/), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const tb = tableAt(lines, i);
+    if (!tb) {
+      out.push(lines[i]);
+      continue;
+    }
+    const zh = HAN.test(lines.slice(i, tb.end).join(""));
+    for (const row of tb.rows) {
+      const rest = row.slice(1).map((c, k) => (c ? (tb.cols[k + 1] ? tb.cols[k + 1] + " " : "") + c : "")).filter(Boolean).join(" · ");
+      const line = row[0] && rest ? row[0] + (zh ? "：" : ": ") + rest : row[0] || rest;
+      if (line) out.push("- " + line);
+    }
+    i = tb.end - 1;
+  }
+  return out.join("\n");
+}
+
+// tableAt and tableCells are internal/gui/assets/whatsnew.js's, which the
+// app draws a table by.
+function tableAt(lines, i) {
+  const head = lines[i], delim = lines[i + 1];
+  if (delim === undefined || !head.includes("|") || !delim.includes("|")) return null;
+  const cols = tableCells(head), marks = tableCells(delim);
+  if (cols.length !== marks.length || !marks.every((c) => /^:?-+:?$/.test(c))) return null;
+  const rows = [];
+  let end = i + 2;
+  for (; end < lines.length; end++) {
+    const l = lines[end];
+    if (!l.trim() || /^\s{0,3}(#{1,6}\s|[-*+]\s|>|```|~~~)/.test(l)) break;
+    const cells = tableCells(l).slice(0, cols.length);
+    while (cells.length < cols.length) cells.push("");
+    rows.push(cells);
+  }
+  return { cols, rows, end };
+}
+
+function tableCells(line) {
+  const s = line.trim(), cells = [];
+  let c = "";
+  for (let k = 0; k < s.length; k++) {
+    if (s[k] === "\\" && s[k + 1] === "|") c += s[++k];
+    else if (s[k] !== "|") c += s[k];
+    else if (k > 0) { cells.push(c.trim()); c = ""; }
+  }
+  if (c.trim() || !s.endsWith("|") || s.endsWith("\\|")) cells.push(c.trim());
+  return cells;
 }
 
 // newer says whether version a comes after b (x.y.z, a pre-release before

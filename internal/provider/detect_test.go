@@ -121,8 +121,15 @@ func TestDetectProtocols(t *testing.T) {
 					t.Fatalf("%s asked for %v tokens", a.path, n)
 				}
 			}
-			if a.body["stream"] == true {
-				t.Fatalf("%s streamed", a.path)
+			switch a.path {
+			case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+				if a.body["stream"] != true {
+					t.Fatalf("%s was not streamed as the gateway asks: %v", a.path, a.body)
+				}
+			default:
+				if a.body["stream"] != nil {
+					t.Fatalf("%s has a stream field: %v", a.path, a.body)
+				}
 			}
 		}
 		slices.Sort(posts)
@@ -454,8 +461,8 @@ func TestDetectModelsOutOfTime(t *testing.T) {
 // 端点，为什么呢？): typed as the relay's …/v1, the bare host, Google's
 // …/v1beta or a generateContent URL pasted whole, it is asked at the
 // …/v1beta, a Gemini model from its own list, the key in x-goog-api-key, the
-// smallest request generateContent takes; a provider's own Gemini URL is
-// asked as it is.
+// smallest request generateContent takes, the model named in its body as a
+// relay's is (#9764); a provider's own Gemini URL is asked as it is.
 func TestDetectGemini(t *testing.T) {
 	detectHome(t)
 	var mu sync.Mutex
@@ -496,7 +503,7 @@ func TestDetectGemini(t *testing.T) {
 			t.Fatalf("%s: gemini = %+v", typed, g)
 		}
 		mu.Lock()
-		if len(gem) != 1 || gem[0] != `/v1beta/models/gemini-2.5-flash:generateContent AIza-k  {"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"maxOutputTokens":16}}` {
+		if len(gem) != 1 || gem[0] != `/v1beta/models/gemini-2.5-flash:generateContent AIza-k  {"model":"gemini-2.5-flash","contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"maxOutputTokens":16}}` {
 			t.Fatalf("%s: asked %q", typed, gem)
 		}
 		mu.Unlock()
