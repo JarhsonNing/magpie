@@ -3,11 +3,15 @@ package btauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +30,7 @@ func freshTestHome(t *testing.T) {
 }
 
 type fakeNewAPI struct {
+	modern  bool
 	mu      sync.Mutex
 	tokens  []newAPIToken
 	created int
@@ -56,6 +61,11 @@ func (f *fakeNewAPI) handler(t *testing.T) *httptest.Server {
 			if body.Username != "alice" || body.Password != "secret123" {
 				w.WriteHeader(http.StatusOK)
 				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "用户名或密码错误"})
+				return
+			}
+			if f.modern {
+				http.SetCookie(w, &http.Cookie{Name: "new_api_refresh", Value: "first", Path: "/api/user/auth", HttpOnly: true})
+				io.WriteString(w, `{"success":true,"data":{"user":{"id":42,"username":"alice"},"session":{"sid":"sid1"},"access_token":"old","access_expires_at":1}}`)
 				return
 			}
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "sess-alice", Path: "/"})
@@ -169,7 +179,7 @@ func (f *fakeNewAPI) handler(t *testing.T) *httptest.Server {
 							"created_at":        now,
 							"type":              2,
 							"model_name":        "claude-sonnet-4-5",
-							"token_name":        "magpie",
+							"token_name":        "bittunnel",
 							"quota":             25000, // $0.05
 							"prompt_tokens":     1200,
 							"completion_tokens": 350,
@@ -189,6 +199,95 @@ func (f *fakeNewAPI) handler(t *testing.T) *httptest.Server {
 	return srv
 }
 
+func TestBitTunnelSessionRotation(t *testing.T) {
+	freshTestHome(t)
+	upstream := (&fakeNewAPI{modern: true}).handler(t)
+	defer upstream.Close()
+	var refresh, logout atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if !strings.HasPrefix(req.URL.Path, "/api/user/auth/") {
+			if _, err := req.Cookie("new_api_refresh"); err == nil {
+				t.Error("refresh cookie outside auth path")
+			}
+			upstream.Config.Handler.ServeHTTP(w, req)
+			return
+		}
+		cookie, err := req.Cookie("new_api_refresh")
+		if err != nil || req.Method != "POST" || req.Header.Get("X-Auth-Session") != "sid1" || req.Header.Get("Origin") != "http://"+req.Host {
+			t.Error("missing session headers")
+			return
+		}
+		if req.URL.Path == "/api/user/auth/logout" {
+			logout.Add(1)
+			if cookie.Value != "second" || req.Header.Get("Authorization") != "Bearer new" {
+				t.Error("logout used old credentials")
+			}
+			io.WriteString(w, `{"success":true}`)
+			return
+		}
+		if req.URL.Path != "/api/user/auth/refresh" || cookie.Value != "first" {
+			t.Error("incorrect refresh")
+		}
+		refresh.Add(1)
+		http.SetCookie(w, &http.Cookie{Name: "new_api_refresh", Value: "second", Path: "/api/user/auth", HttpOnly: true})
+		io.WriteString(w, `{"success":true,"data":{"user":{"id":42},"session":{"sid":"sid1"},"access_token":"new","access_expires_at":4102444800}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("BITTUNNEL_API_BASE", srv.URL)
+	initial, err := SignIn(t.Context(), "alice", "secret123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if initial.UserID != 42 || initial.RefreshToken != "first" || initial.SessionID != "sid1" {
+		t.Fatal("incomplete login")
+	}
+	var group sync.WaitGroup
+	for range 5 {
+		group.Go(func() {
+			token, err := dashboardRead(t.Context(), func(sess Session) (string, error) { return sess.AccessToken, nil })
+			if err != nil || token != "new" {
+				t.Errorf("read after rotation: %v", err)
+			}
+		})
+	}
+	group.Wait()
+	initial.LocalSubscriptions = map[string]string{"codex": "account"}
+	if err := SaveSubscriptions(initial); err != nil {
+		t.Fatal(err)
+	}
+	saved, ok, err := Load()
+	if !ok || err != nil || saved.RefreshToken != "second" || refresh.Load() != 1 {
+		t.Fatal("rotation not persisted exactly once")
+	}
+	if err := SignOut(); err != nil || logout.Load() != 1 || GateOpen() {
+		t.Fatal("logout failed")
+	}
+}
+
+func TestBitTunnelRefreshFailure(t *testing.T) {
+	freshTestHome(t)
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.WriteHeader(503)
+		} else {
+			w.WriteHeader(401)
+		}
+		io.WriteString(w, `{"success":false}`)
+	}))
+	defer srv.Close()
+	if err := SaveSession(Session{BaseURL: srv.URL, UserID: 42, APIKey: "model", SessionID: "sid", RefreshToken: "refresh"}); err != nil {
+		t.Fatal(err)
+	}
+	denied := func(Session) (string, error) { return "", ErrAuthRequired }
+	if _, err := dashboardRead(t.Context(), denied); err == nil || !GateOpen() {
+		t.Fatal("transient failure lost login")
+	}
+	if _, err := dashboardRead(t.Context(), denied); !errors.Is(err, ErrAuthRequired) || GateOpen() {
+		t.Fatal("revoked session remained open")
+	}
+}
+
 func TestSignInCreatesAndReusesMagpieKeyAndSyncsProvider(t *testing.T) {
 	freshTestHome(t)
 	api := &fakeNewAPI{masked: true}
@@ -203,7 +302,7 @@ func TestSignInCreatesAndReusesMagpieKeyAndSyncsProvider(t *testing.T) {
 		t.Fatalf("expected bad credentials error, got %v", err)
 	}
 
-	// First sign-in creates a new "magpie" token and unmasks its key.
+	// First sign-in creates a new "bittunnel" token and unmasks its key.
 	sess, err := SignIn(context.Background(), "alice", "secret123")
 	if err != nil {
 		t.Fatalf("SignIn failed: %v", err)
@@ -227,7 +326,28 @@ func TestSignInCreatesAndReusesMagpieKeyAndSyncsProvider(t *testing.T) {
 		t.Fatal("expected built-in bittunnel provider to refuse deletion while signed in")
 	}
 
-	// Second sign-in reuses the existing "magpie" token rather than creating another.
+	other := *p
+	other.ID = "other"
+	if provider.Save(other) == nil {
+		t.Fatal("accepted third-party provider")
+	}
+	other.ID = ProviderID
+	other.Chat = "https://example.invalid/v1"
+	if provider.Save(other) == nil {
+		t.Fatal("accepted changed endpoint")
+	}
+	t.Setenv("BITTUNNEL_AUTH_REQUIRED", "0")
+	other.ID = "other"
+	other.Name = "Other"
+	if err := provider.Save(other); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BITTUNNEL_AUTH_REQUIRED", "1")
+	if all := provider.All(); len(all) != 1 || all[0].ID != ProviderID {
+		t.Fatal("unmanaged provider visible")
+	}
+
+	// Second sign-in reuses the existing "bittunnel" token rather than creating another.
 	sess2, err := SignIn(context.Background(), "alice", "secret123")
 	if err != nil {
 		t.Fatalf("second SignIn failed: %v", err)
@@ -272,13 +392,22 @@ func TestSignInCreatesAndReusesMagpieKeyAndSyncsProvider(t *testing.T) {
 	}
 }
 
+func TestBitTunnelIgnoresMagpieSandbox(t *testing.T) {
+	t.Setenv("MAGPIE_TEST_SANDBOX", t.TempDir())
+	t.Setenv("BITTUNNEL_TEST_SANDBOX", "")
+	t.Setenv("BITTUNNEL_AUTH_REQUIRED", "")
+	if !Required() {
+		t.Fatal("an unrelated sandbox disabled sign-in")
+	}
+}
+
 func TestCorruptedAuthFileFailsClosedAndBacksUpOnReLogin(t *testing.T) {
 	freshTestHome(t)
 	api := &fakeNewAPI{}
 	srv := api.handler(t)
 	t.Setenv("BITTUNNEL_API_BASE", srv.URL)
 
-	if err := os.MkdirAll(Path()[:strings.LastIndex(Path(), "/")], 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(Path()), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(Path(), []byte("{not-valid-json"), 0o600); err != nil {

@@ -37,7 +37,7 @@ window.pluginPartnerDot = () => {
 // the updates waiting, read again on focus, every 15 minutes and when
 // plugins.js has changed what is installed
 window.renderPluginDot = async () => {
-  if (!navBtn()) return;
+  if (embeddedView || !navBtn()) return;
   const u = await api("plugins/updates").catch(() => null);
   const n = u?.waiting?.length || 0;
   if (pluginUpdates !== n) {

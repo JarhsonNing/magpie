@@ -48,7 +48,7 @@ func panelPlugins(t *testing.T) (on, off, first, second string) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	t.Setenv("PATH", "")
 	on, off = filepath.Join(h, "src", "notes"), filepath.Join(h, "src", "notes-off")
 	first, second = filepath.Join(h, "src", "usage-a"), filepath.Join(h, "src", "usage-b")

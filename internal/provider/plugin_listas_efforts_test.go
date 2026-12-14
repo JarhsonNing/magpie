@@ -22,7 +22,7 @@ import (
 // kept of them narrow what is offered.
 func TestPluginModelListedAsBorrowsLevels(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
 	os.WriteFile(catalog.CachePath(), []byte(`{
 	  "anthropic":{"id":"anthropic","models":{"claude-opus-5.5":{"id":"claude-opus-5.5","reasoning":true,

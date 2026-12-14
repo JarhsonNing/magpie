@@ -190,7 +190,7 @@ func TestABurstSpreadsOverAPluginsAccounts(t *testing.T) {
 	const n = 6
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "factory")
 	t.Cleanup(plugin.Settle)
 	h := &held{want: n, all: make(chan struct{}), tried: map[string]int{}}

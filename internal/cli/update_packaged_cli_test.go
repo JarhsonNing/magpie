@@ -25,7 +25,7 @@ func TestUpdatePackagedSaysTheManager(t *testing.T) {
 			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	exe := filepath.Join(t.TempDir(), "magpie")
 	if err := os.WriteFile(exe, []byte("magpie"), 0o755); err != nil {
 		t.Fatal(err)

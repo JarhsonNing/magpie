@@ -106,7 +106,7 @@ func TestKelivoCardsReadAsNothing(t *testing.T) {
 		for _, m := range req.Messages {
 			for _, p := range m.Parts {
 				ids[p.ID], ids[p.CallID] = true, true
-				if strings.Contains(p.Text, "MAGPIE_") {
+				if strings.Contains(p.Text, "BITTUNNEL_") {
 					t.Errorf("facts %v: a card's text was read: %+v", facts, p)
 				}
 			}

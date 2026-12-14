@@ -427,7 +427,7 @@ func ccHahaFill(entry map[string]json.RawMessage, main string, was gjson.Result)
 	putJSON(entry, "baseUrl", gateway.URL())
 	// no key, as cc-haha's own preset writes it: the preset sends
 	// TokenFor(cc-haha); one that reaches the gateway elsewhere (a pinned
-	// MAGPIE_ADDR) is given the key it needs
+	// BITTUNNEL_ADDR) is given the key it needs
 	k := ""
 	if ak := agentKey(ccHahaID); ak != gateway.TokenFor(ccHahaID) {
 		k = ak

@@ -29,10 +29,10 @@ func agyCLIHome(t *testing.T, added bool) {
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	plugin.UseCached(nil)
 	if !added {
-		t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+		t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 		return
 	}
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("FAKE_ID", provider.AgyCLIID)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

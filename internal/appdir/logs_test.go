@@ -43,7 +43,7 @@ func TestLogsOnEachSystem(t *testing.T) {
 	}
 
 	exe := touch(t, filepath.Join(r, "port", "magpie"))
-	data := filepath.Join(r, "port", "data")
+	data := filepath.Join(r, "port", "bittunnel-data")
 	mkdir(t, data)
 	UseExecutable(exe)
 	for _, goos := range []string{"darwin", "windows", "linux"} {

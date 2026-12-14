@@ -36,7 +36,7 @@ var Vars = []string{
 	// plugin hooks are written for
 	"CLAUDE_CODE_GIT_BASH_PATH",
 	// Zed, or a fork of it that keeps its settings (ZedG)
-	"MAGPIE_ZED_BIN", "MAGPIE_ZED_CONFIG_DIR", "MAGPIE_ZED_PROCESS_NAMES",
+	"BITTUNNEL_ZED_BIN", "BITTUNNEL_ZED_CONFIG_DIR", "BITTUNNEL_ZED_PROCESS_NAMES",
 	// Codex's state database, when it is kept apart from CODEX_HOME
 	"CODEX_SQLITE_HOME",
 	// Gemini CLI's session/config home
@@ -207,7 +207,7 @@ var NotPaths = map[string]bool{
 	"AGY_LLM_GATEWAY_URL": true, "NMEM_API_URL": true, "ANTIGRAVITY_WSL_DISTRO": true,
 	"PI_CONFIG_DIR": true, "OPENCODE_DB": true,
 	"STEPCODE_CONFIG_DIR": true,
-	"MAGPIE_ZED_BIN":      true, "MAGPIE_ZED_PROCESS_NAMES": true,
+	"BITTUNNEL_ZED_BIN":      true, "BITTUNNEL_ZED_PROCESS_NAMES": true,
 	"PENGUIN_PROJECT_ID": true,
 	"OPENCLAW_PROFILE":   true,
 }

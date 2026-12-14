@@ -60,7 +60,7 @@ func TestMarketSources(t *testing.T) {
 		w.Write([]byte(`{"version":1,"plugins":[{"package":"opencode-x-auth","name":"X","community":true},{"package":"not a name","community":true},{"package":"opencode-other-auth","name":"Other"}]}`))
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_PLUGIN_MARKET", srv.URL)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", srv.URL)
 	ctx := context.Background()
 
 	reset()
@@ -79,7 +79,7 @@ func TestMarketSources(t *testing.T) {
 		t.Fatalf("down, nothing kept: %d, want the %d built in", len(l), len(builtin))
 	}
 	up = true
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	reset()
 	if l := Market(ctx); len(l) != len(builtin) {
 		t.Fatalf("off: %d", len(l))
@@ -120,7 +120,7 @@ func TestMarketKeepsAuthorsOwnListings(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(b) }))
 	defer srv.Close()
-	t.Setenv("MAGPIE_PLUGIN_MARKET", srv.URL)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", srv.URL)
 	RefreshMarket()
 	marketMu.Lock()
 	marketList = nil

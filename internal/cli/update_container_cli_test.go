@@ -29,7 +29,7 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "magpie")
 	if err := os.WriteFile(exe, []byte("magpie"), 0o755); err != nil {
@@ -57,7 +57,7 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 	}
 }
 
-// With an update webhook set (MAGPIE_UPDATE_HOOK, as a compose file sets
+// With an update webhook set (BITTUNNEL_UPDATE_HOOK, as a compose file sets
 // it; Sunwuyuan on Discord), `magpie update` in a container asks it for
 // the version out instead of saying to pull the image, with its token, and
 // a webhook that refuses is said with its status and without its path or
@@ -71,7 +71,7 @@ func TestUpdateInContainerAsksTheWebhook(t *testing.T) {
 			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
 	}))
 	defer feed.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", feed.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", feed.URL)
 	var mu sync.Mutex
 	status := http.StatusOK
 	var got []string
@@ -85,8 +85,8 @@ func TestUpdateInContainerAsksTheWebhook(t *testing.T) {
 		w.WriteHeader(code)
 	}))
 	defer hook.Close()
-	t.Setenv("MAGPIE_UPDATE_HOOK", hook.URL+"/v1/update/s3cr3t-path")
-	t.Setenv("MAGPIE_UPDATE_HOOK_TOKEN", "s3cr3t-token")
+	t.Setenv("BITTUNNEL_UPDATE_HOOK", hook.URL+"/v1/update/s3cr3t-path")
+	t.Setenv("BITTUNNEL_UPDATE_HOOK_TOKEN", "s3cr3t-token")
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "magpie")
 	if err := os.WriteFile(exe, []byte("magpie"), 0o755); err != nil {

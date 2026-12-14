@@ -23,8 +23,8 @@ import (
 // the runtime's numbers beside it.
 func TestHeapProfileOnlyToThisComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	_, secrets := newCaller(t, "Page") // the gateway shared, with a key
 	s := settings.Load()
 	s.CORSOrigins = []string{"https://listed.example"}

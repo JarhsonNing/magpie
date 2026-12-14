@@ -11,7 +11,7 @@ import (
 
 // `magpie claude-desktop launcher [add|remove]` is the isolated Claude
 // Desktop (#5671, baranwang on X), as `magpie claude launcher` is
-// claude-magpie: add makes ~/Applications/Claude Magpie.app, which starts
+// claude-bittunnel: add makes ~/Applications/Claude Magpie.app, which starts
 // Claude Desktop on magpie in a folder of its own, and moves a Desktop on
 // magpie there, so the user's own Claude.app stays signed in with
 // Anthropic; remove puts it back. The GUI's switch on Claude Desktop's
@@ -22,7 +22,7 @@ const claudeDesktopLauncherUsage = `magpie claude-desktop launcher [add|remove]
           its own, beside your own Claude Desktop signed in with Anthropic
 magpie claude-desktop launcher claude-dir [on|off]
           its Code tab's Claude Code on a folder of its own
-          (CLAUDE_CONFIG_DIR=~/.claude-magpie-desktop), or on ~/.claude
+          (CLAUDE_CONFIG_DIR=~/.claude-bittunnel-desktop), or on ~/.claude
 `
 
 // claudeDesktopLaunchCmd is `magpie claude-desktop launcher …`; ok false

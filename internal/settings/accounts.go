@@ -8,7 +8,7 @@ import (
 )
 
 // AccountDiscoveryOff is whether magpie leaves agents' sign-ins unread
-// (#1535): NoAccountDiscovery saved, or MAGPIE_NO_ACCOUNTS set to anything
+// (#1535): NoAccountDiscovery saved, or BITTUNNEL_NO_ACCOUNTS set to anything
 // but "", "0" or "false" for this process alone. The variable only ever
 // turns discovery off; it never turns on what the user saved off.
 func AccountDiscoveryOff() bool {
@@ -36,10 +36,10 @@ func AccountDiscoveryOffIn(s Settings) bool {
 	return noAccountsEnv() || s.NoAccountDiscovery
 }
 
-func noAccountsEnv() bool { return envOn("MAGPIE_NO_ACCOUNTS") }
+func noAccountsEnv() bool { return envOn("BITTUNNEL_NO_ACCOUNTS") }
 
 // KeychainOff is whether magpie leaves the system's keychain alone for
-// this process: MAGPIE_NO_KEYCHAIN set to anything but "", "0" or
+// this process: BITTUNNEL_NO_KEYCHAIN set to anything but "", "0" or
 // "false" (#9859, LoneFireBlossom: an instance kept apart to try Codex
 // read the host's "Claude Code-credentials" item every ten minutes). No
 // item is read, written or deleted: macOS' Keychain through `security`,
@@ -49,7 +49,7 @@ func noAccountsEnv() bool { return envOn("MAGPIE_NO_ACCOUNTS") }
 // before; Claude Code's own sign-in in the Keychain reads as unknown, not
 // signed out, so the account it held is neither lapsed nor saved again.
 // Discovery as a whole is AccountDiscoveryOff.
-func KeychainOff() bool { return envOn("MAGPIE_NO_KEYCHAIN") }
+func KeychainOff() bool { return envOn("BITTUNNEL_NO_KEYCHAIN") }
 
 // envOn is an on/off variable set on: anything but "", "0" or "false".
 func envOn(name string) bool {

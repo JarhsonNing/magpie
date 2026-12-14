@@ -431,7 +431,7 @@ var trustGOOS = runtime.GOOS
 // claudeTrustKeys are the projects keys Claude Code looks a trusted folder
 // up by when it runs in work (2.1.316, its trust check): the folder's path
 // in NFC, on Windows with forward slashes ("C:/Users/<me>/AppData/Local/
-// Temp/magpie-claude-work"), and the path its links lead to, which is the
+// Temp/bittunnel-claude-work"), and the path its links lead to, which is the
 // one a Mac's getcwd says (/private/var/… for /var/…). One in WSL runs in
 // the distro's mount of it.
 func claudeTrustKeys(binary claudeCLI, work string) []string {

@@ -86,7 +86,7 @@ func TestRoutingKnowsNoAccountThatSaidNoShare(t *testing.T) {
 func TestPluginHostPassesAnAbsentUsedOn(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	windows := filepath.Join(t.TempDir(), "windows.json")
 	if err := os.WriteFile(windows, []byte(`{
 		"a@fake": [{"name": "Credits", "display": "0 / 5000"}],

@@ -140,7 +140,7 @@ func newFallbackWorld(t *testing.T, version string) *fallbackWorld {
 	siteFeed = "http://" + l.Addr().String() + "/api/latest"
 	l.Close()
 	t.Cleanup(func() { githubWeb, githubAPI, siteFeed = oldWeb, oldAPI, oldFeed })
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	stableFor(t, "")
 	quickRetries(t)
 	return w
@@ -235,10 +235,10 @@ func TestGitHubFallbackNeedsASignatureForOldVersionsToo(t *testing.T) {
 }
 
 // A feed that answers is used and GitHub isn't asked; a custom feed
-// (MAGPIE_UPDATE_FEED) never falls back.
+// (BITTUNNEL_UPDATE_FEED) never falls back.
 func TestGitHubIsOnlyAFallback(t *testing.T) {
 	w := newFallbackWorld(t, "0.1.4000")
-	t.Setenv("MAGPIE_UPDATE_FEED", siteFeed+"?mine")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", siteFeed+"?mine")
 	if _, err := Latest(context.Background()); err == nil {
 		t.Fatal("a custom feed fell back")
 	}

@@ -20,8 +20,8 @@ func TestDisconnectPreviewSweepsStaleSandboxes(t *testing.T) {
 	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(k, tmp)
 	}
-	stale := filepath.Join(tmp, "magpie-preview-sweeptest-stale")
-	fresh := filepath.Join(tmp, "magpie-preview-sweeptest-fresh")
+	stale := filepath.Join(tmp, "bittunnel-preview-sweeptest-stale")
+	fresh := filepath.Join(tmp, "bittunnel-preview-sweeptest-fresh")
 	for _, d := range []string{stale, fresh} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)

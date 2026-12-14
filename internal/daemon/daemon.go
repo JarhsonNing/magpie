@@ -80,7 +80,7 @@ type Options struct {
 	// Web is the address the app's page is served on (`magpie serve
 	// --web=…`), "" for none.
 	Web string
-	// Key is the page's MAGPIE_WEB_KEY, written into the service so its
+	// Key is the page's BITTUNNEL_WEB_KEY, written into the service so its
 	// link stays the same across restarts; needed with Web.
 	Key string
 }
@@ -150,7 +150,7 @@ func serveArgs(o Options) []string {
 const webFlag = "--web="
 
 // webKeyVar is the page's key in the service's environment.
-const webKeyVar = "MAGPIE_WEB_KEY"
+const webKeyVar = "BITTUNNEL_WEB_KEY"
 
 // withKey is env with the page's key, when it has a page: a key in the
 // shell's environment is never carried otherwise.
@@ -178,8 +178,8 @@ func Web() (addr, key string) {
 
 var (
 	webArgRe = lazyre.New(`(?:"|<string>)` + regexp.QuoteMeta(webFlag) + `([^"<\s]+)(?:"|</string>)`)
-	// a unit's Environment="MAGPIE_WEB_KEY=…", a plist's
-	// <key>MAGPIE_WEB_KEY</key><string>…</string>
+	// a unit's Environment="BITTUNNEL_WEB_KEY=…", a plist's
+	// <key>BITTUNNEL_WEB_KEY</key><string>…</string>
 	webKeyRe = lazyre.New(webKeyVar + `(?:=|</key><string>)([A-Za-z0-9._~-]+)`)
 )
 
@@ -199,7 +199,7 @@ func TLS() (cert, key string) {
 }
 
 // Addr is the gateway address the installed service was installed with
-// (its MAGPIE_ADDR), "" when it has none or isn't installed: where a
+// (its BITTUNNEL_ADDR), "" when it has none or isn't installed: where a
 // magpie from before gateway.json ran, which `magpie update` looks at.
 func Addr() string {
 	m, err := current()
@@ -210,7 +210,7 @@ func Addr() string {
 	if err != nil {
 		return ""
 	}
-	return envOf(string(b), "MAGPIE_ADDR")
+	return envOf(string(b), "BITTUNNEL_ADDR")
 }
 
 // Program is the program the installed service runs, "" when it isn't
@@ -261,7 +261,7 @@ func envOf(text, name string) string {
 // tlsOf is TLS from a unit's or a launch agent's text: both files or
 // neither.
 func tlsOf(text string) (cert, key string) {
-	cert, key = envOf(text, "MAGPIE_TLS_CERT"), envOf(text, "MAGPIE_TLS_KEY")
+	cert, key = envOf(text, "BITTUNNEL_TLS_CERT"), envOf(text, "BITTUNNEL_TLS_KEY")
 	if cert == "" || key == "" {
 		return "", ""
 	}
@@ -439,9 +439,9 @@ var carried = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
 	"http_proxy", "https_proxy", "all_proxy", "no_proxy",
 	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
-	"MAGPIE_ADDR", "MAGPIE_TRUST_PROXY", "MAGPIE_BUN", "MAGPIE_WEB_URL",
+	"BITTUNNEL_ADDR", "BITTUNNEL_TRUST_PROXY", "BITTUNNEL_BUN", "BITTUNNEL_WEB_URL",
 	// `magpie daemon install --tls-cert … --tls-key …` sets them
-	"MAGPIE_TLS_CERT", "MAGPIE_TLS_KEY",
+	"BITTUNNEL_TLS_CERT", "BITTUNNEL_TLS_KEY",
 }
 
 // environ is carried's variables that are set, as KEY=value, in order.

@@ -17,7 +17,7 @@ import (
 
 // appPath is where Win+R and `start magpie` look magpie.exe up: the user's
 // own, no administrator needed. A var so the test writes a key of its own.
-var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\magpie.exe`
+var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\bittunnel.exe`
 
 func registerAppPath(exe string) {
 	if k, _, err := registry.CreateKey(registry.CURRENT_USER, appPath, registry.SET_VALUE); err == nil {
@@ -58,7 +58,7 @@ func registerUninstall(exe string) {
 		"Publisher":       Publisher,
 		"InstallLocation": filepath.Dir(exe),
 		"UninstallString": UninstallCommand(exe),
-		"URLInfoAbout":    "https://usemagpie.ai",
+		"URLInfoAbout":    "https://bittunnel.cc",
 	} {
 		if err := k.SetStringValue(name, v); err != nil {
 			return // the old entry stays until this one is whole
@@ -113,7 +113,7 @@ func unregisterEntry(key, exe string) error {
 	v = strings.TrimSuffix(v, ",0")
 	if err == nil && v != "" && !strings.EqualFold(filepath.Clean(v), filepath.Clean(exe)) {
 		if _, err := os.Stat(v); err == nil {
-			return nil // another magpie's
+			return nil // another bittunnel's
 		}
 	}
 	return registry.DeleteKey(registry.CURRENT_USER, key)
@@ -227,7 +227,7 @@ func unregisterAppPath(exe string) error {
 	k.Close()
 	if err == nil && v != "" && !strings.EqualFold(filepath.Clean(v), filepath.Clean(exe)) {
 		if _, err := os.Stat(v); err == nil {
-			return uerr // another magpie's
+			return uerr // another bittunnel's
 		}
 	}
 	return errors.Join(uerr, registry.DeleteKey(registry.CURRENT_USER, appPath))

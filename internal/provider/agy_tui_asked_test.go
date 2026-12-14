@@ -23,7 +23,7 @@ func agyTUIAskedWorld(t *testing.T) (ctx context.Context, a, b string, reads fun
 	t.Helper()
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", agyTUIID)
 	var mu sync.Mutex
 	var got []string

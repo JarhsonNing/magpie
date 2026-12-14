@@ -7,7 +7,7 @@
 // told which of the plugins Discover lists are installed here, for
 // Discover's counts (plugins.go), and which routing groups shared there
 // were imported here, for its gallery's (groupshare.Report). Settings → Privacy turns it off,
-// and so do DO_NOT_TRACK=1 and MAGPIE_NO_STATS=1; a build from source
+// and so do DO_NOT_TRACK=1 and BITTUNNEL_NO_STATS=1; a build from source
 // never sends it.
 package stats
 
@@ -35,10 +35,10 @@ import (
 // read nothing, so it is safe in the app.
 const Key = "phc_nyDyYyrUTRGvNq5U7FBesCyM2j4GdKeqGp8ko7DBerTC"
 
-// Host takes the events; MAGPIE_STATS_HOST points them elsewhere, for
+// Host takes the events; BITTUNNEL_STATS_HOST points them elsewhere, for
 // testing.
 func Host() string {
-	if h := os.Getenv("MAGPIE_STATS_HOST"); h != "" {
+	if h := os.Getenv("BITTUNNEL_STATS_HOST"); h != "" {
 		return strings.TrimRight(h, "/")
 	}
 	return "https://us.i.posthog.com"
@@ -46,7 +46,7 @@ func Host() string {
 
 // Off reports whether the user said not to send it.
 func Off() bool {
-	for _, k := range []string{"DO_NOT_TRACK", "MAGPIE_NO_STATS"} {
+	for _, k := range []string{"DO_NOT_TRACK", "BITTUNNEL_NO_STATS"} {
 		if v := os.Getenv(k); v != "" && v != "0" && v != "false" {
 			return true
 		}
@@ -57,9 +57,9 @@ func Off() bool {
 // Run sends the day's event while magpie runs, as what ("app", "serve"): at
 // start, and then whenever a new day (UTC) has begun.
 // In BitTunnel custom builds, background telemetry to PostHog/usemagpie.ai is
-// disabled unless MAGPIE_STATS_HOST is explicitly set for testing.
+// disabled unless BITTUNNEL_STATS_HOST is explicitly set for testing.
 func Run(version, what string) {
-	if os.Getenv("MAGPIE_STATS_HOST") == "" {
+	if os.Getenv("BITTUNNEL_STATS_HOST") == "" {
 		return
 	}
 	for {

@@ -147,7 +147,7 @@ func TestInstallRefusesAVersionThisMagpieCantRun(t *testing.T) {
 	if err := os.WriteFile(bun, []byte("#!/bin/sh\necho \"$@\" >> '"+ran+"'\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	// the dist branch bun's failure falls back to: none here
 	dist := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(dist.Close)

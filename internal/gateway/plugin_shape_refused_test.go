@@ -31,7 +31,7 @@ const agyTUIRefusal = `{"error":{"message":"agy-tui takes images and videos sent
 func TestPluginShapeRefusalAsksTheNextMember(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 
 	var mark atomic.Bool

@@ -41,9 +41,9 @@ func KeyAt(gw string) string { return keyAt(gw) }
 
 // ClientKeyAt is the key a command run on this computer (magpie mcp's
 // bridges and image server, magpie tool) sends the gateway at base, which
-// MAGPIE_GATEWAY may name. It is keyAt's only where base is this
+// BITTUNNEL_GATEWAY may name. It is keyAt's only where base is this
 // computer's own gateway: loopback, the address it listens at (URL,
-// ClientURL, a pinned MAGPIE_ADDR), an address one of this computer's
+// ClientURL, a pinned BITTUNNEL_ADDR), an address one of this computer's
 // network cards has, Windows' on a WSL network, or a headless generation's
 // own. Any other address is another computer, which is never handed this
 // magpie's sharing key: with it, whoever runs that address could spend
@@ -111,7 +111,7 @@ func agentKeyAt(agent, gw string) string {
 
 // hereKey is keyAt for the gateway's own address, gateway.URL(): an agent
 // on this machine given that address sends the gateway's own token, unless
-// MAGPIE_ADDR pins it to an address beyond loopback, which the gateway
+// BITTUNNEL_ADDR pins it to an address beyond loopback, which the gateway
 // takes only a named key from (#1647, ggbdpq).
 func hereKey() string { return keyAt(gateway.URL()) }
 

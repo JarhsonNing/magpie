@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,9 +16,9 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// healthcheck: magpie healthcheck [--addr host:port] — exits 0 when a
-// magpie gateway answers, for a container's HEALTHCHECK, which has no curl to
-// ask it with. It asks where --addr says, else MAGPIE_ADDR, else where the
+// healthcheck: BitTunnel healthcheck [--addr host:port] — exits 0 when a
+// BitTunnel gateway answers, for a container's HEALTHCHECK, which has no curl to
+// ask it with. It asks where --addr says, else BITTUNNEL_ADDR, else where the
 // running gateway wrote down it listens (gateway.ClientURL), else the port in
 // Settings' Gateway address on 127.0.0.1, 3425 unless set.
 func healthcheck(args []string) error {
@@ -32,9 +32,9 @@ func healthcheck(args []string) error {
 		return fmt.Errorf("no gateway at %s: %w", base, err)
 	}
 	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-	if res.StatusCode != http.StatusOK || !bytes.Contains(b, []byte(`"magpie"`)) {
-		return fmt.Errorf("%s answers %s, not as a magpie gateway", base, res.Status)
+	var info struct{ Name string }
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&info) != nil || info.Name != "bittunnel" {
+		return fmt.Errorf("%s answers %s, not as a BitTunnel gateway", base, res.Status)
 	}
 	return nil
 }
@@ -45,10 +45,10 @@ func healthcheck(args []string) error {
 func clientBase(name string, args []string) (string, error) {
 	rest, addr, err := addrFlag(args)
 	if err != nil {
-		return "", fmt.Errorf("magpie %s: %w", name, err)
+		return "", fmt.Errorf("BitTunnel %s: %w", name, err)
 	}
 	if len(rest) > 0 {
-		return "", fmt.Errorf("magpie %s: unknown %q · usage: magpie %s [--addr host:port]", name, rest[0], name)
+		return "", fmt.Errorf("BitTunnel %s: unknown %q · usage: BitTunnel %s [--addr host:port]", name, rest[0], name)
 	}
 	if addr == "" {
 		return gateway.ClientURL(), nil

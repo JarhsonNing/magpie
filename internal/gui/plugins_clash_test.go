@@ -23,8 +23,8 @@ func TestPluginsClashRows(t *testing.T) {
 	testenv.SetHome(t, dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
-	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_BUN", bun)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	t.Cleanup(plugin.Settle)
 	src, err := os.ReadFile("../plugin/testdata/fake/index.js")
 	if err != nil {

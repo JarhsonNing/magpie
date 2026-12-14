@@ -83,7 +83,7 @@ func ClientPath(p string) bool {
 // nothing to tell it from an agent here. So no request through it is
 // local: each is judged as one from another machine, answered only while
 // magpie is shared and with an enabled gateway key, whatever peer, Host
-// or browser marks it has, and MAGPIE_TRUST_PROXY doesn't change that
+// or browser marks it has, and BITTUNNEL_TRUST_PROXY doesn't change that
 // (reported privately by Coffemon). Agents here call the gateway's own
 // port, which needs no key from loopback, as before the page's port
 // answered client routes. The header only ever takes a request's

@@ -56,7 +56,7 @@ func newFakeSite(t *testing.T) *fakeSite {
 	f := &fakeSite{shares: map[string]*fakeShare{}, blobs: map[string]string{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", f.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", f.URL)
 	return f
 }
 
@@ -384,7 +384,7 @@ func TestUnreadableShareIsNotShareAgain(t *testing.T) {
 
 func TestShareOffInTests(t *testing.T) {
 	sandbox(t)
-	t.Setenv("MAGPIE_SHARE_SITE", "")
+	t.Setenv("BITTUNNEL_SHARE_SITE", "")
 	a, _ := PublishPage(Publish{Page: []byte("<p>one")})
 	if _, err := ShareLatest(context.Background(), a.ID); err == nil {
 		t.Fatal("a test shared on usemagpie.ai")

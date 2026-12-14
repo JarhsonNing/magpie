@@ -65,7 +65,7 @@ const errRemoteNoShare = "remote magpie doesn't share its quotas; update magpie 
 
 // errRemoteNotShared is a remote magpie that answers models but not its
 // quotas (403): it isn't shared on its local network, as an older magpie's
-// gateway that MAGPIE_ADDR opened (Docker's) wasn't until it was (Fim980 on
+// gateway that BITTUNNEL_ADDR opened (Docker's) wasn't until it was (Fim980 on
 // X: the card said only "Allowance unavailable"). A newer one asks a key of
 // every other machine and, given one, answers the quotas too.
 const errRemoteNotShared = "remote magpie isn't shared; turn on Share on local network on that computer"

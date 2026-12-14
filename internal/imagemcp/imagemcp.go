@@ -269,7 +269,7 @@ func Run(args []string) error {
 		}
 		wsl = w
 	}
-	base := strings.TrimRight(os.Getenv("MAGPIE_GATEWAY"), "/")
+	base := strings.TrimRight(os.Getenv("BITTUNNEL_GATEWAY"), "/")
 	if base == "" {
 		base = gateway.URL()
 	}

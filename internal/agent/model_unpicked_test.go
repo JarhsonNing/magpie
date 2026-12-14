@@ -62,7 +62,7 @@ func TestCodexLeavesAModelUncheckedInItsProvider(t *testing.T) {
 			if got := model(); got != "sub/new" {
 				t.Fatalf("model = %q after sub/old was unchecked, want the provider's first pick sub/new:\n%s", got, readFile(path))
 			}
-			if l := readFile(filepath.Join(home, ".codex", "magpie-models.json")); c.auth == "" && (!strings.Contains(l, `"sub/new"`) || strings.Contains(l, `"sub/old"`)) {
+			if l := readFile(filepath.Join(home, ".codex", "bittunnel-models.json")); c.auth == "" && (!strings.Contains(l, `"sub/new"`) || strings.Contains(l, `"sub/old"`)) {
 				t.Errorf("Codex's list is not the provider's picks:\n%s", l)
 			}
 		})

@@ -11,11 +11,11 @@ import (
 // siteOrigins are the pages that may read the Omarchy theme: usemagpie.ai,
 // which on an Omarchy machine draws itself in that machine's theme
 // (site/public/omarchy.js) and asks the magpie running there which one it
-// is; MAGPIE_SITE_ORIGIN adds one (the site served locally to try it).
+// is; BITTUNNEL_SITE_ORIGIN adds one (the site served locally to try it).
 var siteOrigins = map[string]bool{"https://usemagpie.ai": true, "https://www.usemagpie.ai": true}
 
 func siteOrigin(o string) bool {
-	return siteOrigins[o] || o != "" && o == os.Getenv("MAGPIE_SITE_ORIGIN")
+	return siteOrigins[o] || o != "" && o == os.Getenv("BITTUNNEL_SITE_ORIGIN")
 }
 
 // onOmarchy is whether this magpie runs on Omarchy, asked once.

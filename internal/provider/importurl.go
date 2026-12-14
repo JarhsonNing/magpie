@@ -48,7 +48,7 @@ import (
 // and the user says yes.
 
 // Scheme is the URL scheme magpie registers with the system.
-const Scheme = "magpie"
+const Scheme = "bittunnel"
 
 // ParseImport reads an import link into the provider it describes.
 func ParseImport(link string) (Provider, error) {

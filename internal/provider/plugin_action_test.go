@@ -20,7 +20,7 @@ import (
 func TestPluginCardActions(t *testing.T) {
 	bun := testenv.Bun(t)
 	home := claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	presses := filepath.Join(home, "actions")
 	t.Setenv("FAKE_ACTIONS", presses)
 	t.Cleanup(plugin.Settle)

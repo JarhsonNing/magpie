@@ -177,7 +177,7 @@ func TestImportCodexConfig(t *testing.T) {
 	}
 	data := `model_provider = "magpie"
 model = "deepseek/deepseek-chat"
-model_catalog_json = "magpie-models.json"
+model_catalog_json = "bittunnel-models.json"
 
 [model_providers.magpie]
 base_url = "http://127.0.0.1:3448/v1"
@@ -224,7 +224,7 @@ model = "gpt-6-sol"
 [profiles.magpiecatalog]
 model_provider = "deepseek"
 model = "gpt-6-sol"
-model_catalog_json = "magpie-models.json"
+model_catalog_json = "bittunnel-models.json"
 `
 	if err := os.WriteFile(config, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ model_catalog_json = "magpie-models.json"
 	if err := os.WriteFile(filepath.Join(filepath.Dir(config), "models.json"), []byte(`{"models":[{"slug":"deepseek-chat","visibility":"list"},{"slug":"deepseek-reasoner","visibility":"list"},{"slug":"old-model","visibility":"hide"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(filepath.Dir(config), "magpie-models.json"), []byte(`{"models":[{"slug":"openrouter/x-ai/grok-4.7","visibility":"list"},{"slug":"group/auto-glm-5-3","visibility":"list"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(filepath.Dir(config), "bittunnel-models.json"), []byte(`{"models":[{"slug":"openrouter/x-ai/grok-4.7","visibility":"list"},{"slug":"group/auto-glm-5-3","visibility":"list"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	items := itemsOf(t, "codex")
@@ -344,8 +344,8 @@ func TestCodexImportModelsSameBasename(t *testing.T) {
 	config := filepath.Join(home, "other", "config.toml")
 	models := []byte(`{"models":[{"slug":"custom-model","visibility":"list"}]}`)
 	for _, path := range []string{
-		filepath.Join(home, ".codex", "magpie-models.json"),
-		filepath.Join(home, "other", "magpie-models.json"),
+		filepath.Join(home, ".codex", "bittunnel-models.json"),
+		filepath.Join(home, "other", "bittunnel-models.json"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -354,10 +354,10 @@ func TestCodexImportModelsSameBasename(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := codexImportModels(config, "../.codex/magpie-models.json"); len(got) != 0 {
+	if got := codexImportModels(config, "../.codex/bittunnel-models.json"); len(got) != 0 {
 		t.Fatalf("magpie's own catalog was imported: %v", got)
 	}
-	if got := codexImportModels(config, "magpie-models.json"); len(got) != 1 || got[0] != "custom-model" {
+	if got := codexImportModels(config, "bittunnel-models.json"); len(got) != 1 || got[0] != "custom-model" {
 		t.Fatalf("user catalog with the same basename was skipped: %v", got)
 	}
 }
@@ -578,7 +578,7 @@ func TestClaudeImportWhileRoutedTakesTheStashedEnv(t *testing.T) {
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:49999")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:49999")
 	path := claudeSettingsPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

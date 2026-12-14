@@ -24,7 +24,7 @@ func besideFakePlugin(t *testing.T, id string, chatOnly bool, up http.Handler) s
 	t.Helper()
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", id)
 	if chatOnly {
 		t.Setenv("FAKE_CHAT_ONLY", "1")

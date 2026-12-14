@@ -20,7 +20,7 @@ func TestPluginListSaysMiddleware(t *testing.T) {
 	groupsHome(t)
 	// the Bun the other plugin tests run on, not one downloaded from
 	// GitHub (#1922)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle) // what adding the plugins told ends with the test
 	dir := t.TempDir()
 	good := filepath.Join(dir, "alias.middleware.js")

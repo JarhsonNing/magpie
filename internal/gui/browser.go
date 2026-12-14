@@ -88,7 +88,7 @@ func browserKey() (string, error) {
 
 // browserAt is the gateway address a downloaded extension dials: the
 // page's own (at, its origin, whose port hands the gateway's routes on,
-// onePort), else MAGPIE_PUBLIC_URL, else the gateway's.
+// onePort), else BITTUNNEL_PUBLIC_URL, else the gateway's.
 func browserAt(at string) (string, error) {
 	if at == "" {
 		if u := gateway.PublicURL(); u != "" {

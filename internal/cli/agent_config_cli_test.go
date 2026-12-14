@@ -46,11 +46,11 @@ func TestAgentConfigCommand(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := agentConfigTo(&out, strings.NewReader(""), []string{"config", "opencode", "--gateway", "http://magpie.lan:3425", "--key-env", "MAGPIE_KEY", "--models", "a/m,b/vendor/m", "--model=b/vendor/m"}); err != nil {
+	if err := agentConfigTo(&out, strings.NewReader(""), []string{"config", "opencode", "--gateway", "http://magpie.lan:3425", "--key-env", "BITTUNNEL_KEY", "--models", "a/m,b/vendor/m", "--model=b/vendor/m"}); err != nil {
 		t.Fatal(err)
 	}
 	s := out.String()
-	for _, want := range []string{"# ~/.config/opencode/opencode.json", "http://magpie.lan:3425", "{env:MAGPIE_KEY}", "# starts on b/vendor/m"} {
+	for _, want := range []string{"# ~/.config/opencode/opencode.json", "http://magpie.lan:3425", "{env:BITTUNNEL_KEY}", "# starts on b/vendor/m"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("output lacks %q:\n%s", want, s)
 		}

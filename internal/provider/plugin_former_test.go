@@ -40,7 +40,7 @@ func agyTUIFolded() []plugin.Provider {
 func agyTUIHome(t *testing.T, ps []plugin.Provider, picks []string) {
 	t.Helper()
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)

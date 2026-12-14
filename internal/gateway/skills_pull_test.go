@@ -67,9 +67,9 @@ func untar(t *testing.T, b []byte) (map[string]string, map[string]int64) {
 // isn't theirs: they are given with it off.
 func TestSkillsPullOnlyWithAKeyFromThere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	f := newSkillsHub()
 	f.on = false
 	withHub(t, f)
@@ -288,7 +288,7 @@ func TestSkillsPullScript(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command("sh", "-s")
 		cmd.Stdin = strings.NewReader(script)
-		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + t.TempDir(), "MAGPIE_KEY=sk-magpie-test"}, env...)
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + t.TempDir(), "BITTUNNEL_KEY=sk-magpie-test"}, env...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -343,7 +343,7 @@ func TestSkillsPullScript(t *testing.T) {
 	}
 	change(func() { bare = false })
 	// no key: it says so, and changes nothing
-	if out, err := pull("MAGPIE_KEY="); err == nil || !strings.Contains(out, "set MAGPIE_KEY") {
+	if out, err := pull("BITTUNNEL_KEY="); err == nil || !strings.Contains(out, "set BITTUNNEL_KEY") {
 		t.Fatalf("no key: %v\n%s", err, out)
 	}
 	// release-notes is gone from the Library and deploy too big to send:
@@ -373,17 +373,17 @@ func TestSkillsPullScript(t *testing.T) {
 	if out, err = pull(); err != nil || read(filepath.Join(agents, "wipe/SKILL.md")) != "from the NAS\n" || !strings.Contains(out, "pulled from http://nas.local:3425") {
 		t.Fatalf("another magpie's skill: %v\n%s", err, out)
 	}
-	// MAGPIE_SKILLS_DIRS says where
+	// BITTUNNEL_SKILLS_DIRS says where
 	other := filepath.Join(home, "elsewhere")
-	if out, err = pull("MAGPIE_SKILLS_DIRS=" + other); err != nil || read(filepath.Join(other, "deploy/SKILL.md")) == "" {
-		t.Fatalf("MAGPIE_SKILLS_DIRS: %v\n%s", err, out)
+	if out, err = pull("BITTUNNEL_SKILLS_DIRS=" + other); err != nil || read(filepath.Join(other, "deploy/SKILL.md")) == "" {
+		t.Fatalf("BITTUNNEL_SKILLS_DIRS: %v\n%s", err, out)
 	}
 	// deploy, edited there, is gone from the Library: the edit is kept
 	write(filepath.Join(other, "deploy/notes.md"), "mine\n")
 	change(func() {
 		f.skills[""] = slices.DeleteFunc(f.skills[""], func(k RemoteSkill) bool { return k.Name == "deploy" })
 	})
-	if out, err = pull("MAGPIE_SKILLS_DIRS=" + other); err != nil || read(filepath.Join(other, "deploy/notes.md")) != "mine\n" || !strings.Contains(out, "gone from magpie's Library, but changed here") {
+	if out, err = pull("BITTUNNEL_SKILLS_DIRS=" + other); err != nil || read(filepath.Join(other, "deploy/notes.md")) != "mine\n" || !strings.Contains(out, "gone from magpie's Library, but changed here") {
 		t.Fatalf("an edited skill gone from the Library: %v\n%s", err, out)
 	}
 	// and one as it was pulled is removed

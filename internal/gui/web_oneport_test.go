@@ -22,9 +22,9 @@ func onePortHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 }
 
 // onePortKey shares magpie and makes an enabled gateway key.
@@ -60,7 +60,7 @@ func onePortCall(t *testing.T, h http.Handler, method, target, peer, host, cooki
 		r.Header.Set(hdr[i], hdr[i+1])
 	}
 	if cookie != "" {
-		r.AddCookie(&http.Cookie{Name: "magpie_web_3430", Value: cookie})
+		r.AddCookie(&http.Cookie{Name: "bittunnel_web_3430", Value: cookie})
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -206,7 +206,7 @@ func TestWebOnePortServedElsewhere(t *testing.T) {
 	other := httptest.NewServer(gateway.New().Front())
 	t.Cleanup(other.Close)
 	u, _ := url.Parse(other.URL)
-	t.Setenv("MAGPIE_ADDR", u.Host)
+	t.Setenv("BITTUNNEL_ADDR", u.Host)
 	prev := served.Swap(nil)
 	t.Cleanup(func() { served.Store(prev) })
 	var reached bool
@@ -226,7 +226,7 @@ func TestWebAssetsAreNoClientPath(t *testing.T) {
 
 // An agent here keeps the gateway's own port, key-free from loopback as
 // before; only the page's port judges every client route as from another
-// machine, and MAGPIE_TRUST_PROXY (a proxy that signs its clients in)
+// machine, and BITTUNNEL_TRUST_PROXY (a proxy that signs its clients in)
 // doesn't make the page's port local again.
 func TestWebOnePortAgentsHereUseTheGatewayPort(t *testing.T) {
 	onePortHome(t)
@@ -242,13 +242,13 @@ func TestWebOnePortAgentsHereUseTheGatewayPort(t *testing.T) {
 	if w.Code != 403 || !strings.Contains(w.Body.String(), "page port") || !strings.Contains(w.Body.String(), gateway.URL()) {
 		t.Fatalf("an agent here on the page's port, not shared: %d: %s", w.Code, w.Body.String())
 	}
-	t.Setenv("MAGPIE_TRUST_PROXY", "1")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "1")
 	if w := onePortCall(t, page, "POST", "/v1/chat/completions", "127.0.0.1:50001", "127.0.0.1:3430", ""); w.Code != 403 {
-		t.Fatalf("with MAGPIE_TRUST_PROXY, the page's port: %d: %s", w.Code, w.Body.String())
+		t.Fatalf("with BITTUNNEL_TRUST_PROXY, the page's port: %d: %s", w.Code, w.Body.String())
 	}
 	key := onePortKey(t)
 	if w := onePortCall(t, page, "POST", "/mcp/magpie/web-search", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
-		t.Fatalf("with MAGPIE_TRUST_PROXY, shared, the page's port's MCP without a key: %d: %s", w.Code, w.Body.String())
+		t.Fatalf("with BITTUNNEL_TRUST_PROXY, shared, the page's port's MCP without a key: %d: %s", w.Code, w.Body.String())
 	}
 	if w := onePortCall(t, page, "GET", "/v1/models", "127.0.0.1:50001", "127.0.0.1", "", "Authorization", "Bearer "+key); w.Code != 200 {
 		t.Fatalf("the page's port with a gateway key: %d: %s", w.Code, w.Body.String())

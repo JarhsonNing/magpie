@@ -452,7 +452,7 @@ type stateJSON struct {
 	// couldn't listen on it, as far as it could be read (gateway.PortHeld)
 	GatewayHeld *gateway.PortHeld `json:"gatewayHeld,omitempty"`
 	// Gateway is where the gateway listens (gateway.URL()): the sidebar's
-	// line, read once, reads it again when MAGPIE_ADDR or settings.json's
+	// line, read once, reads it again when BITTUNNEL_ADDR or settings.json's
 	// port moved it while the page was open (#8856)
 	Gateway string `json:"gateway,omitempty"`
 	// Fetching: a plugin's account offers the models from before its
@@ -571,8 +571,8 @@ type settingsJSON struct {
 	// PanelKeys is whether the quick panel's shortcut can be set here
 	// (panelkey.go)
 	PanelKeys panelKeysJSON `json:"panelKeys"`
-	// PublicURL is MAGPIE_PUBLIC_URL while other machines are let in
-	// (shared, or MAGPIE_ADDR on the network): where they reach the
+	// PublicURL is BITTUNNEL_PUBLIC_URL while other machines are let in
+	// (shared, or BITTUNNEL_ADDR on the network): where they reach the
 	// gateway, shown beside the local address agents here are pointed at
 	// (#1551)
 	PublicURL string `json:"publicURL,omitempty"`
@@ -580,18 +580,18 @@ type settingsJSON struct {
 	// network's address), "internet", or "" for a name; the page names
 	// it by that, not as public whatever it is
 	PublicKind string `json:"publicKind,omitempty"`
-	// MAGPIE_ADDR, when it sets the gateway's address over Settings' port
+	// BITTUNNEL_ADDR, when it sets the gateway's address over Settings' port
 	AddrEnv string `json:"addrEnv,omitempty"`
-	// NameEnv is MAGPIE_NAME: what this magpie is called while Settings'
+	// NameEnv is BITTUNNEL_NAME: what this magpie is called while Settings'
 	// Name is empty (settings.InstanceName)
 	NameEnv string `json:"nameEnv,omitempty"`
-	// MAGPIE_ALLOW_IPS, when it sets the allow list over Settings', and
-	// the list it sets; OnNetwork: MAGPIE_ADDR listens on the network, so
+	// BITTUNNEL_ALLOW_IPS, when it sets the allow list over Settings', and
+	// the list it sets; OnNetwork: BITTUNNEL_ADDR listens on the network, so
 	// the list is shown even while sharing is off
 	AllowIPsEnv     string   `json:"allowIPsEnv,omitempty"`
 	AllowIPsFromEnv []string `json:"allowIPsFromEnv,omitempty"`
 	OnNetwork       bool     `json:"onNetwork,omitempty"`
-	// InContainer: magpie runs in a container, where MAGPIE_ADDR on the
+	// InContainer: magpie runs in a container, where BITTUNNEL_ADDR on the
 	// network is how its port is published at all
 	InContainer bool `json:"inContainer,omitempty"`
 	// the client certificates issued and still good (mtls.go), while
@@ -625,7 +625,7 @@ type settingsJSON struct {
 	TerminalApps    []terminalChoice `json:"terminalApps,omitempty"`
 	TerminalDefault string           `json:"terminalDefault,omitempty"`
 	OTelEnv         bool             `json:"otelEnv,omitempty"`
-	// NoAccountsEnv is MAGPIE_NO_ACCOUNTS set, which keeps account
+	// NoAccountsEnv is BITTUNNEL_NO_ACCOUNTS set, which keeps account
 	// discovery off for this run whatever Settings has (#1535)
 	NoAccountsEnv bool `json:"noAccountsEnv,omitempty"`
 	// whether the page is in gateway mode and why (gatewayMode); Web says
@@ -774,7 +774,7 @@ type settingsJSON struct {
 	ServerChanSet bool `json:"serverChanSet,omitempty"`
 	// the update webhook a container calls to be updated (update.Hook):
 	// its host alone, never its path, query or token; UpdateHookEnv, it
-	// is MAGPIE_UPDATE_HOOK's; UpdateHookShow, magpie runs in a container,
+	// is BITTUNNEL_UPDATE_HOOK's; UpdateHookShow, magpie runs in a container,
 	// where Settings › About offers it
 	UpdateHookHost     string `json:"updateHookHost,omitempty"`
 	UpdateHookTokenSet bool   `json:"updateHookTokenSet,omitempty"`
@@ -1076,7 +1076,7 @@ func codexWindowUnder(st settings.Settings, model string) *codexRunWindow {
 
 func settingsState() settingsJSON {
 	s := settingsJSON{Settings: settings.Load(), Version: Version, Dir: tilde(settings.Dir()), Portable: settings.Portable() != "", Gateway: gateway.URL()}
-	s.AddrEnv = os.Getenv("MAGPIE_ADDR")
+	s.AddrEnv = os.Getenv("BITTUNNEL_ADDR")
 	s.NameEnv = settings.EnvName()
 	s.Log = tilde(applog.Current())
 	s.Builtins = builtinsState()
@@ -1138,7 +1138,7 @@ func settingsState() settingsJSON {
 	s.ProxyNow, s.ProxySource = netproxy.Describe()
 	s.Settings.Proxies, s.SavedProxies = nil, savedProxies() // passwords stay on disk
 	s.NoAccountsEnv = settings.AccountDiscoveryOff() && !s.NoAccountDiscovery
-	for _, name := range []string{"MAGPIE_OTEL_ENABLED", "MAGPIE_OTEL_ENDPOINT", "MAGPIE_OTEL_HEADERS", "MAGPIE_OTEL_METRICS", "MAGPIE_OTEL_BODIES", "MAGPIE_OTEL_BODIES_WHOLE", "MAGPIE_OTEL_SESSIONS"} {
+	for _, name := range []string{"BITTUNNEL_OTEL_ENABLED", "BITTUNNEL_OTEL_ENDPOINT", "BITTUNNEL_OTEL_HEADERS", "BITTUNNEL_OTEL_METRICS", "BITTUNNEL_OTEL_BODIES", "BITTUNNEL_OTEL_BODIES_WHOLE", "BITTUNNEL_OTEL_SESSIONS"} {
 		if _, ok := os.LookupEnv(name); ok {
 			s.OTelEnv = true
 		}
@@ -1350,7 +1350,7 @@ func revalidated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "" {
-			name = "index.html"
+			name = "bittunnel/shell.html"
 		}
 		servedAs(rw, name)
 		sum, page, ok := staticSum(name, r.URL.Path == "/")
@@ -1480,7 +1480,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	pluginPageRoutes(mux, isWeb(w))
 	feedbackRoutes(mux)
 	appearanceRoutes(mux)
-	bittunnelRoutes(mux)
+	bittunnelRoutes(mux, !isWeb(w))
 	// the app's page closed or hidden: what its pages keep goes soon
 	// (awayPage); a write of nothing, so held's Changed passes it by
 	mux.HandleFunc("POST /api/page-away", func(rw http.ResponseWriter, r *http.Request) {
@@ -1544,7 +1544,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		if f := navFolded(s); len(f) > 0 {
 			boot["navFolded"] = f
 		}
-		// and what this magpie is called (Settings' Name, else MAGPIE_NAME),
+		// and what this magpie is called (Settings' Name, else BITTUNNEL_NAME),
 		// which a browser tab's title names from the first paint (starballl
 		// on X: several deployed, one title)
 		if n := settings.InstanceName(s); n != "" {
@@ -1590,7 +1590,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		// for one served by another magpie is the providers' read to find
 		if served.Load() != nil {
 			side := map[string]any{"url": gateway.URL(), "running": true, "boot": true}
-			// and MAGPIE_PUBLIC_URL while other machines are let in, which
+			// and BITTUNNEL_PUBLIC_URL while other machines are let in, which
 			// a page they open (magpie web) shows instead (noahhrreion on
 			// Discord: in Docker the line said the container's loopback)
 			// and, shared, the addresses other machines use, which the
@@ -3625,7 +3625,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	// the allow list (lc on Discord): the addresses other computers may
 	// reach magpie from, as IPs and CIDR ranges; none lets every address in.
 	// One that would shut out the page saving it (magpie web, opened from
-	// another computer) is refused, and so is any while MAGPIE_ALLOW_IPS
+	// another computer) is refused, and so is any while BITTUNNEL_ALLOW_IPS
 	// sets the list.
 	mux.HandleFunc("POST /api/settings/allowips", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ IPs []string }
@@ -5074,8 +5074,8 @@ func lookClient(m map[string]settings.ClientLook, client, name, icon string) (ma
 // i18n.js key the page's api() puts through t(), kept here so app.js
 // carries one line for it, not both sentences
 var bunSaid = map[string]string{
-	"windows": "Bun, which runs plugins, can't start on this version of Windows: it needs Windows 10 version 1809 or later, or Windows Server 2019 or later. Update Windows to use plugins, or set MAGPIE_BUN to a bun that runs here.",
-	"cpu":     "Bun, which runs plugins, can't start on this computer's processor: it needs an x64 processor with SSE4.2 (Intel or AMD from 2008 on; in a virtual machine, a CPU type that passes it through). Run magpie on such a processor to use plugins, or set MAGPIE_BUN to a bun that runs here.",
+	"windows": "Bun, which runs plugins, can't start on this version of Windows: it needs Windows 10 version 1809 or later, or Windows Server 2019 or later. Update Windows to use plugins, or set BITTUNNEL_BUN to a bun that runs here.",
+	"cpu":     "Bun, which runs plugins, can't start on this computer's processor: it needs an x64 processor with SSE4.2 (Intel or AMD from 2008 on; in a virtual machine, a CPU type that passes it through). Run magpie on such a processor to use plugins, or set BITTUNNEL_BUN to a bun that runs here.",
 }
 
 // unreachableSaid is what the page says for a remote MCP server magpie

@@ -71,7 +71,7 @@ var keySurfaceNeither = []string{
 // is refused neither.
 func TestKeySurfacesEveryRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	var reached atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached.Add(1)
@@ -218,9 +218,9 @@ func sortedKeys(m map[string]bool) []string {
 // refused. A key held to no MCP server is refused the hub.
 func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	servers := []HubServer{{Name: "shell", Program: true}, {Name: "docs"}}
 	var tools []HubTool
 	for _, s := range servers {
@@ -269,8 +269,8 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 // same key's chat is refused.
 func TestMCPOnlyKeyUsesVision(t *testing.T) {
 	s, u := eyed(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	h := lanGuard(s.Handler())
 	keys, secrets := newCaller(t, "MCP gateway")
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{access.NoModels}}); err != nil {

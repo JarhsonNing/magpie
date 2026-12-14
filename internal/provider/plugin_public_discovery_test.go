@@ -22,7 +22,7 @@ import (
 // sign-in is, rather than saved and listed nowhere.
 func TestPublicPluginListedWithAccountsOff(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+	t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)

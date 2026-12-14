@@ -2,7 +2,9 @@
 // be downloading when the header appears, so its layout must already match
 // the browser, desktop window or tray panel.
 (function () {
-  var mode = new URLSearchParams(location.search).get("mode") || "window";
+  const embedded = location.pathname.match(/\/(agents|usage|groups)\.html$/);
+  if (embedded) document.documentElement.classList.add("bt-embedded", "bt-" + embedded[1]);
+  var mode = embedded ? "window" : new URLSearchParams(location.search).get("mode") || "window";
   var web = !!(window.bootPrefs && window.bootPrefs.web);
   document.body.classList.add(mode);
   if (window.bootPrefs && window.bootPrefs.reduceMotion) window.holdStill(true);

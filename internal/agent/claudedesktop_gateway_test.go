@@ -14,7 +14,7 @@ import (
 // takes from another machine.
 func TestDesktopPointedAtLANHTTPS(t *testing.T) {
 	home, p := desktopSandbox(t)
-	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.test")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "https://magpie.example.test")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}

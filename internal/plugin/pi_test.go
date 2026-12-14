@@ -599,7 +599,7 @@ func TestEnsurePi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_BUN", self) // never downloaded
+	t.Setenv("BITTUNNEL_BUN", self) // never downloaded
 	var ran [][]string
 	orig := bunCommand
 	bunCommand = func(ctx context.Context, bun, dir string, args ...string) *exec.Cmd {

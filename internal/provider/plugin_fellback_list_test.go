@@ -19,7 +19,7 @@ import (
 // of sn-kimi-k3-1-pro's chain, as the plugin's defaults lack the model.
 func TestFellBackPluginAccountServesEveryModel(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "@magpie-community/opencode-raccoon-auth"
 	write := func(name string, v any) {
 		t.Helper()

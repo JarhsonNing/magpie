@@ -226,7 +226,7 @@ func (h *host) ChooseFolder(title string) (string, error) {
 
 // panelTitle names the panel for Hyprland's rule, which places it, and
 // for niri and Umbriel, which find it by it (the main window is "magpie")
-const panelTitle = "magpie panel"
+const panelTitle = "BitTunnel panel"
 
 // FitPanel grows or shrinks the panel to its content and keeps it anchored
 // under the tray icon; a shown panel glides there when g says how. height
@@ -427,9 +427,9 @@ func Run(version string, showMain bool, link string) error {
 			log.Println("open at login:", err)
 		}
 	}()
-	// MAGPIE_THEME=light|dark forces the palette; handy for screenshots.
+	// BITTUNNEL_THEME=light|dark forces the palette; handy for screenshots.
 	theme := ""
-	if t := os.Getenv("MAGPIE_THEME"); t != "" {
+	if t := os.Getenv("BITTUNNEL_THEME"); t != "" {
 		theme = "&theme=" + t
 	}
 	h := &host{query: theme, ready: make(chan struct{})}
@@ -492,7 +492,7 @@ func Run(version string, showMain bool, link string) error {
 				return
 			}
 			finishAgentRoutesOnQuit()
-			if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+			if os.Getenv("BITTUNNEL_UPDATE_FEED") != "" {
 				updates.install(false)
 			}
 		},
@@ -646,7 +646,7 @@ func Run(version string, showMain bool, link string) error {
 		}
 		return false
 	}
-	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+	if os.Getenv("BITTUNNEL_UPDATE_FEED") != "" {
 		updates.start()
 		news.start()
 	}
@@ -679,10 +679,10 @@ func Run(version string, showMain bool, link string) error {
 	if runtime.GOOS == "linux" {
 		// set before the tray starts, it is the item's id too, which
 		// Omarchy's bar pins it by (Wails calls it "Wails" otherwise)
-		h.tray.SetLabel("magpie")
+		h.tray.SetLabel("BitTunnel")
 		go dropTrayName()
 	}
-	h.tray.SetTooltip("magpie")
+	h.tray.SetTooltip("BitTunnel")
 	if icon, template := trayIconFor(runtime.GOOS, traySchemeLight()); template {
 		h.tray.SetTemplateIcon(icon)
 	} else {
@@ -913,7 +913,7 @@ func singleInstance(h *host) *application.SingleInstanceOptions {
 // instanceID is the single instance's id, the config dir's.
 func instanceID() string {
 	sum := sha256.Sum256([]byte(settings.Dir()))
-	return "ai.usemagpie.app.i" + hex.EncodeToString(sum[:6])
+	return "cc.bittunnel.app.i" + hex.EncodeToString(sum[:6])
 }
 
 // flap plays trayFlap on the tray icon, a frame every 30ms as they were

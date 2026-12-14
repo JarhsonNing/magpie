@@ -1243,7 +1243,7 @@ func claudeIn(at place) *Agent {
 	// groups first as viaMagpie lists them, so the user picks among them
 	// in Claude Code itself. Groups were left out, so one magpie had just
 	// made the main model and every tier wasn't in /model (#1575). One the
-	// user wrote is theirs. One whose every row says "via magpie" is
+	// user wrote is theirs. One whose every row says "via BitTunnel" is
 	// magpie's though its mark is gone (an older magpie's stash lost it),
 	// so it is kept up to date rather than left as the user's: a WSL
 	// Claude Code's /model kept a list without the models added since
@@ -1878,7 +1878,7 @@ func claudeIn(at place) *Agent {
 		}
 		raw, _ := edit.GetJSON(path, "modelSettings")
 		ours := budgetsOurs()
-		want := strings.ToLower(provider.ClaudeDashed(strings.TrimPrefix(bare, "magpie/")))
+		want := strings.ToLower(provider.ClaudeDashed(strings.TrimPrefix(bare, "bittunnel/")))
 		for k, v := range budgetsRead(raw) {
 			if n, ok := ours[k]; ok && v == strconv.Itoa(n) {
 				continue
@@ -3537,7 +3537,7 @@ func claudeOwnCompact(path, model string) bool {
 		return false
 	}
 	// Claude Code keys it by the model as it was given it (ClaudeSpelled)
-	model = strings.ToLower(provider.ClaudeDashed(strings.TrimSuffix(strings.TrimPrefix(model, "magpie/"), "[1m]")))
+	model = strings.ToLower(provider.ClaudeDashed(strings.TrimSuffix(strings.TrimPrefix(model, "bittunnel/"), "[1m]")))
 	for k, v := range per {
 		if v.Window != nil && strings.ToLower(provider.ClaudeDashed(strings.TrimSuffix(k, "[1m]"))) == model {
 			return true
@@ -3949,7 +3949,7 @@ var (
 
 // magpiesPicker says whether settings.json's modelPicker is one magpie
 // wrote: it has rows, and each one's description is magpie's, which ends
-// "via magpie" (writePicker in claudeIn).
+// "via BitTunnel" (writePicker in claudeIn).
 func magpiesPicker(path string) bool {
 	raw, has := edit.GetJSON(path, "modelPicker")
 	if !has {
@@ -3965,7 +3965,7 @@ func magpiesPicker(path string) bool {
 		return false
 	}
 	for _, o := range p.Options {
-		if o.Model == "" || !strings.HasSuffix(o.Description, "via magpie") {
+		if o.Model == "" || !strings.HasSuffix(o.Description, "via BitTunnel") {
 			return false
 		}
 	}
@@ -3987,7 +3987,7 @@ func claudeNarrowed() bool {
 
 // inMagpieWork: a line of Claude Code's history.jsonl is a prompt magpie's
 // bridge gave it, in magpie's own work folder (os.TempDir()'s
-// magpie-claude-work, magpie-claude-work-<uid> off Windows), whatever the
+// bittunnel-claude-work, bittunnel-claude-work-<uid> off Windows), whatever the
 // path to it (/private/var/… on a Mac, C:/… or a WSL mount on Windows).
 func inMagpieWork(m map[string]json.RawMessage) bool {
 	var project string
@@ -3996,7 +3996,7 @@ func inMagpieWork(m map[string]json.RawMessage) bool {
 	}
 	base := strings.TrimRight(project, `/\`)
 	base = base[strings.LastIndexAny(base, `/\`)+1:]
-	return base == "magpie-claude-work" || strings.HasPrefix(base, "magpie-claude-work-")
+	return base == "bittunnel-claude-work" || strings.HasPrefix(base, "bittunnel-claude-work-")
 }
 
 // claudePermissionModes are the modes Claude Code's permissions.defaultMode

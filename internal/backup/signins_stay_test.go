@@ -24,7 +24,7 @@ import (
 // plain ones.
 func staySignIns(t *testing.T) {
 	t.Helper()
-	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+	t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 	// the plugins installed, as the host listed them
 	ps := []plugin.Provider{
 		{ID: "workbuddy", Name: "WorkBuddy", Spec: "@magpie-community/opencode-workbuddy-auth"},

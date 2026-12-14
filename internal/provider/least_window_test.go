@@ -18,7 +18,7 @@ import (
 // (4096) stands, and so does one the user sets.
 func TestTinyListedWindowIsUnknown(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
 	// models.dev's rows as it has them (2026-10-12): hy3's input under its
 	// context, mimo's context

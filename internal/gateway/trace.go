@@ -1204,7 +1204,7 @@ func (s *Server) gatewayTrace(w http.ResponseWriter, r *http.Request) {
 // ownerURL is the gateway's address on loopback, where the magpie serving
 // it is read by another magpie on this computer (OwnerTrace, OwnerLanes).
 // An address on another interface, or another host, gives "": the trace is
-// read from this computer alone, never from wherever MAGPIE_ADDR points.
+// read from this computer alone, never from wherever BITTUNNEL_ADDR points.
 func ownerURL() string {
 	h, p, err := net.SplitHostPort(Addr())
 	if err != nil {

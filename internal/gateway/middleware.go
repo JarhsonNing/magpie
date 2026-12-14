@@ -253,7 +253,7 @@ func forwarded(r *http.Request) bool {
 // ownComputer: r's connection was made on this computer, where magpie
 // writes the sharing key into agents (agent.keyAt): loopback (a WSL
 // distro on the WSL network is mapped to it by lanGuard), one of this
-// computer's own addresses (an agent calling MAGPIE_ADDR beyond loopback),
+// computer's own addresses (an agent calling BITTUNNEL_ADDR beyond loopback),
 // or a WSL distro's address under NAT calling this computer's network
 // address. Never a request with forwarding headers, a trusted proxy's
 // included, nor one through magpie web's page port.

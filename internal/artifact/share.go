@@ -38,10 +38,10 @@ const shareName = "share.json"
 // usemagpie.ai takes (site/shares.js MAX_BYTES).
 const MaxShared = 32 << 20
 
-// ShareSite is where artifacts are shared. MAGPIE_SHARE_SITE moves it,
+// ShareSite is where artifacts are shared. BITTUNNEL_SHARE_SITE moves it,
 // and a test names its own: a test never shares on the real site.
 var ShareSite = func() string {
-	if s := os.Getenv("MAGPIE_SHARE_SITE"); s != "" {
+	if s := os.Getenv("BITTUNNEL_SHARE_SITE"); s != "" {
 		return strings.TrimRight(s, "/")
 	}
 	if testing.Testing() {

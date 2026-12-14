@@ -1,9 +1,9 @@
-// Runs magpie's OpenCode plugin (argv[2]) as OpenCode would, mode argv[3]:
+// Runs bittunnel's OpenCode plugin (argv[2]) as OpenCode would, mode argv[3]:
 // v1-up, v1-down (OpenCode 1's config hook), v2-up, v2-down (OpenCode 2's
 // model transform), with the gateway answering MAGPIE_SERVED or down: a
 // format's list, or format@api's for a plugin on a protocol, format#client's
 // first for a plugin that says which app started its OpenCode.
-// Prints magpie's provider's models.
+// Prints bittunnel's provider's models.
 import { pathToFileURL } from "node:url"
 
 const [, , plugin, mode] = process.argv
@@ -23,7 +23,7 @@ if (mode.startsWith("v1")) {
   const hooks = await mod.server({}, {})
   const cfg = {
     provider: {
-      magpie: {
+      bittunnel: {
         npm: "@ai-sdk/openai-compatible",
         options: {},
         models: {
@@ -34,13 +34,13 @@ if (mode.startsWith("v1")) {
     },
   }
   await hooks.config(cfg)
-  console.log(JSON.stringify(cfg.provider.magpie.models))
+  console.log(JSON.stringify(cfg.provider.bittunnel.models))
 } else {
   const models = {}
   const editor = {
-    provider: { get: (id) => (id === "magpie" ? { provider: { id }, models: [] } : undefined) },
+    provider: { get: (id) => (id === "bittunnel" ? { provider: { id }, models: [] } : undefined) },
     update: (p, m, fn) => {
-      if (p !== "magpie") return
+      if (p !== "bittunnel") return
       const cur = models[m] ?? {
         id: m, name: m, variants: [], cost: [],
         capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
@@ -52,7 +52,7 @@ if (mode.startsWith("v1")) {
   }
   await mod.setup({
     model: { transform: async (cb) => { cb(editor); return { dispose() {} } } },
-    provider: { get: async () => ({ location: "test", data: { id: "magpie", settings: {} } }) },
+    provider: { get: async () => ({ location: "test", data: { id: "bittunnel", settings: {} } }) },
   })
   console.log(JSON.stringify(models))
 }

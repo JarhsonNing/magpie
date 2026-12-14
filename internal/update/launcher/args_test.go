@@ -26,7 +26,7 @@ func TestArgsOf(t *testing.T) {
 }
 
 func TestOpensWindow(t *testing.T) {
-	for _, a := range [][]string{nil, {"app"}, {"gui"}, {"tray"}, {"panel"}, {"-Embedding"}, {"MAGPIE://open"}} {
+	for _, a := range [][]string{nil, {"app"}, {"gui"}, {"tray"}, {"panel"}, {"-Embedding"}, {"BITTUNNEL://open"}} {
 		if !opensWindow(a) {
 			t.Errorf("%q waited for as a terminal command", a)
 		}

@@ -25,7 +25,7 @@ func TestPluginUnsaidThinkerLevelsReachWriters(t *testing.T) {
 	syncHome(t)
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
 	os.WriteFile(catalog.CachePath(), []byte(`{
 	  "moonshotai":{"id":"moonshotai","models":{"kimi-k3.1-pro":{"id":"kimi-k3.1-pro","reasoning":true,

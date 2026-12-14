@@ -500,7 +500,7 @@ func TestShellEnvRealFish(t *testing.T) {
 // A profile that execs something else in an interactive shell (tmux's or
 // zellij's auto-start in config.fish) or is too slow to come up
 // interactively never prints the probe; the shell is asked again as a
-// login shell only, and MAGPIE_SHELL_PROBE=1 tells the profile who asks
+// login shell only, and BITTUNNEL_SHELL_PROBE=1 tells the profile who asks
 // (John on Discord, fish set with chsh).
 func TestAskShellProfileExecsOrHangs(t *testing.T) {
 	home := t.TempDir()
@@ -514,14 +514,14 @@ func TestAskShellProfileExecsOrHangs(t *testing.T) {
 	} {
 		sh := filepath.Join(home, name)
 		testenv.Program(t, sh, "#!/bin/sh\ncase \"$1\" in -i*) "+interactive+";; esac\n"+
-			"PATH=/from/login:$PATH\n[ \"$MAGPIE_SHELL_PROBE\" = 1 ] && PATH=/told:$PATH\neval \"$2\"\n")
+			"PATH=/from/login:$PATH\n[ \"$BITTUNNEL_SHELL_PROBE\" = 1 ] && PATH=/told:$PATH\neval \"$2\"\n")
 		p, vars := askShell(sh)
 		dirs := filepath.SplitList(p)
 		if !slices.Contains(dirs, "/from/login") || vars == nil {
 			t.Fatalf("%s: PATH = %q, vars %v: the login shell wasn't asked again", name, p, vars != nil)
 		}
 		if !slices.Contains(dirs, "/told") {
-			t.Fatalf("%s: MAGPIE_SHELL_PROBE didn't reach the profile: %q", name, p)
+			t.Fatalf("%s: BITTUNNEL_SHELL_PROBE didn't reach the profile: %q", name, p)
 		}
 	}
 }

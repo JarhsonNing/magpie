@@ -49,7 +49,7 @@ func TestCodexStatusLineSwitch(t *testing.T) {
 	flag, cmd, args, picked := codexStatusOf(t, read())
 	p, _ := picked.(map[string]any)
 	if flag != true || cmd != "/Applications/Magpie.app/Contents/MacOS/magpie" ||
-		strings.Join(strs(args), " ") != "statusline --codex" || !strings.Contains(read(), "env_vars = ['MAGPIE_ADDR']") ||
+		strings.Join(strs(args), " ") != "statusline --codex" || !strings.Contains(read(), "env_vars = ['BITTUNNEL_ADDR']") ||
 		p["server"] != "quota_line" || p["tool"] != "statusline" ||
 		!strings.Contains(read(), `theme = "dark"`) || !strings.Contains(read(), `model = "gpt-5.5"`) {
 		t.Fatalf("on:\n%s", read())

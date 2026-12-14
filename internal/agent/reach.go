@@ -88,7 +88,7 @@ func answersAsMagpie(res *http.Response, nonce string) bool {
 		Name string `json:"name"`
 		Self string `json:"self"`
 	}
-	return res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&info) == nil && info.Name == "magpie" && gateway.IsSelfProof(nonce, info.Self)
+	return res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&info) == nil && info.Name == "bittunnel" && gateway.IsSelfProof(nonce, info.Self)
 }
 
 // magpieAt is whether base answers as magpie (magpieProbe), and whether

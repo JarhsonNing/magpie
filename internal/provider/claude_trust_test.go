@@ -20,7 +20,7 @@ func TestClaudeTrustFolderRecordsMagpiesFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := filepath.Join(dir, ".claude.json")
-	key := "C:/Users/me/AppData/Local/Temp/magpie-claude-work"
+	key := "C:/Users/me/AppData/Local/Temp/bittunnel-claude-work"
 	// onboarding done, magpie's folder there untrusted; a big number as
 	// Claude Code writes them
 	stale := `{"hasCompletedOnboarding": true, "numStartups": 3, "big": 12345678901234567890,
@@ -70,7 +70,7 @@ func TestClaudeTrustFolderRecordsMagpiesFolder(t *testing.T) {
 // ~/.claude.json, nor a file Claude Code may be half way through writing.
 func TestClaudeTrustFolderOnlyMagpiesAccounts(t *testing.T) {
 	home := claudeHome(t)
-	key := "/tmp/magpie-claude-work-501"
+	key := "/tmp/bittunnel-claude-work-501"
 	for _, dir := range []string{home, filepath.Join(home, ".claude"), claudeDirsRoot(), filepath.Join(claudeAccountDir("a"), "x")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)

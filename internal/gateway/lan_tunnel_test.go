@@ -52,9 +52,9 @@ func setTunnels(t *testing.T, on bool) {
 // any token, as ever.
 func TestTunnelsAnsweredWithTheKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	reached, shared := "", false
 	h := lanGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached = access.Caller(r.Context()).KeyID + "|" + r.Header.Get("Authorization")
@@ -163,9 +163,9 @@ func TestTunnelsAnsweredWithTheKey(t *testing.T) {
 // does on the LAN.
 func TestTunnelsReachTheRoutes(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	h := lanGuard(New().Handler())
 	call := func(h http.Handler, method, path string, hdr ...string) (int, string) {
 		r := httptest.NewRequest(method, path, nil)

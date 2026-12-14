@@ -38,7 +38,7 @@ func ourFree(ids ...string) []plugin.Provider {
 // a list left a pick out, not an hour later.
 func TestPluginPicksComeBackWithTheirList(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)
@@ -151,7 +151,7 @@ func TestPluginPicksComeBackWithTheirList(t *testing.T) {
 // forgets what was set aside.
 func TestEveryPickDelistedServesNone(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestRelayPicksComeBackWithTheirList(t *testing.T) {
 // them.
 func TestPicksGoneForGoodServeTheList(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestPicksGoneForGoodServeTheList(t *testing.T) {
 // A pick typed by hand, listed by neither list, stays throughout.
 func TestListedAsPickLeavesWithItsModel(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ func TestListedAsPickLeavesWithItsModel(t *testing.T) {
 // shows the models listed then (WJaunita45604 on X).
 func TestDailyPluginModelStaysPicked(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}

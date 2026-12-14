@@ -40,10 +40,10 @@ func TestConnectCodexTwins(t *testing.T) {
 		t.Fatal(err)
 	}
 	ConnectCodexTwins()
-	if cfg := read(); !strings.Contains(cfg, `model_provider = "magpie"`) || !strings.Contains(cfg, "magpie-models.json") {
+	if cfg := read(); !strings.Contains(cfg, `model_provider = "magpie"`) || !strings.Contains(cfg, "bittunnel-models.json") {
 		t.Fatalf("distro's Codex not connected:\n%s", cfg)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(cfgPath), "magpie-models.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfgPath), "bittunnel-models.json")); err != nil {
 		t.Fatal(err)
 	}
 

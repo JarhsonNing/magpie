@@ -1,5 +1,6 @@
 // BitTunnel Home Dashboard registration & pre-app.js login lock interceptor.
 (() => {
+  if (document.documentElement.classList.contains("bt-embedded")) return;
   const btBoot = window.bootPrefs?.btAuth;
   if (!btBoot) return;
 

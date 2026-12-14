@@ -45,7 +45,7 @@ func guardClaude(t *testing.T) string {
 echo "args $*" >> ` + log + `
 cb=$(cat "$(printf '%s\n' "$@" | grep -o '"claude-mcp-helper","[^"]*"' | head -1 | sed 's/.*","//; s/"$//')")
 me=$$
-sent() { echo "sent $(cat "$MAGPIE_CLAUDE_GUARD" 2>/dev/null)" >> ` + log + `; }
+sent() { echo "sent $(cat "$BITTUNNEL_CLAUDE_GUARD" 2>/dev/null)" >> ` + log + `; }
 start() { echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m'$1'","model":"claude-sonnet-5","usage":{"input_tokens":1}}}}'; }
 stop() {
   echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"'$1'"},"usage":{"output_tokens":3}}}'
@@ -58,8 +58,8 @@ while read -r line; do
     continue;;
   esac
   printf 'told %s\n' "$line" >> ` + log + `
-  if [ -n "$MAGPIE_CLAUDE_GUARD" ] && [ -z "$FAKE_NO_TAP" ]; then : > "$MAGPIE_CLAUDE_GUARD.live"; fi
-  if [ -n "$FAKE_REFUSE_EFFORT" ] && grep -q '"effort"' "$MAGPIE_CLAUDE_GUARD" 2>/dev/null; then
+  if [ -n "$BITTUNNEL_CLAUDE_GUARD" ] && [ -z "$FAKE_NO_TAP" ]; then : > "$BITTUNNEL_CLAUDE_GUARD.live"; fi
+  if [ -n "$FAKE_REFUSE_EFFORT" ] && grep -q '"effort"' "$BITTUNNEL_CLAUDE_GUARD" 2>/dev/null; then
     sent
     echo '` + tuiEffortRefusal + `'
     continue
@@ -150,7 +150,7 @@ func guardServer(t *testing.T) *Server {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll) // before srv.Close: a run's MCP call holds a request open
-	t.Setenv("MAGPIE_ADDR", srv.Listener.Addr().String())
+	t.Setenv("BITTUNNEL_ADDR", srv.Listener.Addr().String())
 	return s
 }
 

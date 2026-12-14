@@ -1118,7 +1118,7 @@ func askClaudeStatus() (user, plan string, signedOut, ok bool) {
 	}
 	if claudeKeychain && settings.KeychainOff() {
 		// `claude auth status` reads Claude Code's keychain item itself:
-		// with the keychain left alone (MAGPIE_NO_KEYCHAIN) it isn't run
+		// with the keychain left alone (BITTUNNEL_NO_KEYCHAIN) it isn't run
 		return "", "", false, false
 	}
 	path := claudeExecutable()
@@ -1253,8 +1253,30 @@ func refreshFailed(status int, agent, msg string) error {
 	return fmt.Errorf("%s token refresh failed (HTTP %d)", agent, status)
 }
 
+func LocalSubscription(id string) (Provider, bool) {
+	if settings.AccountDiscoveryOff() {
+		return Provider{}, false
+	}
+	var account Provider
+	var found bool
+	switch id {
+	case "codex":
+		home, _ := os.UserHomeDir()
+		account, found = codexAccount(home)
+	case "claude":
+		account, found = claudeAccount()
+	}
+	if !found || account.Account == nil || account.Account.StandIn() {
+		return Provider{}, false
+	}
+	return account, true
+}
+
 // Accounts lists the signed-in agents as providers.
 func Accounts() []Provider {
+	if ManagedID != nil && ManagedID() != "" {
+		return managedSubscriptions()
+	}
 	if settings.AccountDiscoveryOff() {
 		return pluginAccounts() // the public plugins' alone (publicPlugin)
 	}

@@ -32,7 +32,7 @@ func regionCo(region string) []plugin.Provider {
 func regionSetup(t *testing.T, region string, picks []string) (at *atomic.Value, reads *atomic.Int64) {
 	t.Helper()
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)

@@ -72,13 +72,13 @@ OVERLAY = case "$$(go env GOROOT)" in "$$(go env GOMODCACHE)"*) F="";; *) F=$$(s
 LEANDEPS = M=$$(sh build/leandeps.sh .leandeps) || exit 1;
 
 build:
-	$(OVERLAY) go build $$F -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
+	$(OVERLAY) go build $$F -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o bittunnel .
 
 cli:
-	$(OVERLAY) CGO_ENABLED=0 go build $$F -tags "nogui $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
+	$(OVERLAY) CGO_ENABLED=0 go build $$F -tags "nogui $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o bittunnel .
 
 build-release: assets-pack
-	$(OVERLAY) $(LEANDEPS) go build $$M $$F -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o magpie .
+	$(OVERLAY) $(LEANDEPS) go build $$M $$F -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o bittunnel .
 
 install:
 	go install -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" .
@@ -107,7 +107,7 @@ test-ui:
 app: build-release
 	@rm -rf BitTunnel.app
 	@mkdir -p BitTunnel.app/Contents/MacOS BitTunnel.app/Contents/Resources
-	@cp magpie BitTunnel.app/Contents/MacOS/bittunnel
+	@cp bittunnel BitTunnel.app/Contents/MacOS/bittunnel
 	@cp build/darwin/magpie.icns BitTunnel.app/Contents/Resources/magpie.icns
 	@cp THIRD_PARTY_NOTICES BitTunnel.app/Contents/Resources/THIRD_PARTY_NOTICES
 	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > BitTunnel.app/Contents/Info.plist
@@ -127,12 +127,10 @@ package-darwin: app
 
 package-windows: release-windows
 	@for arch in amd64 arm64; do \
-		cp dist/magpie-windows-$$arch.exe dist/BitTunnel-windows-$$arch.exe; \
 		echo "  dist/BitTunnel-windows-$$arch.exe"; \
 	done
 
 package-linux: release-linux
-	@cp dist/magpie-linux-$(shell go env GOARCH) dist/BitTunnel-linux-$(shell go env GOARCH)
 	@echo "  dist/BitTunnel-linux-$(shell go env GOARCH)"
 
 icons:
@@ -165,7 +163,7 @@ icons:
 
 release: clean build-release
 	@mkdir -p dist
-	@cp magpie dist/magpie-$(shell go env GOOS)-$(shell go env GOARCH)
+	@cp bittunnel dist/BitTunnel-$(shell go env GOOS)-$(shell go env GOARCH)
 	@$(MAKE) --no-print-directory release-cli
 
 release-cli: assets-pack conpty-pair
@@ -173,7 +171,7 @@ release-cli: assets-pack conpty-pair
 	@$(OVERLAY) for t in $(TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=""; [ $$os = windows ] && ext=.exe; \
 		echo "  $$os/$$arch (cli)"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build $$F -tags "nogui packedassets conptypair $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-cli-$$os-$$arch$$ext . || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build $$F -tags "nogui packedassets conptypair $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/BitTunnel-cli-$$os-$$arch$$ext . || exit 1; \
 	done
 
 # The desktop app for Windows: the system WebView2 needs no cgo, so both
@@ -193,7 +191,7 @@ release-windows: assets-pack conpty-pair
 	@$(LEANDEPS) for arch in amd64 arm64; do \
 		echo "  windows/$$arch (app)"; \
 		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -buildvcs=false -ldflags="-s -w" -o internal/update/launcher-$$arch.com ./internal/update/launcher || exit 1; \
-		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build $$M -tags production,comlauncher,packedassets,conptypair,$(LEAN) -trimpath -ldflags="$(LDFLAGS) -H windowsgui" -o dist/magpie-windows-$$arch.exe . || exit 1; \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build $$M -tags production,comlauncher,packedassets,conptypair,$(LEAN) -trimpath -ldflags="$(LDFLAGS) -H windowsgui" -o dist/BitTunnel-windows-$$arch.exe . || exit 1; \
 	done; rm -f rsrc_windows_*.syso internal/update/launcher-*.com
 
 # The desktop app for Linux links GTK 3 and WebKitGTK 4.1 through cgo, so it
@@ -201,25 +199,25 @@ release-windows: assets-pack conpty-pair
 release-linux: assets-pack
 	@mkdir -p dist
 	@echo "  linux/$(shell go env GOARCH) (app)"
-	@$(LEANDEPS) go build $$M -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-linux-$(shell go env GOARCH) .
+	@$(LEANDEPS) go build $$M -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/BitTunnel-linux-$(shell go env GOARCH) .
 
 clean:
-	rm -rf magpie bittunnel magpie.exe magpie.app BitTunnel.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
+	rm -rf bittunnel bittunnel.exe BitTunnel.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
 
 # Development: the UI is served from internal/gui/assets and the window
 # reloads itself when a file there is saved. With fswatch installed, the
 # windows stay up and a Go change rebuilds and restarts only the backend
 # behind them (build/dev.sh); without it, dev-once runs the app as one
 # process. Uses its own ports so a running magpie keeps serving the agents.
-DEV_ADDR ?= 127.0.0.1:3426
-DEV_UI ?= 127.0.0.1:3427
-DEV_BACKEND ?= 127.0.0.1:3428
-DEV_CONTROL ?= 127.0.0.1:3429
+DEV_ADDR ?= 127.0.0.1:3526
+DEV_UI ?= 127.0.0.1:3527
+DEV_BACKEND ?= 127.0.0.1:3528
+DEV_CONTROL ?= 127.0.0.1:3529
 dev:
 	@if command -v fswatch >/dev/null; then \
-	  MAGPIE_ADDR=$(DEV_ADDR) MAGPIE_DEV_UI=$(DEV_UI) MAGPIE_DEV_BACKEND=$(DEV_BACKEND) MAGPIE_DEV_CONTROL=$(DEV_CONTROL) build/dev.sh; \
+	  BITTUNNEL_ADDR=$(DEV_ADDR) BITTUNNEL_DEV_UI=$(DEV_UI) BITTUNNEL_DEV_BACKEND=$(DEV_BACKEND) BITTUNNEL_DEV_CONTROL=$(DEV_CONTROL) build/dev.sh; \
 	else $(MAKE) --no-print-directory dev-once; fi
 
 dev-once:
-	@go build -tags dev -o magpie-dev . && echo "  magpie-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
-	@MAGPIE_ADDR=$(DEV_ADDR) MAGPIE_DEV_UI=$(DEV_UI) ./magpie-dev app
+	@go build -tags dev -o bittunnel-dev . && echo "  bittunnel-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
+	@BITTUNNEL_ADDR=$(DEV_ADDR) BITTUNNEL_DEV_UI=$(DEV_UI) ./bittunnel-dev app

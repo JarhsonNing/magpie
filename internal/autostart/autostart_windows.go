@@ -132,7 +132,7 @@ var installedApp = update.InstalledApp
 // the user chose). Only a program whose headers say it is the app counts,
 // so a renamed magpie-cli.exe is never taken for it.
 func appFor(exe string) string {
-	for _, p := range []string{filepath.Join(filepath.Dir(exe), "magpie.exe"), installedApp()} {
+	for _, p := range []string{filepath.Join(filepath.Dir(exe), "bittunnel.exe"), installedApp()} {
 		if p == "" || samePath(p, exe) {
 			continue
 		}

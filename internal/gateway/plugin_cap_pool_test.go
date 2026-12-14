@@ -32,7 +32,7 @@ import (
 func TestPluginCarefulPool(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "factory")
 	windows := filepath.Join(t.TempDir(), "windows.json")
 	t.Setenv("FAKE_WINDOWS", windows)

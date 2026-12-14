@@ -91,7 +91,7 @@ func TestCheckWSLOnlyServerInItsDistro(t *testing.T) {
 	}
 	r := w.runs[0]
 	want := []string{"wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env", "PATH=/home/loong/.nvm/versions/node/v24.9.0/bin:/usr/bin"}
-	if len(r) != 9 || !slices.Equal(r[:6], want) || !strings.HasPrefix(r[6], "MAGPIE_WSL_RUN=") ||
+	if len(r) != 9 || !slices.Equal(r[:6], want) || !strings.HasPrefix(r[6], "BITTUNNEL_WSL_RUN=") ||
 		r[7] != "/home/loong/.nvm/versions/node/v24.9.0/bin/node" || r[8] != "/home/loong/tools/xxx.js" {
 		t.Fatalf("run %q", r)
 	}

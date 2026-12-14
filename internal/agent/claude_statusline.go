@@ -33,7 +33,7 @@ var claudeStatusExe = func() string {
 	if exe, err := update.Program(); err == nil && exe != "" {
 		return exe
 	}
-	return "magpie"
+	return "bittunnel"
 }
 
 // claudeStatusCommand is the statusLine command that runs exe's
@@ -60,7 +60,7 @@ func claudeStatusOurs(cmd string) bool {
 	}
 	base := strings.ToLower(prog[strings.LastIndexAny(prog, `/\`)+1:])
 	base = strings.TrimSuffix(base, ".exe")
-	if base != "magpie" && !strings.HasPrefix(base, "magpie-") {
+	if base != "bittunnel" && !strings.HasPrefix(base, "bittunnel-") {
 		return false
 	}
 	// every word plain: a status line that runs more (&& a script, | a

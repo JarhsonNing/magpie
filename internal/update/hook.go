@@ -27,12 +27,12 @@ import (
 // Token are secrets: only Host is ever said or logged.
 type Hook struct {
 	URL, Token string
-	// Env: the hook is MAGPIE_UPDATE_HOOK's, Settings naming none
+	// Env: the hook is BITTUNNEL_UPDATE_HOOK's, Settings naming none
 	Env bool
 }
 
 // UpdateHook is the hook set: Settings' UpdateHook and its token, else
-// MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN, as a compose file sets
+// BITTUNNEL_UPDATE_HOOK and BITTUNNEL_UPDATE_HOOK_TOKEN, as a compose file sets
 // them.
 func UpdateHook() Hook { return HookOf(settings.Shared()) }
 
@@ -41,8 +41,8 @@ func HookOf(s settings.Settings) Hook {
 	if u := strings.TrimSpace(s.UpdateHook); u != "" {
 		return Hook{URL: u, Token: strings.TrimSpace(s.UpdateHookToken)}
 	}
-	if u := strings.TrimSpace(os.Getenv("MAGPIE_UPDATE_HOOK")); u != "" {
-		return Hook{URL: u, Token: strings.TrimSpace(os.Getenv("MAGPIE_UPDATE_HOOK_TOKEN")), Env: true}
+	if u := strings.TrimSpace(os.Getenv("BITTUNNEL_UPDATE_HOOK")); u != "" {
+		return Hook{URL: u, Token: strings.TrimSpace(os.Getenv("BITTUNNEL_UPDATE_HOOK_TOKEN")), Env: true}
 	}
 	return Hook{}
 }

@@ -118,8 +118,8 @@ func TestOTelSessionWatcherExportsNewInteractionWithoutGatewayDuplicates(t *test
 	}))
 	defer collector.Close()
 	otelConfig(t, settings.OTel{Endpoint: collector.URL})
-	t.Setenv("MAGPIE_OTEL_SESSIONS", "true")
-	t.Setenv("MAGPIE_OTEL_BODIES", "false")
+	t.Setenv("BITTUNNEL_OTEL_SESSIONS", "true")
+	t.Setenv("BITTUNNEL_OTEL_BODIES", "false")
 	stop := StartOTel()
 	t.Cleanup(stop)
 	now := time.Now()
@@ -215,7 +215,7 @@ func TestSessionTracingRetainsRemoteGatewayTraces(t *testing.T) {
 	}))
 	defer collector.Close()
 	otelConfig(t, settings.OTel{Endpoint: collector.URL})
-	t.Setenv("MAGPIE_OTEL_SESSIONS", "true")
+	t.Setenv("BITTUNNEL_OTEL_SESSIONS", "true")
 	stop := StartOTel()
 	t.Cleanup(stop)
 	usage.Append(Record{Time: time.Now(), Agent: "pi", Via: "office", Model: "remote-model", Input: 10, Status: 200})
@@ -232,7 +232,7 @@ func TestSessionTracingRetainsRemoteGatewayTraces(t *testing.T) {
 
 func TestSessionTracingSuppressesSupportedLocalClientsOnly(t *testing.T) {
 	otelConfig(t, settings.OTel{Endpoint: "http://localhost:4318"})
-	t.Setenv("MAGPIE_OTEL_SESSIONS", "true")
+	t.Setenv("BITTUNNEL_OTEL_SESSIONS", "true")
 	e := newOTelExporter()
 	previous := otel.Swap(e)
 	defer func() { otel.Store(previous); e.cancel() }()
@@ -321,7 +321,7 @@ func TestSessionObservationUpdatesDoNotDuplicateMetrics(t *testing.T) {
 
 func TestSessionTracingMatchesNativeConversation(t *testing.T) {
 	otelConfig(t, settings.OTel{Endpoint: "http://localhost:4318"})
-	t.Setenv("MAGPIE_OTEL_SESSIONS", "true")
+	t.Setenv("BITTUNNEL_OTEL_SESSIONS", "true")
 	e := newOTelExporter()
 	previous := otel.Swap(e)
 	defer func() { otel.Store(previous); e.cancel() }()
@@ -374,7 +374,7 @@ func TestSessionTracingMatchesNativeConversation(t *testing.T) {
 
 func TestSessionTracingRetainsUnrepresentedCalls(t *testing.T) {
 	otelConfig(t, settings.OTel{Endpoint: "http://localhost:4318"})
-	t.Setenv("MAGPIE_OTEL_SESSIONS", "true")
+	t.Setenv("BITTUNNEL_OTEL_SESSIONS", "true")
 	e := newOTelExporter()
 	previous := otel.Swap(e)
 	defer func() { otel.Store(previous); e.cancel() }()

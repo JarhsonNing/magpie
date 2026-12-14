@@ -71,7 +71,7 @@ func TestUpdateClickedDownloadStaysSharedBetweenWindows(t *testing.T) {
 				}})
 			}))
 			t.Cleanup(srv.Close)
-			t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+			t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 			settle := func() updateJSON {
 				for range 1000 {
 					if j := u.json(); j.State != "checking" && j.State != "downloading" {
@@ -136,7 +136,7 @@ func (w heldUpdateWindow) OpenURL(string) error {
 
 func TestUpdateRequestIsSharedBetweenWindows(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://127.0.0.1:1/")
 	u := &updater{state: "available", latest: &update.Release{Version: "0.1.4760", URL: "https://example.invalid/release"}, asked: time.Now(), notesIn: "en", relangAt: time.Now()}
 	old := updates
 	updates = u

@@ -2,8 +2,9 @@ package btauth
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -18,6 +19,51 @@ var signingOut atomic.Bool
 
 func init() {
 	provider.ProtectedChange = checkProtectedProvider
+	provider.ManagedID = func() string {
+		if Required() {
+			return ProviderID
+		}
+		return ""
+	}
+	provider.ValidateManaged = validateService
+	provider.ManagedGroupOwner = GroupOwner
+	provider.ManagedSubscriptions = func() map[string]string {
+		sess, ok, err := Load()
+		if err != nil || !ok {
+			return nil
+		}
+		return sess.LocalSubscriptions
+	}
+}
+
+func GroupOwner() string {
+	sess, ok, err := Load()
+	if err != nil || !ok {
+		return ""
+	}
+	identity := sess.Username
+	if sess.UserID > 0 {
+		identity = strconv.Itoa(sess.UserID)
+	}
+	digest := sha256.Sum256([]byte(sess.BaseURL + "\x00" + identity))
+	return hex.EncodeToString(digest[:])
+}
+
+func validateService(service *provider.Provider) error {
+	if !Required() {
+		return nil
+	}
+	sess, ok, err := Load()
+	if err != nil || !ok {
+		return ErrAuthRequired
+	}
+	base := sess.BaseURL
+	if service.ID != ProviderID || service.Off || service.Key != sess.APIKey || len(service.Keys) != 0 ||
+		service.Chat != base+"/v1" || service.Responses != base+"/v1" || service.Anthropic != base || service.Gemini != base+"/v1beta" ||
+		service.ModelsURL != "" || service.Proxy != "" || service.InsecureTLS {
+		return errors.New("BitTunnel manages the provider, endpoints and credentials")
+	}
+	return nil
 }
 
 func checkProtectedProvider(id, op string) error {
@@ -37,7 +83,7 @@ func checkProtectedProvider(id, op string) error {
 }
 
 // SyncProvider creates or updates the "bittunnel" provider in providers.json,
-// preserving any model picks, routing, or fallback preferences the user set.
+// preserving model selections but not custom endpoints or credentials.
 func SyncProvider(sess Session) error {
 	base := strings.TrimRight(strings.TrimSpace(sess.BaseURL), "/")
 	if base == "" {
@@ -47,17 +93,15 @@ func SyncProvider(sess Session) error {
 	var p provider.Provider
 	isNew := true
 	if existing, err := provider.Find(ProviderID); err == nil && existing != nil && existing.Account == nil {
-		p = *existing
+		if existing.Key == sess.APIKey && existing.Chat == base+"/v1" {
+			p.Models, p.NoModels, p.PickedFrom = existing.Models, existing.NoModels, existing.PickedFrom
+		}
 		isNew = false
 	}
 
 	p.ID = ProviderID
-	if strings.TrimSpace(p.Name) == "" {
-		p.Name = ProviderName
-	}
-	if strings.TrimSpace(p.Icon) == "" || p.Icon == "newapi-color" {
-		p.Icon = "bittunnel-color"
-	}
+	p.Name = ProviderName
+	p.Icon = "bittunnel-color"
 	p.Chat = base + "/v1"
 	p.Responses = base + "/v1"
 	p.Anthropic = base
@@ -65,34 +109,18 @@ func SyncProvider(sess Session) error {
 	p.Key = sess.APIKey
 	p.KeyName = TokenName
 	p.Website = base
-	p.KeysURL = base + "/console/token"
 	p.Off = false
 
-	h := maps.Clone(p.Headers)
-	if h == nil {
-		h = map[string]string{}
-	}
-	for k := range h {
-		if strings.EqualFold(k, provider.NewAPIUserHeader) {
-			delete(h, k)
-		}
-	}
 	if sess.AccessToken != "" && sess.UserID > 0 {
 		p.BalanceURL = base + "/api/user/self"
 		p.BalancePath = ""
 		p.BalanceToken = sess.AccessToken
-		h[provider.NewAPIUserHeader] = strconv.Itoa(sess.UserID)
+		p.Headers = map[string]string{provider.NewAPIUserHeader: strconv.Itoa(sess.UserID)}
 	} else {
 		p.BalanceURL = base + "/api/usage/token"
 		p.BalancePath = ""
 		p.BalanceToken = ""
 	}
-	if len(h) == 0 {
-		p.Headers = nil
-	} else {
-		p.Headers = h
-	}
-
 	if err := provider.Save(p); err != nil {
 		return err
 	}
@@ -132,7 +160,7 @@ func EnsureSynced() {
 	if err != nil || !ok {
 		return
 	}
-	if existing, ferr := provider.Find(ProviderID); ferr != nil || existing == nil || existing.Key != sess.APIKey || existing.Off {
+	if existing, ferr := provider.Find(ProviderID); ferr != nil || existing == nil || existing.Key != sess.APIKey || existing.Off || validateService(existing) != nil {
 		_ = SyncProvider(sess)
 	}
 }
@@ -140,6 +168,17 @@ func EnsureSynced() {
 // SignOut removes the saved BitTunnel session and clears the API key and
 // balance token from the built-in BitTunnel provider so no secret remains on disk.
 func SignOut() error {
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
+	if sess, ok, _ := Load(); ok && sess.SessionID != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		_, _ = sessionRequest(ctx, sess, "logout")
+	}
+	return clearSession()
+}
+
+func clearSession() error {
 	signingOut.Store(true)
 	defer signingOut.Store(false)
 

@@ -32,8 +32,8 @@ func TestPluginProviderWebsite(t *testing.T) {
 	} {
 		t.Run(c.given, func(t *testing.T) {
 			testenv.SetHome(t, t.TempDir())
-			t.Setenv("MAGPIE_BUN", bun)
-			t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+			t.Setenv("BITTUNNEL_BUN", bun)
+			t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 			t.Setenv("FAKE_WEBSITE", c.given)
 			t.Cleanup(plugin.Settle)
 			if _, err := plugin.Add(t.Context(), fixture); err != nil {

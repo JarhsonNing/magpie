@@ -203,7 +203,7 @@ func TestKeepAliveBackoff(t *testing.T) {
 func TestKeptSignInsAreTheOnesSwitchedOn(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("RENEW_LOG", filepath.Join(t.TempDir(), "renewals"))
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

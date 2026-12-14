@@ -88,7 +88,7 @@ func TestT3CodeCodexInstance(t *testing.T) {
 	if e.Config.BinaryPath != "/opt/codex" || e.Config.HomePath != "~/.codex-t3" {
 		t.Errorf("T3's Codex not carried over: %+v", e.Config)
 	}
-	cat := filepath.Join(base, "userdata", "magpie-codex-models.json")
+	cat := filepath.Join(base, "userdata", "bittunnel-codex-models.json")
 	str := func(v string) string { return t3TOML(v) }
 	want := map[string]string{
 		"model_provider":                                   str(magpieID),

@@ -432,7 +432,7 @@ type Agent struct {
 	SplitSuffix func(v string) (model, suffix string, one bool)
 	// Spelled, when set, says whether a value of the agent's fields is
 	// spelled as one of magpie's there (prefixed: it starts with
-	// "magpie/", its provider in the agent): one that isn't is a model of
+	// "bittunnel/", its provider in the agent): one that isn't is a model of
 	// one of the agent's own providers, never magpie's, even when magpie
 	// has a provider of the same name (OpenHanako's own
 	// deepseek/deepseek-v4-pro read as magpie's deepseek, #835).

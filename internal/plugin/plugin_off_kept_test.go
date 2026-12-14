@@ -17,7 +17,7 @@ import (
 const pkg = "@magpie-community/opencode-zed-auth"
 
 // offSandbox gives the test its own magpie folders and a Bun that installs
-// nothing real: $MAGPIE_BUN is this test binary, which stands in for bun as
+// nothing real: $BITTUNNEL_BUN is this test binary, which stands in for bun as
 // the git plugin's test has it do (fakeBun), so no Bun is downloaded and npm
 // is never asked.
 func offSandbox(t *testing.T) string {
@@ -34,16 +34,16 @@ func offSandbox(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// bunCommand is stubbed rather than $MAGPIE_BUN set, as the git
+	// bunCommand is stubbed rather than $BITTUNNEL_BUN set, as the git
 	// plugin's test does it: the environment a test sets reaches the
 	// other tests in the package only through what they read, and
-	// $MAGPIE_BUN set here made another test's Add run this binary too
+	// $BITTUNNEL_BUN set here made another test's Add run this binary too
 	// (TestLoadConcurrentWithSavesAndEdits renames plugins.json under
 	// load, and lost it to "Access is denied" on Windows).
-	// $MAGPIE_BUN is set as well, so Bun answers at once instead of
+	// $BITTUNNEL_BUN is set as well, so Bun answers at once instead of
 	// downloading one: what it answers with is never run, since
 	// bunCommand below is what install uses.
-	t.Setenv("MAGPIE_BUN", self)
+	t.Setenv("BITTUNNEL_BUN", self)
 	log := filepath.Join(dir, "bun.log")
 	orig := bunCommand
 	bunCommand = func(ctx context.Context, bun, dir string, args ...string) *exec.Cmd {

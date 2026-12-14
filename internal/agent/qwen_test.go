@@ -133,7 +133,7 @@ func TestQwen(t *testing.T) {
 		t.Fatalf("model: %v", m)
 	}
 	env := f["env"].(map[string]any)
-	if env["IDEALAB_API_KEY"] != "team-key" || env["MAGPIE_QWEN_API_KEY"] != gateway.Token {
+	if env["IDEALAB_API_KEY"] != "team-key" || env["BITTUNNEL_QWEN_API_KEY"] != gateway.Token {
 		t.Fatalf("env: %v", env)
 	}
 	if auth := f["security"].(map[string]any)["auth"].(map[string]any)["selectedType"]; auth != "openai" {
@@ -148,7 +148,7 @@ func TestQwen(t *testing.T) {
 			t.Errorf("%s missing: %v", id, order)
 			continue
 		}
-		if e["name"] != listLabels("qwen")[id] || e["baseUrl"] != gatewayV1() || e["envKey"] != "MAGPIE_QWEN_API_KEY" {
+		if e["name"] != listLabels("qwen")[id] || e["baseUrl"] != gatewayV1() || e["envKey"] != "BITTUNNEL_QWEN_API_KEY" {
 			t.Errorf("%s: %v", id, e)
 		}
 	}
@@ -222,7 +222,7 @@ func TestQwenOwnModel(t *testing.T) {
 		t.Fatalf("model: %v", m)
 	}
 	env := f["env"].(map[string]any)
-	if _, ok := env["MAGPIE_QWEN_API_KEY"]; ok {
+	if _, ok := env["BITTUNNEL_QWEN_API_KEY"]; ok {
 		t.Fatalf("key left: %v", env)
 	}
 	// and a reset after that leaves the user's choice, not the stash
@@ -248,7 +248,7 @@ func TestQwenFresh(t *testing.T) {
 	}
 	if _, order, f := qwenFile(t, path); len(order) != 4 {
 		t.Fatalf("models: %v", order)
-	} else if env := f["env"].(map[string]any); env["MAGPIE_QWEN_API_KEY"] != gateway.Token {
+	} else if env := f["env"].(map[string]any); env["BITTUNNEL_QWEN_API_KEY"] != gateway.Token {
 		t.Fatalf("env: %v", env)
 	}
 	if err := a.Apply("model", ""); err != nil {
@@ -278,7 +278,7 @@ func TestQwenBareModelAndOwnEnvKey(t *testing.T) {
 	_, path := qwenHome(t)
 	bare := `{
   "env": {
-    "MAGPIE_QWEN_API_KEY": "the-user's-own"
+    "BITTUNNEL_QWEN_API_KEY": "the-user's-own"
   },
   "security": {
     "auth": {
@@ -298,7 +298,7 @@ func TestQwenBareModelAndOwnEnvKey(t *testing.T) {
 	if err := a.Apply("model", "magpie/deepseek/pro"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, f := qwenFile(t, path); f["env"].(map[string]any)["MAGPIE_QWEN_API_KEY"] != gateway.Token {
+	if _, _, f := qwenFile(t, path); f["env"].(map[string]any)["BITTUNNEL_QWEN_API_KEY"] != gateway.Token {
 		t.Fatalf("key not magpie's: %v", f["env"])
 	}
 	if err := a.Apply("model", ""); err != nil {
@@ -306,7 +306,7 @@ func TestQwenBareModelAndOwnEnvKey(t *testing.T) {
 	}
 	var f map[string]any
 	json.Unmarshal([]byte(readFile(path)), &f)
-	if f["env"].(map[string]any)["MAGPIE_QWEN_API_KEY"] != "the-user's-own" {
+	if f["env"].(map[string]any)["BITTUNNEL_QWEN_API_KEY"] != "the-user's-own" {
 		t.Fatalf("key not restored: %v", f["env"])
 	}
 	if got := f["security"].(map[string]any)["auth"].(map[string]any)["selectedType"]; got != "qwen-oauth" {
@@ -522,7 +522,7 @@ func TestQwen1x(t *testing.T) {
 	}
 	// the key lives in the member, not in ~/.qwen/.env: magpie writes
 	// nothing there for a 1.x qwen
-	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "MAGPIE_QWEN_API_KEY"); k != "" {
+	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "BITTUNNEL_QWEN_API_KEY"); k != "" {
 		t.Fatalf("key written to .env: %q", k)
 	}
 	if got := a.Values()["model"]; got != "magpie/deepseek/pro" {
@@ -566,7 +566,7 @@ func TestQwen1x(t *testing.T) {
 	if !bytes.Equal(nb, wb) {
 		t.Fatalf("not restored:\n%s", readFile(path))
 	}
-	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "MAGPIE_QWEN_API_KEY"); k != "" {
+	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "BITTUNNEL_QWEN_API_KEY"); k != "" {
 		t.Fatalf("key left in .env")
 	}
 	if got := a.Values()["model"]; got != "idealab/glm-5" {
@@ -585,7 +585,7 @@ func TestQwen1xLegacyWiring(t *testing.T) {
 	os.WriteFile(path, []byte(fmt.Sprintf(`{
   "env": {
     "IDEALAB_API_KEY": "team-key",
-    "MAGPIE_QWEN_API_KEY": "%s"
+    "BITTUNNEL_QWEN_API_KEY": "%s"
   },
   "modelProviders": {
     "openai": [
@@ -599,7 +599,7 @@ func TestQwen1xLegacyWiring(t *testing.T) {
         "id": "deepseek/pro",
         "name": "pro · DeepSeek",
         "baseUrl": "%s",
-        "envKey": "MAGPIE_QWEN_API_KEY",
+        "envKey": "BITTUNNEL_QWEN_API_KEY",
         "generationConfig": { "contextWindowSize": 262144 }
       }
     ]
@@ -630,7 +630,7 @@ func TestQwen1xLegacyWiring(t *testing.T) {
 		t.Fatalf("0.x entries: %v", os0)
 	}
 	env := f["env"].(map[string]any)
-	if env["MAGPIE_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
+	if env["BITTUNNEL_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
 		t.Fatalf("env: %v", env)
 	}
 	m := f["model"].(map[string]any)
@@ -663,13 +663,13 @@ func TestQwen1xLegacyWiring(t *testing.T) {
 		t.Fatalf("0.x entries after reset: %v", os0)
 	}
 	env = f["env"].(map[string]any)
-	if env["MAGPIE_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
+	if env["BITTUNNEL_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
 		t.Fatalf("env after reset: %v", env)
 	}
 	if m, ok := f["model"]; ok {
 		t.Fatalf("model after reset: %v", m)
 	}
-	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "MAGPIE_QWEN_API_KEY"); k != "" {
+	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "BITTUNNEL_QWEN_API_KEY"); k != "" {
 		t.Fatalf("key left in .env: %q", k)
 	}
 }
@@ -749,7 +749,7 @@ func TestQwen1xPreview2(t *testing.T) {
 	os.WriteFile(path, []byte(fmt.Sprintf(`{
   "env": {
     "IDEALAB_API_KEY": "team-key",
-    "MAGPIE_QWEN_API_KEY": "%s"
+    "BITTUNNEL_QWEN_API_KEY": "%s"
   },
   "modelProviders": {
     "openai": [
@@ -763,7 +763,7 @@ func TestQwen1xPreview2(t *testing.T) {
         "id": "deepseek/pro",
         "name": "pro · DeepSeek",
         "baseUrl": "%s",
-        "envKey": "MAGPIE_QWEN_API_KEY",
+        "envKey": "BITTUNNEL_QWEN_API_KEY",
         "generationConfig": { "contextWindowSize": 262144 }
       }
     ]
@@ -809,7 +809,7 @@ func TestQwen1xPreview2(t *testing.T) {
 		t.Fatalf("0.x entries: %v", os0)
 	}
 	env := f["env"].(map[string]any)
-	if env["MAGPIE_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
+	if env["BITTUNNEL_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
 		t.Fatalf("env: %v", env)
 	}
 	m := f["model"].(map[string]any)
@@ -820,7 +820,7 @@ func TestQwen1xPreview2(t *testing.T) {
 		t.Fatalf("0.x baseUrl left: %v", m)
 	}
 	// the key lives in the member: magpie writes nothing to ~/.qwen/.env
-	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "MAGPIE_QWEN_API_KEY"); k != "" {
+	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "BITTUNNEL_QWEN_API_KEY"); k != "" {
 		t.Fatalf("key written to .env: %q", k)
 	}
 	if got := a.Values()["model"]; got != "magpie/deepseek/pro" {
@@ -849,7 +849,7 @@ func TestQwen1xPreview2(t *testing.T) {
 		t.Fatalf("0.x entries after reset: %v", os0)
 	}
 	env = f["env"].(map[string]any)
-	if env["MAGPIE_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
+	if env["BITTUNNEL_QWEN_API_KEY"] != nil || env["IDEALAB_API_KEY"] != "team-key" {
 		t.Fatalf("env after reset: %v", env)
 	}
 	if m, ok := f["model"]; ok {
@@ -858,7 +858,7 @@ func TestQwen1xPreview2(t *testing.T) {
 	if auth := f["security"].(map[string]any)["auth"].(map[string]any)["selectedType"]; auth != "openai" {
 		t.Fatalf("the user's own selectedType: %v", auth)
 	}
-	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "MAGPIE_QWEN_API_KEY"); k != "" {
+	if k, _ := edit.GetEnvFile(filepath.Join(home, ".qwen", ".env"), "BITTUNNEL_QWEN_API_KEY"); k != "" {
 		t.Fatalf("key left in .env: %q", k)
 	}
 }

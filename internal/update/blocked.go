@@ -5,7 +5,7 @@ package update
 // unsigned builds it doesn't know yet, and an update that put one in place
 // left nothing that starts. The download is tried before it goes in
 // (canStart), the restart into it waits for it to say it is up
-// (AwaitPredecessor writes MAGPIE_STARTED's file), and a version refused
+// (AwaitPredecessor writes BITTUNNEL_STARTED's file), and a version refused
 // either way is put back and noted (NoteBlocked), so the automatic checks
 // don't download it again; a check asked for tries it once more.
 
@@ -73,7 +73,7 @@ var startWait = 20 * time.Second
 
 // startedEnv names the file a relaunched magpie writes once it runs
 // (AwaitPredecessor), for the one that started it to know.
-const startedEnv = "MAGPIE_STARTED"
+const startedEnv = "BITTUNNEL_STARTED"
 
 // launch starts a program with args and env, detached from this one; the
 // channel is closed when it exits, and kill ends it. A var for tests.
@@ -272,7 +272,7 @@ func Respawn(extra ...string) error {
 	if err != nil {
 		return err
 	}
-	env := append(os.Environ(), "MAGPIE_REPLACES="+strconv.Itoa(os.Getpid()))
+	env := append(os.Environ(), "BITTUNNEL_REPLACES="+strconv.Itoa(os.Getpid()))
 	_, _, err = launch(exe, os.Args[1:], append(env, extra...))
 	return err
 }

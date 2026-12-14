@@ -133,10 +133,10 @@ func TestDaemonReinstallKeepsTLS(t *testing.T) {
 			os.Remove(file)
 		}
 	})
-	text := `<key>MAGPIE_TLS_CERT</key><string>/etc/le/full&amp;chain.pem</string>
-		<key>MAGPIE_TLS_KEY</key><string>/etc/le/privkey.pem</string>`
+	text := `<key>BITTUNNEL_TLS_CERT</key><string>/etc/le/full&amp;chain.pem</string>
+		<key>BITTUNNEL_TLS_KEY</key><string>/etc/le/privkey.pem</string>`
 	if runtime.GOOS == "linux" {
-		text = "Environment=\"MAGPIE_TLS_CERT=/etc/le/full&chain.pem\"\nEnvironment=\"MAGPIE_TLS_KEY=/etc/le/privkey.pem\"\n"
+		text = "Environment=\"BITTUNNEL_TLS_CERT=/etc/le/full&chain.pem\"\nEnvironment=\"BITTUNNEL_TLS_KEY=/etc/le/privkey.pem\"\n"
 	}
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 		t.Fatal(err)

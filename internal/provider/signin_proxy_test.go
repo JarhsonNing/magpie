@@ -210,7 +210,7 @@ func TestDeviceSignInGoesThroughItsProxy(t *testing.T) {
 func TestPluginSignInGoesThroughItsProxy(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_SIGNIN", "http://vendor.invalid/signin")
 	t.Cleanup(plugin.Settle)
 	var mu sync.Mutex

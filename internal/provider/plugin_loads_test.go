@@ -19,7 +19,7 @@ import (
 func loadsAcme(t *testing.T) {
 	t.Helper()
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "@example/opencode-acme-auth"
 	write := func(name string, v any) {
 		t.Helper()

@@ -21,7 +21,7 @@ func TestSendPlugins(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	usage = func() Usage { return Usage{} }
 	plugins := []string{"@magpie-community/opencode-cursor-auth", "github:alice/tagged"}
 	servers := []string{"context7", "io.github.big/one"}
@@ -60,8 +60,8 @@ func TestSendPlugins(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_STATS_HOST", srv.URL)
-	t.Setenv("MAGPIE_SITE_HOST", srv.URL)
+	t.Setenv("BITTUNNEL_STATS_HOST", srv.URL)
+	t.Setenv("BITTUNNEL_SITE_HOST", srv.URL)
 	day := time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC)
 
 	if err := Send(context.Background(), "0.1.300", "app", day); err != nil {

@@ -20,7 +20,7 @@ import (
 func TestBiliServeDetectsOncePerLook(t *testing.T) {
 	h := sandbox(t)
 	dir := filepath.Join(h, "zed-config")
-	t.Setenv("MAGPIE_ZED_CONFIG_DIR", dir)
+	t.Setenv("BITTUNNEL_ZED_CONFIG_DIR", dir)
 	zs := filepath.Join(dir, "settings.json")
 	gw := gateway.URL() + "/v1"
 	zed := func(url string) {
@@ -71,7 +71,7 @@ func BenchmarkKeepBiliServe(b *testing.B) {
 	h := b.TempDir()
 	b.Setenv("HOME", h)
 	dir := filepath.Join(h, "zed-config")
-	b.Setenv("MAGPIE_ZED_CONFIG_DIR", dir)
+	b.Setenv("BITTUNNEL_ZED_CONFIG_DIR", dir)
 	p := filepath.Join(dir, "settings.json")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		b.Fatal(err)

@@ -29,12 +29,12 @@ func TestCountPartner(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	resetPartners()
 	t.Cleanup(resetPartners)
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	fetchPartnersNow()
 
 	for range 25 {
@@ -93,12 +93,12 @@ func TestCountPage(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	resetPartners()
 	t.Cleanup(resetPartners)
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"},{"id":"lens","name":"Lens","plugin":"@lens/opencode-lens"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	fetchPartnersNow()
 
 	for range 25 {

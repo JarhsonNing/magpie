@@ -38,7 +38,7 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 		json.NewEncoder(w).Encode(update.Release{Version: v})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	oldV := Version
 	defer func() { Version = oldV }()
 	o := updates

@@ -1,5 +1,16 @@
 # Providers and accounts
 
+In BitTunnel's login-required mode, `internal/btauth/provision.go` sets
+`provider.ManagedID`, `ManagedSubscriptions` and `ValidateManaged`.
+`allProviders` returns the stored `bittunnel` service followed by opted-in
+Codex and Claude Code subscriptions. Only the CLI's own live sign-in matching
+the selected account name qualifies; no stand-ins, saved pool or plugins.
+Selections live in the BitTunnel session, not the agent's login store.
+Saves reject other IDs and changes to the managed
+API bases or key. Sign-in rebuilds the provider from the session, retaining
+model selections for the same endpoint and key. This client-side policy is
+not a substitute for the upstream account's access and spending limits.
+
 The gateway can send a request to three kinds of upstream:
 
 - A **provider** in `providers.json`: an endpoint with one or more API keys. Google Vertex AI's is signed with the user's Google credentials, or with one API key (express mode).

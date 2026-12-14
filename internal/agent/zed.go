@@ -20,22 +20,22 @@ const zedProvider = "language_models.openai_compatible.magpie"
 const zedModel = "agent.default_model"
 
 // Zed stores API keys in the OS credential store, keyed by the API URL:
-// none is written while MAGPIE_NO_KEYCHAIN is set (settings.KeychainOff).
+// none is written while BITTUNNEL_NO_KEYCHAIN is set (settings.KeychainOff).
 var zedCredential = func(url string) error {
 	if settings.KeychainOff() {
-		return fmt.Errorf("MAGPIE_NO_KEYCHAIN is set: magpie leaves the system keychain alone, and Zed keeps its key there")
+		return fmt.Errorf("BITTUNNEL_NO_KEYCHAIN is set: magpie leaves the system keychain alone, and Zed keeps its key there")
 	}
 	return saveZedCredential(url)
 }
 
 // Zed uses ~/.config on macOS, XDG on Linux and Roaming AppData on Windows.
 func zed(home, cfg string) *Agent {
-	bin := os.Getenv("MAGPIE_ZED_BIN")
+	bin := os.Getenv("BITTUNNEL_ZED_BIN")
 	if bin == "" {
 		bin = "zed"
 	}
 	processes := zedProcessNames()
-	if custom := appdir.Getenv("MAGPIE_ZED_CONFIG_DIR"); custom != "" {
+	if custom := appdir.Getenv("BITTUNNEL_ZED_CONFIG_DIR"); custom != "" {
 		return zedAtWith(custom, bin, processes)
 	}
 	switch runtime.GOOS {
@@ -148,7 +148,7 @@ func zedAtWith(dir, bin string, processes []string) *Agent {
 }
 
 func zedProcessNames() []string {
-	value := os.Getenv("MAGPIE_ZED_PROCESS_NAMES")
+	value := os.Getenv("BITTUNNEL_ZED_PROCESS_NAMES")
 	if value == "" {
 		return []string{`(^|/)(zed|zeditor|zed-editor)( |$)`}
 	}

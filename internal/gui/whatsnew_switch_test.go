@@ -28,8 +28,8 @@ func TestWhatsNewSwitchOffKeepsItShut(t *testing.T) {
 		}})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/")
+	t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://127.0.0.1:1/")
 	oldV, oldNews := Version, news
 	t.Cleanup(func() { Version, news = oldV, oldNews })
 	save := func(body string) {

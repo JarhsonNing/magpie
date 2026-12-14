@@ -21,7 +21,7 @@ import (
 func TestPluginSignIn(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -103,7 +103,7 @@ func TestPluginSignIn(t *testing.T) {
 func TestPluginAccounts(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -236,7 +236,7 @@ func TestPluginAccounts(t *testing.T) {
 func TestPluginKeylessSingleIdentity(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_KEYLESS", "1")
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -270,7 +270,7 @@ func TestPluginKeylessSingleIdentity(t *testing.T) {
 // a plain API method, or one of another plugin, still asks for the key.
 func TestPluginEmptyKeyOnlyKeyless(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "@example/opencode-acme-auth"
 	os.MkdirAll(settings.Dir(), 0o700)
 	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), []byte(`{"plugins":[{"spec":"`+spec+`"}]}`), 0o600); err != nil {
@@ -293,7 +293,7 @@ func TestPluginEmptyKeyOnlyKeyless(t *testing.T) {
 // with its answers and no key: the window asks none beside them.
 func TestPluginEmptyKeyKeyAsked(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "@example/opencode-acme-auth"
 	os.MkdirAll(settings.Dir(), 0o700)
 	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), []byte(`{"plugins":[{"spec":"`+spec+`"}]}`), 0o600); err != nil {

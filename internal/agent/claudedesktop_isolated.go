@@ -105,11 +105,11 @@ func desktopIsoClaudeDefault(iso desktopPaths) error {
 // user's own Desktop off magpie when it goes.
 const desktopIsolatedFrom = "claude-desktop.isolated-from-own"
 
-// desktopIsolatedClaudeDir is that folder: ~/.claude-magpie-desktop,
+// desktopIsolatedClaudeDir is that folder: ~/.claude-bittunnel-desktop,
 // beside ~/.claude, so it is a Claude Code row of its own on the Agents
 // page (claudeDirAgents) once it holds a settings.json.
 func desktopIsolatedClaudeDir(home string) string {
-	return filepath.Join(home, ".claude-magpie-desktop")
+	return filepath.Join(home, ".claude-bittunnel-desktop")
 }
 
 // desktopCodeDir is the Claude Code folder Desktop's Code tab runs on

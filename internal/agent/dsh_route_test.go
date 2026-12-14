@@ -102,8 +102,8 @@ func TestDshCustomProvider(t *testing.T) {
 	// in dsh's own store under the name that row gave it, which dsh reads
 	// over .env; the route names another
 	creds := filepath.Join(dir, ".credentials.yaml")
-	os.WriteFile(creds, []byte("version: 1\nrefs:\n  MAGPIE_API_KEY: sk-mine\n  "+dshKeyRef+": magpie\n"), 0o600)
-	if dshKeyRef == "MAGPIE_API_KEY" || a.Check() != "" {
+	os.WriteFile(creds, []byte("version: 1\nrefs:\n  BITTUNNEL_API_KEY: sk-mine\n  "+dshKeyRef+": magpie\n"), 0o600)
+	if dshKeyRef == "BITTUNNEL_API_KEY" || a.Check() != "" {
 		t.Fatalf("the route reads the key a DeepSeek key was saved under: %q", a.Check())
 	}
 	// one entered for the route itself goes over magpie's; it is reported
@@ -161,7 +161,7 @@ func TestDshMovesOffDeepSeekRow(t *testing.T) {
 	os.WriteFile(env, []byte("OTHER=1\nMAGPIE_API_KEY=magpie\n"), 0o600)
 	stash(map[string]string{dshStashKey(web, "llm-deepseek"): strings.TrimSuffix(userRow, "\n")})
 	old := "# Your patch layer for this dsh profile.\n" +
-		"- id: llm-deepseek # magpie\n  config:\n    apiKeyEnv: MAGPIE_API_KEY\n    baseURL: \"" + gatewayV1() + "\"\n    thinking: enabled\n    reasoningEffort: max\n    models:\n      - id: \"deepseek/pro\"\n        name: \"pro · DeepSeek\"\n" +
+		"- id: llm-deepseek # magpie\n  config:\n    apiKeyEnv: BITTUNNEL_API_KEY\n    baseURL: \"" + gatewayV1() + "\"\n    thinking: enabled\n    reasoningEffort: max\n    models:\n      - id: \"deepseek/pro\"\n        name: \"pro · DeepSeek\"\n" +
 		"- id: agent-default-model # magpie\n  config:\n    provider: deepseek-official\n    model: \"deepseek/pro\"\n"
 	os.WriteFile(web, []byte(old), 0o644)
 	a := dsh(home)
@@ -701,7 +701,7 @@ func TestDshServingRoundLeavesTheOldWiringToDshMove(t *testing.T) {
 	home, _, web := dshRouteHome(t)
 	_ = home
 	old := "# Your patch layer for this dsh profile.\n" +
-		"- id: llm-deepseek # magpie\n  config:\n    apiKeyEnv: MAGPIE_API_KEY\n    baseURL: \"" + gatewayV1() + "\"\n    thinking: enabled\n" +
+		"- id: llm-deepseek # magpie\n  config:\n    apiKeyEnv: BITTUNNEL_API_KEY\n    baseURL: \"" + gatewayV1() + "\"\n    thinking: enabled\n" +
 		"- id: agent-default-model # magpie\n  config:\n    provider: deepseek-official\n    model: \"deepseek/pro\"\n"
 	os.WriteFile(web, []byte(old), 0o644)
 

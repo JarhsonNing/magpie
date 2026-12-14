@@ -243,7 +243,7 @@ var (
 // inTest says Add writes nothing: in a test binary testenv isolated, a
 // write still going as a test ends would put masking/ back into its
 // temporary HOME (see the gateway's keepsRoutes).
-func inTest() bool { return os.Getenv("MAGPIE_TEST_SANDBOX") != "" && !ownTest }
+func inTest() bool { return os.Getenv("BITTUNNEL_TEST_SANDBOX") != "" && !ownTest }
 
 // ownTest is set by this package's tests, which read what they write.
 var ownTest = false

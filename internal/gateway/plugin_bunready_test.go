@@ -23,7 +23,7 @@ import (
 func TestPluginWhoseBunIsNotReadyFailsOver(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 
 	up := testenv.FakeVendor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func TestPluginWhoseBunIsNotReadyFailsOver(t *testing.T) {
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(stalled) })
 	t.Cleanup(plugin.BunReleaseForTest(srv.URL, 300*time.Millisecond))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	plugin.Restart()
 
 	s := New()

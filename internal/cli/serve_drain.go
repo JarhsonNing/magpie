@@ -18,10 +18,10 @@ import (
 // SIGTERM drains: GET / answers 503 at once (so `magpie healthcheck`, the
 // readiness probe, fails), the gateway keeps answering for a moment where
 // Kubernetes is still sending it requests, then stops accepting and gives
-// what is in flight the rest of MAGPIE_DRAIN to finish. Ctrl+C (SIGINT)
+// what is in flight the rest of BITTUNNEL_DRAIN to finish. Ctrl+C (SIGINT)
 // and SIGHUP still end it at once.
 
-// defaultDrain is MAGPIE_DRAIN unset in a Kubernetes pod: within its
+// defaultDrain is BITTUNNEL_DRAIN unset in a Kubernetes pod: within its
 // default 30s terminationGracePeriodSeconds, with room for the session
 // index and the plugin hosts after it. Elsewhere it is plainDrain:
 // `docker stop` and Compose kill after 10s, and a drain past that would
@@ -31,7 +31,7 @@ const (
 	plainDrain   = 7 * time.Second
 )
 
-// unsetDrain is the drain with MAGPIE_DRAIN unset (defaultDrain).
+// unsetDrain is the drain with BITTUNNEL_DRAIN unset (defaultDrain).
 func unsetDrain() time.Duration {
 	if os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
 		return defaultDrain
@@ -65,17 +65,17 @@ func drainOnSignal(g *gateway.Server, sig os.Signal) {
 		linger = min(kubeLinger, grace/2)
 	}
 	g.Drain(grace - linger)
-	log.Printf("magpie: SIGTERM, finishing the requests in flight (up to %s; MAGPIE_DRAIN sets it)", grace)
+	log.Printf("magpie: SIGTERM, finishing the requests in flight (up to %s; BITTUNNEL_DRAIN sets it)", grace)
 	if linger > 0 {
 		lingerSleep(linger)
 	}
 }
 
-// drainGrace is MAGPIE_DRAIN: seconds ("30") or a duration ("90s",
+// drainGrace is BITTUNNEL_DRAIN: seconds ("30") or a duration ("90s",
 // "2m"), unsetDrain when unset or unreadable, and "0" for the old 2s
 // end.
 func drainGrace() time.Duration {
-	v := strings.TrimSpace(os.Getenv("MAGPIE_DRAIN"))
+	v := strings.TrimSpace(os.Getenv("BITTUNNEL_DRAIN"))
 	if v == "" {
 		return unsetDrain()
 	}
@@ -85,6 +85,6 @@ func drainGrace() time.Duration {
 	if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 		return d
 	}
-	log.Printf("magpie: MAGPIE_DRAIN=%q is neither seconds nor a duration (30, 90s); draining for %s", v, unsetDrain())
+	log.Printf("magpie: BITTUNNEL_DRAIN=%q is neither seconds nor a duration (30, 90s); draining for %s", v, unsetDrain())
 	return unsetDrain()
 }

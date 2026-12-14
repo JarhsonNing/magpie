@@ -1,0 +1,17 @@
+.bt-embedded body {
+  padding: 0 !important;
+  --tabbar: 0px !important;
+}
+.bt-embedded :is(.top, #side, #wincap, #ptabs, #openMain, #quit, #more, #nav),
+.bt-agents .view:not(#view-agents),
+.bt-groups .view:not(#view-groups),
+.bt-usage .view:not(#view-usage),
+.bt-usage #usageToSet {
+  display: none !important;
+}
+.bt-agents .bt-agent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 16px 8px;
+}

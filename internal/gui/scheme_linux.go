@@ -53,19 +53,19 @@ func registerScheme() error {
 	data := dataHome()
 	iconErr := installIcon(data)
 	dir := filepath.Join(data, "applications")
-	path := filepath.Join(dir, "magpie.desktop")
+	path := filepath.Join(dir, "bittunnel.desktop")
 	entry := `[Desktop Entry]
 Type=Application
-Name=magpie
+Name=bittunnel
 Comment=Every agent's model. One place.
 Exec=` + exe + ` %u
-Icon=magpie
+Icon=bittunnel
 StartupWMClass=` + programName + `
 Categories=Development;Utility;
-MimeType=x-scheme-handler/magpie;
+MimeType=x-scheme-handler/bittunnel;
 Terminal=false
 `
-	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), "Exec="+exe+" %u") && strings.Contains(string(old), "x-scheme-handler/magpie") &&
+	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), "Exec="+exe+" %u") && strings.Contains(string(old), "x-scheme-handler/bittunnel") &&
 		strings.Contains(string(old), "\nStartupWMClass="+programName+"\n") {
 		return iconErr
 	}
@@ -76,14 +76,14 @@ Terminal=false
 		return err
 	}
 	_ = proc.Command("update-desktop-database", dir).Run()
-	return errors.Join(iconErr, proc.Command("xdg-mime", "default", "magpie.desktop", "x-scheme-handler/magpie").Run())
+	return errors.Join(iconErr, proc.Command("xdg-mime", "default", "bittunnel.desktop", "x-scheme-handler/bittunnel").Run())
 }
 
 // installIcon puts magpie's icon where the entry's Icon=magpie is looked
 // up, the user's hicolor theme, unless the same picture is there already.
 func installIcon(data string) error {
 	dir := filepath.Join(data, "icons", "hicolor", "256x256", "apps")
-	path := filepath.Join(dir, "magpie.png")
+	path := filepath.Join(dir, "bittunnel.png")
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, desktopIcon) {
 		return nil
 	}
@@ -110,7 +110,7 @@ func keepWebData() {
 		return
 	}
 	old := filepath.Base(exe)
-	if old == programName || old == "." || old == string(filepath.Separator) {
+	if !strings.HasPrefix(old, programName+"-") {
 		return
 	}
 	data := dataHome()

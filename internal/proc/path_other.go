@@ -413,7 +413,7 @@ func mergeShellEnv(paths []string, vars []map[string]string) (string, map[string
 // all (John on Discord, fish set with chsh: an agent fish's PATH has
 // wasn't found). Without an answer it is asked again as a login shell
 // only, which still reads config.fish, .zprofile and .bash_profile.
-// MAGPIE_SHELL_PROBE=1 is in its environment both times, for a profile to
+// BITTUNNEL_SHELL_PROBE=1 is in its environment both times, for a profile to
 // tell magpie's question from a terminal.
 func askShell(sh string) (string, map[string]string) {
 	for _, flags := range []string{"-ilc", "-lc"} {
@@ -432,14 +432,14 @@ func askShellAs(sh, flags string) (string, map[string]string) {
 }
 
 // askShellRaw is what sh run with flags and the command probe prints, as
-// askShell runs it: a probe of its own, MAGPIE_SHELL_PROBE=1, shellAsk
+// askShell runs it: a probe of its own, BITTUNNEL_SHELL_PROBE=1, shellAsk
 // at most.
 func askShellRaw(sh, flags, probe string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), shellAsk)
 	defer cancel()
 	cmd := ProbeContext(ctx, sh, flags, probe)
 	cmd.Stdin = nil
-	cmd.Env = append(os.Environ(), "MAGPIE_SHELL_PROBE=1")
+	cmd.Env = append(os.Environ(), "BITTUNNEL_SHELL_PROBE=1")
 	out, _ := cmd.Output()
 	return string(out)
 }

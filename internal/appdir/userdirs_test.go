@@ -211,7 +211,7 @@ func TestResolveMovedDownloadsKeepsData(t *testing.T) {
 	t.Cleanup(func() { userFolder = was })
 
 	exe := filepath.Join(moved, "magpie.exe")
-	data := filepath.Join(moved, "data")
+	data := filepath.Join(moved, "bittunnel-data")
 	for _, p := range []string{exe, filepath.Join(data, "report.json")} {
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {

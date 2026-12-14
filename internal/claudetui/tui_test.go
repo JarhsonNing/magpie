@@ -616,7 +616,7 @@ func fakeClaude(args []string) {
 			// Claude Code drawn again before a slow /usage's panel: its
 			// banner and folder, as ikunbots' read told them (v0.1.2738)
 			if after := os.Getenv("FAKE_USAGE_BANNER"); after != "" {
-				fmt.Print("\x1b[2J\x1b[H ▐▛███▜▌   Claude Code v2.1.316\r\n▝▜█████▛▘  Opus 4.8 · Claude Pro\r\n  ▘▘ ▝▝    /private/var/folders/3d/qhyx6qps/T/magpie-claude-work-501\r\n\r\n" +
+				fmt.Print("\x1b[2J\x1b[H ▐▛███▜▌   Claude Code v2.1.316\r\n▝▜█████▛▘  Opus 4.8 · Claude Pro\r\n  ▘▘ ▝▝    /private/var/folders/3d/qhyx6qps/T/bittunnel-claude-work-501\r\n\r\n" +
 					strings.Repeat("─", 80) + "\r\n❯ \r\n" + strings.Repeat("─", 80) + "\r\n")
 				ms, err := strconv.Atoi(after)
 				if err != nil {
@@ -1391,7 +1391,7 @@ func TestShimEndsAtItsCallersDeadline(t *testing.T) {
 		// FAKE_USAGE names no panel: nothing is drawn for /usage
 		{"no /usage panel", `{"type":"command","command":"/usage"}`, "hadn't drawn /usage's panel in the", "", []string{"FAKE_USAGE=" + filepath.Join(t.TempDir(), "none")}},
 		// the banner drawn again and no panel after it: never told as one
-		{"banner, no /usage panel", `{"type":"command","command":"/usage"}`, "hadn't drawn /usage's panel in the", "magpie-claude-work-501", []string{"FAKE_USAGE_BANNER=never"}},
+		{"banner, no /usage panel", `{"type":"command","command":"/usage"}`, "hadn't drawn /usage's panel in the", "bittunnel-claude-work-501", []string{"FAKE_USAGE_BANNER=never"}},
 		// Claude Code up only after the first deadline, as on a loaded
 		// machine: run again with more time, never failed for it
 		{"trust unanswered, slow to start", `{"type":"user","message":{"role":"user","content":"hello"}}`, "asked whether to trust " + wd + ", not answered in the", "trust this folder", []string{"FAKE_TRUST=deaf", TrustEnv + "=1", "FAKE_SLOW_START=3500ms"}},
@@ -1851,7 +1851,7 @@ func usagePanel200(t *testing.T, rows ...string) string {
 // panel draws no window, Anthropic leaving each out until the request that
 // starts it, at most the plan's credit. It was told as the panel's words,
 // and Claude Code's banner above them was the card's error ("Claude Code's
-// usage showed no usage figures: …magpie-claude-work…", koohoko5924,
+// usage showed no usage figures: …bittunnel-claude-work…", koohoko5924,
 // v0.1.3057). It is told as no window started.
 func TestShimReadsUsageWithNoWindow(t *testing.T) {
 	for name, rows := range map[string][]string{
@@ -1892,7 +1892,7 @@ func TestShimToldWhyUsageFailed(t *testing.T) {
 }
 
 func TestUsageWhy(t *testing.T) {
-	banner := "▐▛███▜▌ Claude Code v2.1.316 ▘▘ ▝▝ /private/var/folders/3d/x/T/magpie-claude-work-501 ──── ❯ /usage ──── "
+	banner := "▐▛███▜▌ Claude Code v2.1.316 ▘▘ ▝▝ /private/var/folders/3d/x/T/bittunnel-claude-work-501 ──── ❯ /usage ──── "
 	for screen, want := range map[string]string{
 		banner + "Settings Status Config Usage Stats Session Total cost: $0.0000 Usage: 0 input, 0 output, 0 cache read, 0 cache write Error: Failed to load usage data r to retry · Esc to cancel":            "Error: Failed to load usage data",
 		banner + "Settings Status Config Usage Stats Session Total cost: $1.20 Total code changes: 403 lines added, 2 lines removed Usage: 9 input, 0 output, 0 cache read, 0 cache write Loading usage data…": "Settings Status Config Usage Stats Session Loading usage data…",
@@ -1916,7 +1916,7 @@ func TestUsageNoWindow(t *testing.T) {
 		tab + "Refreshing…":                                               false,
 		tab + "Spend limit $50 Esc to cancel":                             false,
 		"Settings Usage /usage is only available for subscription plans.": false,
-		"▐▛███▜▌ Claude Code v2.1.316 /private/var/folders/3d/x/T/magpie-claude-work-501": false,
+		"▐▛███▜▌ Claude Code v2.1.316 /private/var/folders/3d/x/T/bittunnel-claude-work-501": false,
 	} {
 		if got := usageNoWindow(screen); got != want {
 			t.Errorf("usageNoWindow(%q) = %v, want %v", screen, got, want)
@@ -1946,7 +1946,7 @@ func TestUsageDrawn(t *testing.T) {
 		t.Fatal("2.1.316's panel isn't taken as drawn")
 	}
 	for screen, want := range map[string]bool{
-		"▐▛███▜▌ Claude Code v2.1.316 ▘▘ ▝▝ /private/var/folders/3d/x/T/magpie-claude-work-501 ──── ❯ ────": false,
+		"▐▛███▜▌ Claude Code v2.1.316 ▘▘ ▝▝ /private/var/folders/3d/x/T/bittunnel-claude-work-501 ──── ❯ ────": false,
 		"Settings Status Config Usage Stats Loading usage…":               false,
 		"Settings Usage /usage is only available for subscription plans.": true,
 	} {

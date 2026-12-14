@@ -31,7 +31,7 @@ func twoAccountPlugin(t *testing.T, ctx context.Context, first map[string]any) (
 	t.Helper()
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_GROK", "1")
 	t.Cleanup(plugin.Settle)
 	var mu sync.Mutex

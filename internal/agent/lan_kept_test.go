@@ -15,7 +15,7 @@ import (
 // every start of magpie runs (SyncCatalog), for every agent magpie writes
 // its models into; the sync still brings the models up to date.
 func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
@@ -112,7 +112,7 @@ func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
 // at; with two addresses gone, which went where can't be told.
 func TestKeptAwayOnlyWhatIsSure(t *testing.T) {
 	syncHome(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3591")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:3591")
 	dir := t.TempDir()
 	now := `{"p":{"baseUrl":"http://127.0.0.1:3591/v1","apiKey":"magpie"}}`
 	for _, c := range []struct{ name, was, want string }{
@@ -144,8 +144,8 @@ func TestKeptAwayOnlyWhatIsSure(t *testing.T) {
 	}
 	// Qwen Code writes its key on its own, before the models
 	p = filepath.Join(dir, "qwen.json")
-	os.WriteFile(p, []byte(`{"env":{"MAGPIE_QWEN_API_KEY":"nas-key"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`), 0o644)
-	if got := string(keeping().away(p, []byte(`{"env":{"MAGPIE_QWEN_API_KEY":"magpie"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`))); !strings.Contains(got, `"nas-key"`) {
+	os.WriteFile(p, []byte(`{"env":{"BITTUNNEL_QWEN_API_KEY":"nas-key"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`), 0o644)
+	if got := string(keeping().away(p, []byte(`{"env":{"BITTUNNEL_QWEN_API_KEY":"magpie"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`))); !strings.Contains(got, `"nas-key"`) {
 		t.Errorf("the key alone went back to magpie's: %s", got)
 	}
 	wsl.Lock()

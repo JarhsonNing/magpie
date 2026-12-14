@@ -13,7 +13,7 @@ import (
 
 // #969 (pan17): the DeepSeek Harness desktop app, wired through magpie, failed
 // every turn with `no credential for provider route "magpie"; its profile
-// resolves MAGPIE_GATEWAY_KEY, which is not set — store MAGPIE_GATEWAY_KEY
+// resolves BITTUNNEL_GATEWAY_KEY, which is not set — store BITTUNNEL_GATEWAY_KEY
 // through the credentials service (the web Models page writes it) or export
 // it` (MISSING_CREDENTIAL), while magpie said it was connected. The route was
 // in its profile; the key was in ~/.dsh/.env, which only dsh's product CLI
@@ -142,7 +142,7 @@ func TestDshStoreOfTheUsersOwn(t *testing.T) {
 }
 
 // #1419 (DannyJRu, dsh desktop 0.2.0-rc.2): dsh's own store held a
-// MAGPIE_GATEWAY_KEY this gateway refuses. Reconnect (Apply again, which sets
+// BITTUNNEL_GATEWAY_KEY this gateway refuses. Reconnect (Apply again, which sets
 // the model) said done and the row stayed red, telling the user to go and
 // remove it in dsh. A model picked here now puts magpie's key there, the one
 // it replaced stashed for Disconnect to put back; the sync still leaves it,

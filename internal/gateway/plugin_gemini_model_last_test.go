@@ -27,7 +27,7 @@ import (
 func TestPluginGeminiNeverAskedEndingWithModel(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 
 	var mu sync.Mutex

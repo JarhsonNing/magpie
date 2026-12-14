@@ -51,7 +51,7 @@ func standardOnlyWindows(five, week float64, fiveReset, weekReset time.Time, cor
 func TestPluginFactoryStandardOnlyCaps(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "factory")
 	t.Setenv("FAKE_GLM", "1") // glm-5.3, one of Droid Core's
 	windows := filepath.Join(t.TempDir(), "windows.json")

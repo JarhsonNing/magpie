@@ -20,7 +20,7 @@ import (
 func TestPluginCheckinTellsSignInState(t *testing.T) {
 	bun := testenv.Bun(t)
 	home := claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_CHECKIN", filepath.Join(home, "presses"))
 	t.Cleanup(plugin.Settle)
 	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755); err != nil {

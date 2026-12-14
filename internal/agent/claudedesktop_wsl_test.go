@@ -30,7 +30,7 @@ func TestDesktopKeyServedFromWSL(t *testing.T) {
 	desktopdir.OS = "windows"
 	t.Cleanup(func() { desktopdir.OS = old })
 	home, _ := desktopSandbox(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	p := desktopPathsOf(desktopDirs("windows", home, os.Getenv))
 	_, wslNet, _ := net.ParseCIDR("172.17.32.1/20")
 	wslNet.IP = net.ParseIP("172.17.32.1")
@@ -101,7 +101,7 @@ func TestDesktopKeyOffWindows(t *testing.T) {
 	desktopdir.OS = "darwin"
 	t.Cleanup(func() { desktopdir.OS = old })
 	desktopSandbox(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	if k := desktopKey(gateway.URL()); k != gateway.TokenFor("claude-desktop") {
 		t.Errorf("key %q", k)
 	}

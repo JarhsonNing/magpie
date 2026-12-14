@@ -11,8 +11,8 @@ import (
 
 func TestPluginsPageListsLocalReadersWithoutStartingHost(t *testing.T) {
 	cfg := pluginsSandbox(t)
-	t.Setenv("MAGPIE_BUN", "")
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_BUN", "")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	plugin.UseCached([]plugin.Provider{})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	if plugin.HasBun() {

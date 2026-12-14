@@ -298,7 +298,7 @@ type Settings struct {
 	// (a redeploy webhook's path is its key): the Settings page is told
 	// only the address's host and that a token is set, neither is logged,
 	// and both are this computer's own (KeepOwn), never in a backup or a
-	// sync. MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN stand in for
+	// sync. BITTUNNEL_UPDATE_HOOK and BITTUNNEL_UPDATE_HOOK_TOKEN stand in for
 	// them when the address is unset (update.UpdateHook).
 	UpdateHook      string `json:"updateHook,omitempty"`
 	UpdateHookToken string `json:"updateHookToken,omitempty"`
@@ -413,7 +413,7 @@ type Settings struct {
 	// AllowIPs are the addresses (IPs and CIDR ranges) other computers may
 	// reach the gateway from at all (lc on Discord); any other is refused
 	// 403 even with a gateway key. None: every address, as before. This
-	// computer is always let in. MAGPIE_ALLOW_IPS, where set, is used in
+	// computer is always let in. BITTUNNEL_ALLOW_IPS, where set, is used in
 	// its place (gateway.AllowIPs). This computer's own (KeepOwn), as LAN
 	// is: the addresses are of the network this computer is on.
 	AllowIPs []string `json:"allowIPs,omitempty"`
@@ -473,11 +473,11 @@ type Settings struct {
 	MCPTelemetry bool `json:"mcpTelemetry,omitempty"`
 	// Name is what this magpie is called, said in its web page's browser
 	// tab as "<name> · magpie", to tell several deployed ones apart
-	// (starballl on X). "" is MAGPIE_NAME, else none (InstanceName). This
+	// (starballl on X). "" is BITTUNNEL_NAME, else none (InstanceName). This
 	// computer's own (KeepOwn): each magpie is named on its own.
 	Name string `json:"name,omitempty"`
 	// Port is the gateway's port on this computer, 0 for DefaultPort.
-	// MAGPIE_ADDR, where it is set, comes first (GatewayAddr).
+	// BITTUNNEL_ADDR, where it is set, comes first (GatewayAddr).
 	Port int `json:"port,omitempty"`
 	// LANKeyID remembers the default named key created when sharing is enabled.
 	LANKeyID string `json:"lanKeyId,omitempty"`
@@ -2931,9 +2931,9 @@ func CheckProxy(p string) error {
 	return nil
 }
 
-// DefaultPort is the gateway's port unless Settings or MAGPIE_ADDR say
+// DefaultPort is the gateway's port unless Settings or BITTUNNEL_ADDR say
 // another.
-const DefaultPort = 3425
+const DefaultPort = 3525
 
 // CheckPort says what is wrong with a port for the gateway: one from 1024
 // to 65535 (below that a system wants an administrator to listen on it),
@@ -2945,17 +2945,17 @@ func CheckPort(p int) error {
 	return nil
 }
 
-// GatewayAddr is where the gateway listens: MAGPIE_ADDR when it is set,
+// GatewayAddr is where the gateway listens: BITTUNNEL_ADDR when it is set,
 // else the port Settings has, on loopback (Magic_zero on Discord: 3425 was
 // taken, and a port of one's own is easier to tell apart).
 func GatewayAddr() string {
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
+	if a := os.Getenv("BITTUNNEL_ADDR"); a != "" {
 		return a
 	}
 	return SavedAddr()
 }
 
-// SavedAddr is GatewayAddr with MAGPIE_ADDR left aside: the address of the
+// SavedAddr is GatewayAddr with BITTUNNEL_ADDR left aside: the address of the
 // magpie whose settings these are, which one the variable moves (magpie-dev,
 // a sandbox) runs beside.
 func SavedAddr() string { return SavedAddrOf(Shared()) }

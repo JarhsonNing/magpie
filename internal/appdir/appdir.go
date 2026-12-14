@@ -3,8 +3,8 @@
 //
 // Installed, that is ~/.config/magpie ($XDG_CONFIG_HOME/magpie) for what
 // magpie keeps and ~/.cache/magpie ($XDG_CACHE_HOME/magpie) for what it
-// can fetch again, as it always was. Portable, when a folder named "data"
-// (or a file named ".portable") sits beside magpie, everything magpie
+// can fetch again, as it always was. Portable, when a folder named "bittunnel-data"
+// (or a file named ".bittunnel-portable") sits beside magpie, everything magpie
 // keeps goes into that data folder, its caches into data/cache and the
 // Windows webview's profile into data/webview2 (no Start-menu shortcut or
 // App Paths entry is made either), and
@@ -28,7 +28,7 @@
 // A data folder in a folder every app or download shares (/Applications on
 // a Mac; the home folder, Downloads, Desktop and Documents everywhere) is
 // taken for magpie's own only when it already holds magpie's files and the
-// installed folder doesn't, or with a ".portable" marker: a "data" folder
+// installed folder doesn't, or with a ".bittunnel-portable" marker: a "bittunnel-data" folder
 // there is as likely another app's or the user's own. Taking one showed a
 // user who had never asked for portable an empty magpie (#989), and wrote
 // magpie's files into a Downloads\data folder a Windows user's archiver
@@ -61,10 +61,10 @@ const (
 	AppName = "bittunnel"
 	// DataName is the folder beside magpie that makes it portable and
 	// holds its files.
-	DataName = "data"
+	DataName = "bittunnel-data"
 	// MarkerName is a file beside magpie that makes it portable too, its
 	// files then going into a data folder made beside it.
-	MarkerName = ".portable"
+	MarkerName = ".bittunnel-portable"
 )
 
 var (
@@ -83,7 +83,7 @@ func Portable() string {
 		portable = Resolve(exe)
 		if portable == "" {
 			if data := Passed(exe); data != "" {
-				log.Printf("appdir: %s is beside magpie but not taken for its portable data: it is in a shared folder and %s has magpie's files too; a .portable file beside magpie makes it portable", data, installed())
+				log.Printf("appdir: %s is beside magpie but not taken for its portable data: it is in a shared folder and %s has magpie's files too; a .bittunnel-portable file beside magpie makes it portable", data, installed())
 			}
 		}
 	})
@@ -138,7 +138,7 @@ func Passed(exe string) string {
 // is as likely another app's or the user's own, and either data holds none
 // of magpie's files or the installed folder holds them too. One who keeps
 // magpie portable there has its files in data and never ran it installed,
-// and keeps it portable; a ".portable" marker beside it makes it portable
+// and keeps it portable; a ".bittunnel-portable" marker beside it makes it portable
 // whatever is there.
 //
 // A data folder in the place the system keeps a user folder moved off home
@@ -340,31 +340,19 @@ func logsOn(goos string) string {
 	return filepath.Join(mustHome(), ".local", "state", AppName)
 }
 
-// WebView is the folder the Windows webview (WebView2) keeps its profile
-// in — its cache, cookies and the pages' storage — or "" for its own
-// default. Installed, that default is %APPDATA%\<exe name>, as it always
-// was, so nothing kept there is lost; portable, it is data\webview2, so a
-// portable magpie leaves no magpie.exe folder in the user's AppData (#508).
-// A Windows magpie installed from a download under another name
-// (update.Settle) keeps the profile it had there: the WebViewNote beside
-// it names that folder.
 func WebView() string {
-	if p := Portable(); p != "" {
-		return filepath.Join(p, "webview2")
+	if dir := Portable(); dir != "" {
+		return filepath.Join(dir, "webview2")
 	}
 	if runtime.GOOS != "windows" {
 		return ""
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return noted(filepath.Join(filepath.Dir(exe), WebViewNote))
+	return filepath.Join(Config(), "webview2")
 }
 
 // WebViewNote is the file beside an installed Windows magpie naming the
 // webview profile it keeps, the one it had where it was downloaded.
-const WebViewNote = "webview-profile"
+const WebViewNote = "bittunnel-webview-profile"
 
 // noted is the absolute folder the note at path names, "" when there is
 // no such note.

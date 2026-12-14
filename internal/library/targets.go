@@ -767,7 +767,7 @@ func targetOf(a *agent.Agent) *Target {
 	case "zed":
 		// Zed reads its MCP servers from context_servers in the settings.json
 		// magpie sets its model in (~/.config/zed, $XDG_CONFIG_HOME/zed,
-		// %APPDATA%\Zed or $MAGPIE_ZED_CONFIG_DIR: agent.zed), and reloads
+		// %APPDATA%\Zed or $BITTUNNEL_ZED_CONFIG_DIR: agent.zed), and reloads
 		// the file as it changes (crates/settings_content/src/project.rs
 		// ProjectSettingsContent.context_servers, zed-industries/zed
 		// 2c99f547; lc on Discord)

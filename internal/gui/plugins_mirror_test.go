@@ -16,7 +16,7 @@ import (
 func TestPluginsMirrorSwitch(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	mux := http.NewServeMux()
 	pluginRoutes(mux, nil)
 	do := func(method, path, body string) map[string]any {

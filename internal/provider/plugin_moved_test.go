@@ -21,7 +21,7 @@ import (
 func movedPlugin(t *testing.T, id string, auths map[string]map[string]any) {
 	t.Helper()
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "opencode-" + id + "-auth"
 	write := func(name string, v any) {
 		t.Helper()
@@ -174,7 +174,7 @@ func TestAllLoginsMoved(t *testing.T) {
 func TestMovedSignInAsBuiltIn(t *testing.T) {
 	bun := testenv.Bun(t)
 	home := claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

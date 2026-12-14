@@ -21,7 +21,7 @@ func record() string {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".config")
 	}
-	return filepath.Join(dir, "autostart", "magpie.desktop")
+	return filepath.Join(dir, "autostart", "bittunnel.desktop")
 }
 
 // systemRecords are the system's entries of the same name, one in each
@@ -47,7 +47,7 @@ func systemRecords() []string {
 		if fi, err := os.Stat(dir); err == nil && ownErr == nil && os.SameFile(fi, own) {
 			continue
 		}
-		out = append(out, filepath.Join(dir, "magpie.desktop"))
+		out = append(out, filepath.Join(dir, "bittunnel.desktop"))
 	}
 	return out
 }
@@ -168,7 +168,7 @@ func enable(exe string) error {
 	}
 	// the Exec key's quoting: in double quotes, \ " ` $ escaped
 	q := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`).Replace(exe)
-	return writeRecord("[Desktop Entry]\nType=Application\nName=magpie\nComment=one place to pick every agent's model\n" +
+	return writeRecord("[Desktop Entry]\nType=Application\nName=bittunnel\nComment=one place to pick every agent's model\n" +
 		"Exec=\"" + q + "\" " + Arg + "\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
 }
 
@@ -195,7 +195,7 @@ func disable() error {
 // find, such as a store path collected since; MATE's passes over one with
 // no Exec. true is on every system, and COSMIC's session without systemd,
 // which reads no Hidden, starts it in magpie's place.
-const hiddenEntry = "[Desktop Entry]\nType=Application\nName=magpie\nExec=true\nHidden=true\n"
+const hiddenEntry = "[Desktop Entry]\nType=Application\nName=bittunnel\nExec=true\nHidden=true\n"
 
 // writeRecord writes the user's entry where the desktop reads it. A link
 // there (to magpie's launcher, the usual way to have an app open at

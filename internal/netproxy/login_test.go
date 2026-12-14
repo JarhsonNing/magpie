@@ -180,9 +180,9 @@ func assertHidden(t *testing.T) {
 
 // Bun, which the plugin host's fetches and Claude Code run on, signs in
 // to an HTTP proxy with the same login: it decodes the userinfo as Go
-// does. Run when a bun is at hand ($MAGPIE_BUN or on PATH).
+// does. Run when a bun is at hand ($BITTUNNEL_BUN or on PATH).
 func TestBunProxyLoginWithReservedCharacters(t *testing.T) {
-	bun := os.Getenv("MAGPIE_BUN")
+	bun := os.Getenv("BITTUNNEL_BUN")
 	if bun == "" {
 		bun, _ = exec.LookPath("bun")
 	}

@@ -2,7 +2,11 @@
 // scripts after app.js are all there, so the first page shown has its
 // code (the Usage page's is a plugin's, run after app.js).
 // the plugins' pages wired up (kernel.js), before the first is shown
-magpie.start();
+if (!embeddedView) magpie.start();
+else if (embeddedView !== "agents") {
+  magpie.call("routing", "mount");
+  magpie.call(embeddedView, "mount");
+}
 navHides(); // the pages built-in plugins switched off have, from boot.js
 // The window opens on the page the reader last left, as a Mac app comes back
 // as it was (molvqingtai, lc on Discord): a page asked for (?view=, a link
@@ -19,10 +23,16 @@ function keptView() {
   // one gateway mode leaves out, show() makes Providers; one left out of the sidebar isn't reopened
   return OPEN_VIEWS.includes(v) && !navMine().includes(v) ? v : "";
 }
-const firstView = mode === "window" ? keptView() || (navMine().includes("agents") || gatewayMode ? "providers" : "") : "";
+const firstView = embeddedView || (mode === "window" ? keptView() || (navMine().includes("agents") || gatewayMode ? "providers" : "") : "");
 // from the tray panel's More in Plugins (q): Discover, once show() picked the tab (#3579)
 if (OPEN_VIEWS.includes(firstView)) show(firstView).then(() => view === "plugins" && params.has("q") && window.pluginQuery?.(params.get("q")));
 else if (mode === "window" && !gatewayMode && !sideNav()) slide($("#nav"), "nav");
 // in gateway mode the first page is Providers, Agents' tab gone unless none is here
 if (gatewayMode) setGatewayMode(true, gatewayWhy);
+if (embeddedView === "agents") {
+  const bar = document.createElement("div");
+  bar.className = "bt-agent-bar";
+  bar.append(el("strong", "", t("Agents")), $("#sync"));
+  $("#view-agents").before(bar);
+}
 load();

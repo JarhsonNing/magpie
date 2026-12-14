@@ -37,7 +37,7 @@ func serveRegistry(t *testing.T, down *bool) {
 		w.Write([]byte(testRegistry))
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_PLUGIN_MARKET", srv.URL)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", srv.URL)
 	forgetMarket := func() { marketMu.Lock(); marketList, marketErr = nil, nil; marketMu.Unlock() }
 	forgetMarket()
 	t.Cleanup(forgetMarket)

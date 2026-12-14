@@ -388,11 +388,11 @@ func selfCommand(s *Server) {
 	if exe, err := selfExe(); err == nil {
 		s.Command = exe
 	}
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
+	if a := os.Getenv("BITTUNNEL_ADDR"); a != "" {
 		if s.Env == nil {
 			s.Env = map[string]string{}
 		}
-		s.Env["MAGPIE_ADDR"] = a
+		s.Env["BITTUNNEL_ADDR"] = a
 	}
 }
 

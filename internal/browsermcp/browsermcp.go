@@ -236,7 +236,7 @@ func serveSessions(in io.Reader, out io.Writer, base string) error {
 }
 
 func gatewayBase() string {
-	base := strings.TrimRight(os.Getenv("MAGPIE_GATEWAY"), "/")
+	base := strings.TrimRight(os.Getenv("BITTUNNEL_GATEWAY"), "/")
 	if base == "" {
 		base = gateway.URL()
 	}
@@ -464,10 +464,10 @@ func (s *bridge) pass(m message, body []byte) {
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json")
-	// A non-loopback MAGPIE_ADDR requires the LAN sharing key, just like an
+	// A non-loopback BITTUNNEL_ADDR requires the LAN sharing key, just like an
 	// agent wired to that address. The built-in token is accepted only on
 	// loopback and made every stdio MCP call fail with 401 otherwise. Only
-	// this computer's own gateway gets the key: MAGPIE_GATEWAY naming
+	// this computer's own gateway gets the key: BITTUNNEL_GATEWAY naming
 	// another computer is never handed it (agent.ClientKeyAt)
 	r.Header.Set("Authorization", "Bearer "+agent.ClientKeyAt(s.base))
 	if s.session != "" {

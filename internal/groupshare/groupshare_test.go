@@ -37,7 +37,7 @@ func newSite(t *testing.T) *site {
 	s := &site{groups: map[string]map[string]any{}, bodies: map[string][]byte{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", s.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", s.URL)
 	return s
 }
 
@@ -298,14 +298,14 @@ func TestReportQuietWithNothingImported(t *testing.T) {
 // A test names no site, and with none nothing goes anywhere.
 func TestNoSiteSharesNothing(t *testing.T) {
 	home(t)
-	t.Setenv("MAGPIE_SHARE_SITE", "")
+	t.Setenv("BITTUNNEL_SHARE_SITE", "")
 	if _, err := Publish(context.Background(), "mine", Meta{Title: "x"}); err != ErrOff {
 		t.Errorf("err = %v, want ErrOff", err)
 	}
 }
 
 func TestLinkID(t *testing.T) {
-	t.Setenv("MAGPIE_SHARE_SITE", "http://127.0.0.1:9")
+	t.Setenv("BITTUNNEL_SHARE_SITE", "http://127.0.0.1:9")
 	const id = "abcdefgh2345"
 	for in, want := range map[string]string{
 		id:                                         id,

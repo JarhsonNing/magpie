@@ -1366,6 +1366,26 @@ var AllBuilt atomic.Int64
 // by when it was asked, not by when the request that asked began (#2965).
 var AllBuiltAt atomic.Int64
 
+var ManagedID func() string
+var ValidateManaged func(*Provider) error
+var ManagedSubscriptions func() map[string]string
+
+func managedSubscriptions() []Provider {
+	if ManagedSubscriptions == nil {
+		return nil
+	}
+	selected := ManagedSubscriptions()
+	var out []Provider
+	for _, id := range []string{"codex", "claude"} {
+		if user := selected[id]; user != "" {
+			if account, ok := LocalSubscription(id); ok && account.Account.User == user {
+				out = append(out, account)
+			}
+		}
+	}
+	return out
+}
+
 func allProviders() []Provider {
 	AllBuilt.Add(1)
 	AllBuiltAt.Store(time.Now().UnixNano())
@@ -1373,6 +1393,12 @@ func allProviders() []Provider {
 	// the kept list is every build's: a list of this build's own, which
 	// the accounts are added to and ordered
 	out, picks := slices.Clone(own.own), own.picks
+	if ManagedID != nil {
+		if id := ManagedID(); id != "" {
+			out = slices.DeleteFunc(out, func(item Provider) bool { return item.ID != id })
+			return append(out, managedSubscriptions()...)
+		}
+	}
 	if own.timed {
 		// a key whose timed stop is over is on again for every reader at
 		// once, before the next write keeps it so (key_off_until.go)
@@ -1731,6 +1757,11 @@ func Save(p Provider) error { return save(p, false) }
 func SavePicks(p Provider) error { return save(p, true) }
 
 func save(p Provider, picked bool) error {
+	if ValidateManaged != nil {
+		if err := ValidateManaged(&p); err != nil {
+			return err
+		}
+	}
 	// a key given a Vertex AI provider is refused here, before normalize
 	// drops it: it would never be sent
 	if p.IsVertex() && len(p.Keys) > 0 {

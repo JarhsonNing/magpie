@@ -1,5 +1,5 @@
 // Package btauth manages BitTunnel's mandatory New API sign-in, automatic
-// "magpie" API key provisioning, built-in provider synchronization, and
+// "bittunnel" API key provisioning, built-in provider synchronization, and
 // dashboard overview/log queries against model.bittunnel.cc.
 package btauth
 
@@ -24,10 +24,10 @@ const (
 	// ProviderName is the display name of the managed BitTunnel provider.
 	ProviderName = "BitTunnel"
 	// TokenName is the single API key name reused or created in New API.
-	TokenName = "magpie"
+	TokenName = "bittunnel"
 
 	authFile    = "bittunnel-auth.json"
-	sandboxEnv  = "MAGPIE_TEST_SANDBOX"
+	sandboxEnv  = "BITTUNNEL_TEST_SANDBOX"
 	requiredEnv = "BITTUNNEL_AUTH_REQUIRED"
 	baseURLEnv  = "BITTUNNEL_API_BASE"
 )
@@ -37,17 +37,21 @@ var ErrAuthRequired = errors.New("请先登录 BitTunnel 账号后再使用")
 
 // Session holds the persisted credentials for the signed-in New API account.
 type Session struct {
-	BaseURL     string    `json:"baseURL"`
-	UserID      int       `json:"userID"`
-	Username    string    `json:"username"`
-	DisplayName string    `json:"displayName,omitempty"`
-	Email       string    `json:"email,omitempty"`
-	Group       string    `json:"group,omitempty"`
-	AccessToken string    `json:"accessToken,omitempty"`
-	Cookie      string    `json:"cookie,omitempty"`
-	APIKey      string    `json:"apiKey"`
-	TokenID     int       `json:"tokenId,omitempty"`
-	SignedInAt  time.Time `json:"signedInAt"`
+	BaseURL            string            `json:"baseURL"`
+	UserID             int               `json:"userID"`
+	Username           string            `json:"username"`
+	DisplayName        string            `json:"displayName,omitempty"`
+	Email              string            `json:"email,omitempty"`
+	Group              string            `json:"group,omitempty"`
+	AccessToken        string            `json:"accessToken,omitempty"`
+	SessionID          string            `json:"sessionID,omitempty"`
+	AccessExpiresAt    int64             `json:"accessExpiresAt,omitempty"`
+	RefreshToken       string            `json:"refreshToken,omitempty"`
+	Cookie             string            `json:"cookie,omitempty"`
+	APIKey             string            `json:"apiKey"`
+	TokenID            int               `json:"tokenId,omitempty"`
+	SignedInAt         time.Time         `json:"signedInAt"`
+	LocalSubscriptions map[string]string `json:"localSubscriptions,omitempty"`
 }
 
 // State describes the current authentication status exposed to the UI and CLI.
@@ -72,7 +76,7 @@ func BaseURL() string {
 
 // Required reports whether BitTunnel login gating is active.
 // Real runs always require sign-in; existing upstream unit tests under
-// MAGPIE_TEST_SANDBOX bypass it unless BITTUNNEL_AUTH_REQUIRED=1 is set.
+// BITTUNNEL_TEST_SANDBOX bypass it unless BITTUNNEL_AUTH_REQUIRED=1 is set.
 func Required() bool {
 	if v := strings.TrimSpace(os.Getenv(requiredEnv)); v != "" {
 		return v != "0" && !strings.EqualFold(v, "false")

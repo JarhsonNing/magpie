@@ -20,7 +20,7 @@ import (
 func TestPluginSignInTakesAPastedCallback(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_LOOPBACK", "1")
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -122,7 +122,7 @@ func TestLoopbackPorts(t *testing.T) {
 func TestPluginSignInTakesAPastedKey(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_LOOPBACK", "1")
 	t.Setenv("FAKE_ID", CommandCodePlanID)
 	t.Cleanup(plugin.Settle)

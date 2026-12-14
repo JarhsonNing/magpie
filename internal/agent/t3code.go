@@ -34,7 +34,7 @@ package agent
 // codex instance whose launchArgs, which T3 passes to `codex app-server`
 // and `codex exec` (codexLaunchArgs.ts), are Codex's own -c overrides
 // making magpie its model provider and magpie's model catalog for T3
-// (magpie-codex-models.json beside settings.json) its catalog, so T3's
+// (bittunnel-codex-models.json beside settings.json) its catalog, so T3's
 // picker lists every magpie model under it from Codex's model/list. The
 // user's ~/.codex config.toml isn't written: the overrides are this
 // instance's alone, and T3's own Codex stays as it is. It is written with
@@ -471,7 +471,7 @@ func t3Capabilities(id string, efforts []string) map[string]any {
 // t3CodexCatalog is the model catalog of magpie's Codex instance in T3
 // Code, beside its settings.json at path.
 func t3CodexCatalog(path string) string {
-	return filepath.Join(filepath.Dir(path), "magpie-codex-models.json")
+	return filepath.Join(filepath.Dir(path), "bittunnel-codex-models.json")
 }
 
 // t3TOML is s as a TOML basic string: JSON's quoting, which TOML reads

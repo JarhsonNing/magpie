@@ -30,7 +30,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `magpie web` serves the window's page to a browser, for a computer that
+// `BitTunnel web` serves the window's page to a browser, for a computer that
 // can't show the app — no desktop, WSL, a server reached over SSH — with
 // the gateway beside it as the app has. What is the desktop's (the panel,
 // the tray, the Dock) does nothing there; a folder is named, not opened.
@@ -48,14 +48,14 @@ func (webHost) TintPanel([4]uint8, int) bool     { return false }
 func (webHost) TintTitleBar([4]uint8, bool) bool { return false }
 func (webHost) SetTextSize(int)                  {} // the browser zooms its own tab
 func (webHost) OpenFolder(path string) error {
-	return errors.New("in the browser magpie can't open folders: it is " + tilde(path))
+	return errors.New("in the browser BitTunnel can't open folders: it is " + tilde(path))
 }
 func (webHost) ChooseFolder(string) (string, error) {
-	return "", errors.New("in the browser magpie can't show a folder picker: type the folder's path")
+	return "", errors.New("in the browser BitTunnel can't show a folder picker: type the folder's path")
 }
 
 // openOnHost opens an app's import link (cindy://, lody://, ...) on this
-// computer, the one magpie runs on: the apps' databases it reads for "added"
+// computer, the one BitTunnel runs on: the apps' databases it reads for "added"
 // are here, so the link must open here and not in the browser that views the
 // page, which may be another machine's (Jealousy_Du on X). A web page's own
 // https links stay the page's to open. Tests stand in for the system.
@@ -66,8 +66,8 @@ var openOnHost = func(u string) error {
 	return proc.OpenBrowser(u)
 }
 
-// Web is a started `magpie web`: its address and the link that signs a
-// browser in, and with MAGPIE_WEB_SIGN_IN=lazycat the box's address its
+// Web is a started `BitTunnel web`: its address and the link that signs a
+// browser in, and with BITTUNNEL_WEB_SIGN_IN=lazycat the box's address its
 // administrators open the page at, signed in to the box (BoxLink).
 type Web struct {
 	Addr, Link, BoxLink string
@@ -82,14 +82,14 @@ var webReexec atomic.Bool
 
 // webRunKey hands a run's own key to the version it restarts into, so the
 // browser's cookie still opens the page (#111).
-const webRunKey = "MAGPIE_WEB_RUNKEY"
+const webRunKey = "BITTUNNEL_WEB_RUNKEY"
 
 // StartWeb serves the page on addr (host:port), as the given version of
-// magpie, which keeps itself up to date as the app does. Every request needs the
+// BitTunnel, which keeps itself up to date as the app does. Every request needs the
 // key the link carries, taken once into a cookie other sites' pages can't
 // send with a POST (every change is one), so neither a page elsewhere nor
 // anyone else on the network reaches the settings and keys behind it. On a
-// LazyCat box, MAGPIE_WEB_SIGN_IN=lazycat lets the box's administrators in
+// LazyCat box, BITTUNNEL_WEB_SIGN_IN=lazycat lets the box's administrators in
 // without it, signed in to the box (webBoxSignIn).
 func StartWeb(addr, version string) (*Web, error) {
 	Version = version
@@ -105,9 +105,9 @@ func StartWeb(addr, version string) (*Web, error) {
 		return nil, err
 	}
 	// where a browser turned away finds the key
-	where := "the k= in the link magpie printed when it started (docker logs shows it for a container, magpie daemon web for the service)"
+	where := "the k= in the link BitTunnel printed when it started (docker logs shows it for a container, bittunnel daemon web for the service)"
 	if fixed {
-		where += ", or MAGPIE_WEB_KEY"
+		where += ", or BITTUNNEL_WEB_KEY"
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -147,7 +147,7 @@ func StartWeb(addr, version string) (*Web, error) {
 		ReadHeaderTimeout: 30 * time.Second,
 	}
 	go w.srv.Serve(ln)
-	// Settings' AutoRestart: magpie web runs on as the new version (#2096)
+	// Settings' AutoRestart: BitTunnel web runs on as the new version (#2096)
 	updates.autoRestart = func() bool {
 		if restartInto(true, false, "", true) {
 			quit()
@@ -155,7 +155,7 @@ func StartWeb(addr, version string) (*Web, error) {
 		}
 		return false
 	}
-	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+	if os.Getenv("BITTUNNEL_UPDATE_FEED") != "" {
 		updates.start()
 		news.start()
 	}
@@ -163,7 +163,7 @@ func StartWeb(addr, version string) (*Web, error) {
 }
 
 // ServesGateway says whether this process serves the gateway, which it
-// doesn't while another magpie (the service, the app, magpie serve) has
+// doesn't while another BitTunnel (the service, the app, BitTunnel serve) has
 // it: the page then shows that one's settings and accounts, read from the
 // same files, and this one takes the gateway up once that one is gone.
 func (w *Web) ServesGateway() bool { return served.Load() != nil }
@@ -215,32 +215,32 @@ func (w *Web) Close() {
 }
 
 // ServedGateway is the gateway this process serves, nil while another
-// magpie has it.
+// BitTunnel has it.
 func ServedGateway() *gateway.Server { return served.Load() }
 
-// webKeyMin is the shortest MAGPIE_WEB_KEY taken: it is all that stands
+// webKeyMin is the shortest BITTUNNEL_WEB_KEY taken: it is all that stands
 // between the network and the keys behind the page.
 const webKeyMin = 16
 
 // webCookieAge is how long a browser keeps the sign-in cookie (the most
 // Chrome allows), a run's own key's too: a cookie that went with the
 // browser session turned a browser away after it was closed, or a phone
-// dropped it, while magpie web ran on with the same key (jenryai on X),
+// dropped it, while BitTunnel web ran on with the same key (jenryai on X),
 // and the key was back in the start-up log. A cookie that outlives its
-// run holds a key no magpie takes any more.
+// run holds a key no BitTunnel takes any more.
 const webCookieAge = 400 * 24 * time.Hour
 
 // webKey is the key the link carries: a new one each run, unless
-// MAGPIE_WEB_KEY names one — for a page kept running as a service, which
+// BITTUNNEL_WEB_KEY names one — for a page kept running as a service, which
 // browsers then stay signed in to across restarts. fixed says which.
 func webKey() (key string, fixed bool, err error) {
 	if k := os.Getenv(webRunKey); k != "" {
 		os.Unsetenv(webRunKey) // the run's alone, not its children's
-		if len(k) == 32 && strings.Trim(k, "0123456789abcdef") == "" && os.Getenv("MAGPIE_WEB_KEY") == "" {
+		if len(k) == 32 && strings.Trim(k, "0123456789abcdef") == "" && os.Getenv("BITTUNNEL_WEB_KEY") == "" {
 			return k, false, nil
 		}
 	}
-	if k := os.Getenv("MAGPIE_WEB_KEY"); k != "" {
+	if k := os.Getenv("BITTUNNEL_WEB_KEY"); k != "" {
 		if err := CheckWebKey(k); err != nil {
 			return "", false, err
 		}
@@ -256,16 +256,16 @@ func NewWebKey() string {
 	return hex.EncodeToString(b)
 }
 
-// CheckWebKey says what is wrong with k as a MAGPIE_WEB_KEY, nil when
+// CheckWebKey says what is wrong with k as a BITTUNNEL_WEB_KEY, nil when
 // nothing is.
 func CheckWebKey(k string) error {
 	if len(k) < webKeyMin {
-		return fmt.Errorf("MAGPIE_WEB_KEY is %d characters; it needs at least %d", len(k), webKeyMin)
+		return fmt.Errorf("BITTUNNEL_WEB_KEY is %d characters; it needs at least %d", len(k), webKeyMin)
 	}
 	// a cookie can't hold a space, ; " \ or a comma: the browser would
 	// be sent one that isn't the key, and turned away
 	if strings.Trim(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~") != "" {
-		return errors.New("MAGPIE_WEB_KEY takes letters, digits and - . _ ~ only (openssl rand -hex 16 makes one)")
+		return errors.New("BITTUNNEL_WEB_KEY takes letters, digits and - . _ ~ only (openssl rand -hex 16 makes one)")
 	}
 	return nil
 }
@@ -279,7 +279,7 @@ func CheckWebKey(k string) error {
 // link), so a bookmark doesn't send anyone back to the start-up log.
 func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.Handler {
 	if where == "" {
-		where = "the k= in the link magpie printed when it started"
+		where = "the k= in the link BitTunnel printed when it started"
 	}
 	same := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(key)) == 1 }
 	setCookie := func(rw http.ResponseWriter, r *http.Request) {
@@ -316,7 +316,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			if !same(r.URL.Query().Get("k")) {
 				// a browser gets the form, as without a key: a bare line
 				// of text read as a broken page (jenryai on X)
-				why := "This link's key is not this magpie web's: the key changed since the link was made, or the link is another magpie's."
+				why := "This link's key is not this BitTunnel web's: the key changed since the link was made, or the link is another BitTunnel's."
 				if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
 					webTurnedAwayAt(rw, r, u.RequestURI(), why, where, pk)
 					return
@@ -339,7 +339,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			r.Body = http.MaxBytesReader(rw, r.Body, 4096)
 			back := localPath(r.PostFormValue("back"))
 			if !same(r.PostFormValue("key")) {
-				webTurnedAwayAt(rw, r, back, "That key is not this magpie web's.", where, pk)
+				webTurnedAwayAt(rw, r, back, "That key is not this BitTunnel web's.", where, pk)
 				return
 			}
 			signIn(rw, r, back)
@@ -350,8 +350,8 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 		// page itself alone, as /api is (webOwnPage).
 		if (r.URL.Path == passkeyOptionsPath || r.URL.Path == passkeySignInPath) && r.Method == http.MethodPost {
 			if err := own(r); err != nil {
-				log.Printf("magpie web: turned away %s from another page (Origin %q): %v", r.URL.Path, r.Header.Get("Origin"), err)
-				http.Error(rw, "magpie's sign-in answers magpie's own page only", http.StatusForbidden)
+				log.Printf("BitTunnel web: turned away %s from another page (Origin %q): %v", r.URL.Path, r.Header.Get("Origin"), err)
+				http.Error(rw, "BitTunnel's sign-in answers BitTunnel's own page only", http.StatusForbidden)
 				return
 			}
 			if r.URL.Path == passkeyOptionsPath {
@@ -360,13 +360,13 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			}
 			c, back, err := pk.signIn(rw, r)
 			if err != nil {
-				log.Printf("magpie web: a passkey sign-in from %s was turned away: %v", gateway.PeerText(r), err)
+				log.Printf("BitTunnel web: a passkey sign-in from %s was turned away: %v", gateway.PeerText(r), err)
 				rw.Header().Set("Content-Type", "application/json")
 				rw.WriteHeader(http.StatusUnauthorized)
 				json.NewEncoder(rw).Encode(map[string]string{"error": err.Error()})
 				return
 			}
-			log.Printf("magpie web: %s signed in with the passkey %q", gateway.PeerText(r), c.Name)
+			log.Printf("BitTunnel web: %s signed in with the passkey %q", gateway.PeerText(r), c.Name)
 			setCookie(rw, r)
 			writeJSON(rw, map[string]string{"back": webMountPath() + back})
 			return
@@ -386,7 +386,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 				// signed in with the key alone (not a box's sign-in)
 				if r.URL.Path == "/api/passkeys" || strings.HasPrefix(r.URL.Path, "/api/passkeys/") {
 					if err := own(r); err != nil {
-						http.Error(rw, "magpie's API answers magpie's own page only", http.StatusForbidden)
+						http.Error(rw, "BitTunnel's API answers BitTunnel's own page only", http.StatusForbidden)
 						return
 					}
 					pk.routes().ServeHTTP(rw, r)
@@ -398,7 +398,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 		}
 		why, short := "This browser isn't signed in at this address: it sent no sign-in cookie. Opening the link with the key once signs it in, at the address in the link (a name and an IP are two addresses, and a private window is a browser of its own). A browser keeps cookies per host, not per port, so another service on this host's other ports can take the sign-in away: by clearing its site data (a sign-out often does), or by filling the host's cookie limit.", "no cookie sent"
 		if len(sent) > 0 {
-			why, short = "This browser's sign-in cookie holds a key that isn't this magpie web's: the key changed after it signed in (MAGPIE_WEB_KEY changed, or a start without it made a new one).", "its cookie holds another key"
+			why, short = "This browser's sign-in cookie holds a key that isn't this BitTunnel web's: the key changed after it signed in (BITTUNNEL_WEB_KEY changed, or a start without it made a new one).", "its cookie holds another key"
 		}
 		lead := "the key is " + where + ". "
 		// on a LazyCat box the box's sign-in is the way in, with no
@@ -414,7 +414,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 			http.Error(rw, lead+why, http.StatusUnauthorized)
 			return
 		}
-		log.Printf("magpie web: turned away %s from %s: %s", r.URL.Path, gateway.PeerText(r), short)
+		log.Printf("BitTunnel web: turned away %s from %s: %s", r.URL.Path, gateway.PeerText(r), short)
 		webTurnedAwayAt(rw, r, r.URL.RequestURI(), why, where, pk)
 	})
 }
@@ -422,7 +422,7 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 // webAppFiles are the files webGuard serves without the key: the web app
 // manifest and the icons it and index.html name, so "Add to Home Screen"
 // gets them whether or not the browser sends its cookie with them. Each is
-// a file of the build, the same for every magpie, but for the accent
+// a file of the build, the same for every BitTunnel, but for the accent
 // colour of the user's own the icons are drawn in (markRoutes), a colour
 // Settings offers and nothing more; nothing else in them is the user's.
 var webAppFiles = map[string]bool{
@@ -480,7 +480,7 @@ func webTurnedAwayAt(rw http.ResponseWriter, r *http.Request, back, why, where s
 const webPasskeyPart = `<div class="pk"><button type="button" id="pk" class="alt" hidden>Sign in with passkey</button><p id="pkno" class="note" hidden></p><p id="pkerr" class="note err" hidden></p></div>
 <script>(function(){
 var b=document.getElementById('pk'),no=document.getElementById('pkno'),er=document.getElementById('pkerr'),h=location.hostname,mount=document.querySelector('form').dataset.mount;
-if(/^[0-9.]+$/.test(h)||h.indexOf(':')>=0||h.charAt(0)==='['||!window.isSecureContext){no.textContent='Passkeys need https at a name: open this page through tailscale serve, a proxy with TLS, or MAGPIE_TLS_CERT.';no.hidden=false;return}
+if(/^[0-9.]+$/.test(h)||h.indexOf(':')>=0||h.charAt(0)==='['||!window.isSecureContext){no.textContent='Passkeys need https at a name: open this page through tailscale serve, a proxy with TLS, or BITTUNNEL_TLS_CERT.';no.hidden=false;return}
 if(!window.PublicKeyCredential||!navigator.credentials)return;
 function enc(a){a=new Uint8Array(a);var s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function dec(s){s=atob(s.replace(/-/g,'+').replace(/_/g,'/'));var a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
@@ -510,7 +510,7 @@ finally{b.disabled=false}
 // tokens copied (--bg, --card, --line, --fg, --fg-2, --accent and their
 // dark values), light or dark as the system is (jenryai on X: a server's
 // page turned away read as unstyled).
-const webTurnedAwayPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>magpie web</title>
+const webTurnedAwayPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>BitTunnel web</title>
 <style>
 :root{--bg:#f4f4f6;--card:#fff;--line:#e3e3e8;--fg:#1c1c21;--fg-2:#4b4b53;--accent:#4f46e5;--accent-fg:#fff;--ring:rgba(79,70,229,.22);--edge:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.04);color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1a1e;--card:#232327;--line:#333339;--fg:#ededf1;--fg-2:#b9b9c1;--accent:#a5b4fc;--accent-fg:#14142a;--ring:rgba(165,180,252,.25);--edge:inset 0 0 0 1px rgba(255,255,255,.06)}}
@@ -534,7 +534,7 @@ button:disabled{opacity:.6;cursor:default}
 .note.err{color:#d93025}
 @media (prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
 </style></head>
-<body><main><div class="brand">%s<span>magpie</span></div>
+<body><main><div class="brand">%s<span>BitTunnel</span></div>
 <div class="card"><h1>Sign in</h1><p class="why">%s</p>
 <form method="post" data-mount="%s" action="%s"><label for="key">Paste the key, %s:</label><input type="hidden" name="back" value="%s"><div class="row"><input type="password" id="key" name="key" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></div></form>%s</div></main></body></html>`
 
@@ -560,7 +560,7 @@ var webLogo = sync.OnceValue(func() string {
 
 // NetworkLinks are the links to the page, served on port, that other
 // machines open; key is the link's "/?k=…": PageAt when it names the
-// page's address, else MAGPIE_PUBLIC_URL's host (one with a port of its
+// page's address, else BITTUNNEL_PUBLIC_URL's host (one with a port of its
 // own names the host the container's ports are published on, so the page
 // is there on its own port) or the gateway's own addresses.
 func NetworkLinks(port, key string) []string {
@@ -575,10 +575,10 @@ func NetworkLinks(port, key string) []string {
 }
 
 // PageAt is the page's own address behind a reverse proxy, without a
-// trailing slash: MAGPIE_WEB_URL, else MAGPIE_PUBLIC_URL when it names a
-// proxy, path and all: one with no port (https://magpie.example.com,
-// #372), or https while magpie itself serves plain http, where TLS ends
-// at a proxy and the port is the proxy's (https://magpie.example.com:666,
+// trailing slash: BITTUNNEL_WEB_URL, else BITTUNNEL_PUBLIC_URL when it names a
+// proxy, path and all: one with no port (https://BitTunnel.example.com,
+// #372), or https while BitTunnel itself serves plain http, where TLS ends
+// at a proxy and the port is the proxy's (https://BitTunnel.example.com:666,
 // #8014), not one a container publishes. "" otherwise.
 func PageAt() string {
 	if u := WebURL(); u != "" {
@@ -606,7 +606,7 @@ func webMountPath() string {
 }
 
 // LANAddrs are this computer's addresses on the local network, for the
-// links to print when the page is served there: MAGPIE_PUBLIC_URL's host
+// links to print when the page is served there: BITTUNNEL_PUBLIC_URL's host
 // when set (in a container, whose own addresses the network can't reach),
 // else the gateway's own (gateway.LANHosts), so Settings lists one
 // computer's addresses the same way twice.
@@ -617,7 +617,7 @@ func LANAddrs() []string {
 	return gateway.LANHosts()
 }
 
-// webServed is all `magpie web` on port serves: the gateway's client
+// webServed is all `BitTunnel web` on port serves: the gateway's client
 // routes, judged by the gateway (onePort) and never by box, and the page
 // and its API behind the allow list and the key, or box's sign-in.
 func webServed(port, key, where string, box boxSignIn, page http.Handler) http.Handler {
@@ -638,10 +638,10 @@ func closesWhenDraining(h http.Handler) http.Handler {
 	})
 }
 
-// webHandler is what `magpie web` on port serves: the page and its API
+// webHandler is what `BitTunnel web` on port serves: the page and its API
 // behind the key, or box's sign-in, compressed for the browser.
 func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.Handler {
-	return webCompressed(webArtifactPages(webGuard("magpie_web_"+port, key, where, box, webArtifactLinks(webOwnPage(page)))))
+	return webCompressed(webArtifactPages(webGuard("bittunnel_web_"+port, key, where, box, webArtifactLinks(webOwnPage(page)))))
 }
 
 // webOwnPage turns away a request for /api that another page sent with
@@ -655,7 +655,7 @@ func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.
 // GET, HEAD and OPTIONS) is judged by net/http's CrossOriginProtection,
 // which takes the browser's Sec-Fetch-Site (same-origin, or none for what
 // the user did) and, from a browser too old to send it, an Origin that is
-// absent or names the request's own Host or MAGPIE_PUBLIC_URL. A read is
+// absent or names the request's own Host or BITTUNNEL_PUBLIC_URL. A read is
 // turned away too when the browser says another origin sent it, so that
 // no GET route that does something (an import read once, a sign-in
 // started) is any page's to call, whether or not it answers.
@@ -671,8 +671,8 @@ func webOwnPage(next http.Handler) http.Handler {
 			return
 		}
 		if err := own(r); err != nil {
-			log.Printf("magpie web: turned away %s %s from another page (Origin %q): %v", r.Method, r.URL.Path, r.Header.Get("Origin"), err)
-			http.Error(rw, "magpie's API answers magpie's own page only", http.StatusForbidden)
+			log.Printf("BitTunnel web: turned away %s %s from another page (Origin %q): %v", r.Method, r.URL.Path, r.Header.Get("Origin"), err)
+			http.Error(rw, "BitTunnel's API answers BitTunnel's own page only", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(rw, r)
@@ -687,7 +687,7 @@ func ownPageCheck() func(*http.Request) error {
 		// behind a proxy that passes on a Host of its own, the page's
 		// address is the one the user named
 		if err := cop.AddTrustedOrigin(u.Scheme + "://" + u.Host); err != nil {
-			log.Printf("magpie web: MAGPIE_PUBLIC_URL %s is no origin: %v", u, err)
+			log.Printf("BitTunnel web: BITTUNNEL_PUBLIC_URL %s is no origin: %v", u, err)
 		}
 	}
 	return func(r *http.Request) error {
@@ -701,7 +701,7 @@ func ownPageCheck() func(*http.Request) error {
 	}
 }
 
-// webCompressed gzips what `magpie web` sends a browser that takes it: the
+// webCompressed gzips what `BitTunnel web` sends a browser that takes it: the
 // page's scripts, styles and SVG icons, and the API's JSON. They went out
 // as they are, about 4 MB for a first load before any data, and the
 // routing trace's JSON grows with every account a request could go to; a
@@ -710,7 +710,7 @@ func ownPageCheck() func(*http.Request) error {
 // Pictures already compressed go as they are.
 //
 // The app's own window gets the page from inside the process, with no
-// network between, so only `magpie web` compresses.
+// network between, so only `BitTunnel web` compresses.
 //
 // A gzipped file's ETag says so ("…-gzip"), as a validator of other bytes;
 // asked for again with it, the file is still a 304. A few bytes of padding
@@ -777,16 +777,16 @@ func compressible(ct string) bool {
 		strings.HasSuffix(ct, "json") || ct == "image/svg+xml"
 }
 
-// browserTab is a Windows that stands for a browser tab: magpie web's
+// browserTab is a Windows that stands for a browser tab: BitTunnel web's
 // (webHost) or one on the page the app serves (appWebHost).
 type browserTab interface{ browserTab() }
 
 func (webHost) browserTab() {}
 
-// isWeb: the page is served to a browser, by `magpie web` or by the app.
+// isWeb: the page is served to a browser, by `BitTunnel web` or by the app.
 func isWeb(w Windows) bool { _, ok := w.(browserTab); return ok }
 
-// ownWeb: the page is `magpie web`'s own (its gateway mode, its restart
+// ownWeb: the page is `BitTunnel web`'s own (its gateway mode, its restart
 // to update), not the app's served to a browser.
 func ownWeb(w Windows) bool { _, ok := w.(webHost); return ok }
 
@@ -796,13 +796,13 @@ func ownWeb(w Windows) bool { _, ok := w.(webHost); return ok }
 // (zgcwkj on Discord). Each such request is judged by the gateway's own
 // guards (Server.Front), not the page's key, and always as one from
 // another machine (gateway.FromPagePort): it needs a gateway key and
-// magpie shared, from loopback too. This port is the one put behind a
+// BitTunnel shared, from loopback too. This port is the one put behind a
 // proxy or a forward, and a raw TCP forward or a proxy that adds no
 // forwarding header arrives from loopback looking like an agent here
 // (reported privately by Coffemon). Agents here use the gateway's own
 // port. Everything else (the page, its /api/*) stays behind the page's
 // allow list and key. So does an artifact's address (/a/<ref>/) while
-// magpie isn't on the network, where the gateway opens it to no other
+// BitTunnel isn't on the network, where the gateway opens it to no other
 // computer: the browser signed in to the page opens it there
 // (webArtifactLinks, #7665).
 func onePort(page http.Handler) http.Handler {
@@ -820,14 +820,14 @@ func onePort(page http.Handler) http.Handler {
 	})
 }
 
-// toGateway passes a client route on to the gateway another magpie serves
+// toGateway passes a client route on to the gateway another BitTunnel serves
 // here (the service, the app), as it came: its Host, so a rebound page's
 // name is still refused, and its forwarding headers, so a request a proxy
 // passed on is still one from another machine. It carries the page
 // port's mark (gateway.PagePortHeader, set by onePort), so the gateway
 // judges it as from another machine wherever it came from; and it always
 // carries an X-Forwarded-For (the peer's address added), so a gateway of
-// an older magpie, which doesn't know the mark, still does.
+// an older BitTunnel, which doesn't know the mark, still does.
 var toGateway = &httputil.ReverseProxy{
 	Rewrite: func(pr *httputil.ProxyRequest) {
 		u, _ := url.Parse(gateway.URL())
@@ -848,8 +848,8 @@ var toGateway = &httputil.ReverseProxy{
 	},
 	FlushInterval: -1, // streams as they come
 	ErrorHandler: func(rw http.ResponseWriter, r *http.Request, err error) {
-		log.Printf("magpie web: %s %s: the gateway at %s: %v", r.Method, r.URL.Path, gateway.URL(), err)
-		http.Error(rw, "magpie's gateway at "+gateway.URL()+" doesn't answer: "+err.Error(), http.StatusBadGateway)
+		log.Printf("BitTunnel web: %s %s: the gateway at %s: %v", r.Method, r.URL.Path, gateway.URL(), err)
+		http.Error(rw, "BitTunnel's gateway at "+gateway.URL()+" doesn't answer: "+err.Error(), http.StatusBadGateway)
 	},
 }
 

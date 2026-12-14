@@ -209,7 +209,7 @@ func updateFlagsForce(args []string) (rest []string, proxy, mirror string, force
 // updateCmd is `magpie update [check] [--proxy <url>] [--mirror <prefix>]`:
 // the app replaces its bundle, the terminal build its binary.
 func updateCmd(args []string) error {
-	if os.Getenv("MAGPIE_UPDATE_FEED") == "" && (len(args) <= 1 || args[1] == "check") {
+	if os.Getenv("BITTUNNEL_UPDATE_FEED") == "" && (len(args) <= 1 || args[1] == "check") {
 		fmt.Println(green.Render("✓"), "BitTunnel", version, muted.Render("· 官方自动更新已禁用，请通过 BitTunnel 官方渠道获取新版安装包"))
 		return nil
 	}
@@ -217,7 +217,7 @@ func updateCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	// --addr: where the running magpie is, when it isn't where MAGPIE_ADDR
+	// --addr: where the running magpie is, when it isn't where BITTUNNEL_ADDR
 	// or the gateway's own record says
 	args, addr, err := addrFlag(args)
 	if err != nil {
@@ -310,7 +310,7 @@ func updateCmd(args []string) error {
 	// the Docker image's /magpie, run as nonroot: the image is what is
 	// updated, and a replace would only fail with "permission denied"
 	if exe, err := updateExecutable(); err == nil && !update.Writable(filepath.Dir(exe)) && !updateCanElevate() && updateInContainer() {
-		// an update webhook set (Settings' UpdateHook, MAGPIE_UPDATE_HOOK)
+		// an update webhook set (Settings' UpdateHook, BITTUNNEL_UPDATE_HOOK)
 		// pulls it: Watchtower's, a redeploy webhook, the user's own script
 		if h := update.UpdateHook(); h.On() {
 			fmt.Println(muted.Render("  asking the update webhook at " + h.Host() + " for " + rel.Version + " …"))

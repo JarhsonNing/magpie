@@ -137,7 +137,7 @@ func TestGenerateIsTheAdapters(t *testing.T) {
 				if id == "codex" {
 					// Codex's catalog: beside config.toml, written
 					// relative to it for another computer's HOME
-					content = strings.ReplaceAll(content, `"`+filepath.ToSlash(filepath.Join(home2, ".codex", "magpie-models.json"))+`"`, `"magpie-models.json"`)
+					content = strings.ReplaceAll(content, `"`+filepath.ToSlash(filepath.Join(home2, ".codex", "bittunnel-models.json"))+`"`, `"bittunnel-models.json"`)
 				}
 				local[filepath.ToSlash(rel)] = mode + "\n" + content
 			}
@@ -169,15 +169,15 @@ func TestGenerateIsTheAdapters(t *testing.T) {
 // the variable in its own way, and the files hold no key at all.
 func TestGenerateKeyFromVariable(t *testing.T) {
 	want := map[string][]string{
-		"codex":    {`env_key = "MAGPIE_KEY"`},
-		"claude":   {`"apiKeyHelper": "printf %s \"$MAGPIE_KEY\""`},
-		"opencode": {`"apiKey": "{env:MAGPIE_KEY}"`},
-		"dsh":      {`apiKeyEnv: MAGPIE_KEY`},
+		"codex":    {`env_key = "BITTUNNEL_KEY"`},
+		"claude":   {`"apiKeyHelper": "printf %s \"$BITTUNNEL_KEY\""`},
+		"opencode": {`"apiKey": "{env:BITTUNNEL_KEY}"`},
+		"dsh":      {`apiKeyEnv: BITTUNNEL_KEY`},
 	}
 	for _, id := range GenSupported() {
 		t.Run(id, func(t *testing.T) {
 			genHome(t)
-			res, err := Generate(GenRequest{Agent: id, Gateway: genTestGW, KeyEnv: "MAGPIE_KEY"})
+			res, err := Generate(GenRequest{Agent: id, Gateway: genTestGW, KeyEnv: "BITTUNNEL_KEY"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,7 +198,7 @@ func TestGenerateKeyFromVariable(t *testing.T) {
 			if !strings.Contains(all, genTestGW) {
 				t.Errorf("the gateway isn't in the files:\n%s", all)
 			}
-			if len(res.Notes) == 0 || !strings.Contains(res.Notes[0], "MAGPIE_KEY") {
+			if len(res.Notes) == 0 || !strings.Contains(res.Notes[0], "BITTUNNEL_KEY") {
 				t.Errorf("notes = %q", res.Notes)
 			}
 		})
@@ -284,12 +284,12 @@ func TestGenerateRefuses(t *testing.T) {
 // not made here and a body that isn't one.
 func TestGenerateJSON(t *testing.T) {
 	genHome(t)
-	st, b := GenerateJSON([]byte(`{"agent":"opencode","gateway":"http://magpie.lan:3425","key_env":"MAGPIE_KEY","models":["fake/m2"]}`))
+	st, b := GenerateJSON([]byte(`{"agent":"opencode","gateway":"http://magpie.lan:3425","key_env":"BITTUNNEL_KEY","models":["fake/m2"]}`))
 	var res GenResult
 	if st != http.StatusOK || json.Unmarshal(b, &res) != nil || len(res.Files) == 0 || res.Model != "fake/m2" {
 		t.Fatalf("%d %s", st, b)
 	}
-	st, b = GenerateJSON([]byte(`{"agent":"gemini","gateway":"http://magpie.lan:3425","key_env":"MAGPIE_KEY"}`))
+	st, b = GenerateJSON([]byte(`{"agent":"gemini","gateway":"http://magpie.lan:3425","key_env":"BITTUNNEL_KEY"}`))
 	if st != http.StatusUnprocessableEntity || !strings.Contains(string(b), `"supported":["codex","claude","opencode","dsh"]`) {
 		t.Errorf("%d %s", st, b)
 	}
@@ -298,7 +298,7 @@ func TestGenerateJSON(t *testing.T) {
 	if err := provider.Delete("fake"); err != nil {
 		t.Fatal(err)
 	}
-	if st, b := GenerateJSON([]byte(`{"agent":"codex","gateway":"http://magpie.lan:3425","key_env":"MAGPIE_KEY"}`)); st != http.StatusConflict || !strings.Contains(string(b), "agent_config_no_models") {
+	if st, b := GenerateJSON([]byte(`{"agent":"codex","gateway":"http://magpie.lan:3425","key_env":"BITTUNNEL_KEY"}`)); st != http.StatusConflict || !strings.Contains(string(b), "agent_config_no_models") {
 		t.Errorf("no models: %d %s", st, b)
 	}
 	for _, body := range []string{``, `{`, `{"agent":"codex","gateway":"http://x","key_env":"K","extra":1}`, `{"agent":"codex","gateway":"http://x","key_env":"K"} {}`} {

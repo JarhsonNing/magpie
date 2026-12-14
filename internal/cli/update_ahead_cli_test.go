@@ -26,7 +26,7 @@ func TestUpdateAheadOfChannelSaysSo(t *testing.T) {
 		json.NewEncoder(w).Encode(update.Release{Version: v})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	if err := settings.Save(settings.Settings{UpdateChannel: settings.UpdateDaily}); err != nil {
 		t.Fatal(err)
 	}

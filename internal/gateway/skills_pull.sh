@@ -1,23 +1,23 @@
 #!/bin/sh
 # Pulls the skills in the Library of the magpie at @BASE@ into this
 # computer's agents' folders. Run it again to bring them up to date:
-#   export MAGPIE_KEY=<a gateway key of that magpie>
-#   curl -fsSL -H "Authorization: Bearer $MAGPIE_KEY" @BASE@/v1/magpie/skills/pull.sh | sh
+#   export BITTUNNEL_KEY=<a gateway key of that magpie>
+#   curl -fsSL -H "Authorization: Bearer $BITTUNNEL_KEY" @BASE@/v1/magpie/skills/pull.sh | sh
 # It writes to ~/.agents/skills, and to Claude Code's skills folder when
-# Claude Code is here; MAGPIE_SKILLS_DIRS (folders joined by :) says others.
+# Claude Code is here; BITTUNNEL_SKILLS_DIRS (folders joined by :) says others.
 # A folder of your own is never written over, nor one you changed after
 # it was pulled: each pulled skill has a .magpie-pulled saying where it
 # came from and what it held.
 set -eu
 
 base='@BASE@'
-key=${MAGPIE_KEY:-}
+key=${BITTUNNEL_KEY:-}
 if [ -z "$key" ]; then
-	echo "magpie: set MAGPIE_KEY to a gateway key of $base first" >&2
+	echo "magpie: set BITTUNNEL_KEY to a gateway key of $base first" >&2
 	exit 1
 fi
-if [ -n "${MAGPIE_SKILLS_DIRS:-}" ]; then
-	dirs=$MAGPIE_SKILLS_DIRS
+if [ -n "${BITTUNNEL_SKILLS_DIRS:-}" ]; then
+	dirs=$BITTUNNEL_SKILLS_DIRS
 else
 	dirs=$HOME/.agents/skills
 	claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}

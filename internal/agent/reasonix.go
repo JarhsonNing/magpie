@@ -24,7 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-const reasonixKey = "MAGPIE_REASONIX_API_KEY"
+const reasonixKey = "BITTUNNEL_REASONIX_API_KEY"
 
 var reasonixKeyLine = lazyre.New(`(?m)^\s*(?:export\s+)?` + reasonixKey + `\s*=`)
 

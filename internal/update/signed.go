@@ -41,11 +41,11 @@ type Signed struct {
 }
 
 // signedRequired reports whether version must carry a valid signature.
-// MAGPIE_UPDATE_FEED, which points updates at a server of one's own for
+// BITTUNNEL_UPDATE_FEED, which points updates at a server of one's own for
 // testing, lifts the requirement (that server can't sign with our key); a
 // signature it does give is still checked.
 func signedRequired(version string) bool {
-	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+	if os.Getenv("BITTUNNEL_UPDATE_FEED") != "" {
 		return false
 	}
 	return !Newer(firstSigned, version)

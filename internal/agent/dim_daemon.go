@@ -51,7 +51,7 @@ func openDimDaemon(dir string, start bool) (io.ReadWriteCloser, error) {
 	defer cancel()
 	// any dima command starts the daemon; this one lists the Magpie
 	// provider's models and changes nothing
-	cmd := proc.CommandContext(ctx, bin, "models", "magpie")
+	cmd := proc.CommandContext(ctx, bin, "models", "bittunnel")
 	cmd.Env = append(os.Environ(), "DIMCODE_HOME="+dir)
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("%w: dima models: %v", errDimAway, err)
@@ -109,7 +109,7 @@ func dimConnect(dir string, start bool) (*dimConn, error) {
 	var hello struct {
 		ProtocolVersion int `json:"protocolVersion"`
 	}
-	if err := c.call("hello", map[string]any{"protocolVersion": 4, "clientKind": "other", "clientName": "magpie"}, &hello); err != nil {
+	if err := c.call("hello", map[string]any{"protocolVersion": 4, "clientKind": "other", "clientName": "bittunnel"}, &hello); err != nil {
 		c.close()
 		return nil, err
 	}

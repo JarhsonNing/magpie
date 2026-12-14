@@ -82,8 +82,8 @@ const usage = `magpie — one place to pick every agent's model
                                   --gateway: gateway mode, no Agents page (on by itself in a container or with no agents here)
   magpie web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>]
                                   the app's window in a browser, with the gateway (no desktop needed: WSL, a server over SSH)
-                                  a new key each run, signed in until the next; MAGPIE_WEB_KEY (16+ letters, digits, - . _ ~) keeps one, signed in for 400 days
-                                  behind a reverse proxy, MAGPIE_WEB_URL=https://<the page there> prints the link through it
+                                  a new key each run, signed in until the next; BITTUNNEL_WEB_KEY (16+ letters, digits, - . _ ~) keeps one, signed in for 400 days
+                                  behind a reverse proxy, BITTUNNEL_WEB_URL=https://<the page there> prints the link through it
                                   --gateway: gateway mode, no Agents, Sessions or Library (on by itself with no agents here; Settings › General turns it off)
                                   --tls-cert/--tls-key: the page and the gateway over https:// to other computers
   magpie ls                       list detected agents and their settings
@@ -143,7 +143,7 @@ const usage = `magpie — one place to pick every agent's model
   magpie accounts [agent] [--json]  every subscription magpie knows, with each one's allowance used and when it resets
   magpie accounts add <agent>     sign in to one more Claude, ChatGPT or Google (Gemini CLI, Antigravity) subscription
   magpie accounts add copilot [--host <name>.ghe.com]   one more Copilot account, on github.com or an enterprise's GHE.com
-  magpie accounts discovery [on|off]   read agents' sign-ins (default on; MAGPIE_NO_ACCOUNTS=1 disables too)
+  magpie accounts discovery [on|off]   read agents' sign-ins (default on; BITTUNNEL_NO_ACCOUNTS=1 disables too)
   magpie accounts import <codex|claude|antigravity|factory|<plugin>> <file>... [--yes]   bring in accounts from other tools' files (Codex's auth.json, Cockpit Tools, CLIProxyAPI, Sub2API, claude-swap, a plugin's own); the tool a ChatGPT or Claude file came from is signed out of it
   magpie accounts export <codex|claude> [<email>...] [--format sub2api|cliproxyapi] [--to <folder>] [--yes]   write accounts as a file Sub2API, CLIProxyAPI or magpie imports (0600; holds live sign-ins)
   magpie accounts import codex <file>... --access-only   keep each ChatGPT account with its access token only: never renewed, so the tool it came from stays signed in
@@ -167,8 +167,8 @@ const usage = `magpie — one place to pick every agent's model
   magpie plugin move|migrate <subscription>   run a built-in subscription's accounts on its community plugin
 
   magpie serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]
-                                  run the gateway alone (the app runs it too); --web serves magpie web's page too, from the same process (127.0.0.1:3430 unless told);
-                                  with a certificate and key (PEM; MAGPIE_TLS_CERT, MAGPIE_TLS_KEY) other computers reach both over https://
+                                  run the gateway alone (the app runs it too); --web serves magpie web's page too, from the same process (127.0.0.1:3530 unless told);
+                                  with a certificate and key (PEM; BITTUNNEL_TLS_CERT, BITTUNNEL_TLS_KEY) other computers reach both over https://
   magpie daemon [install|uninstall|start|stop|restart|status]
                                   magpie serve as a service of yours, from boot or login and started again when it stops (systemd --user on Linux, launchd on the Mac)
   magpie daemon install [--web] [--lan] [--addr host:port] [--no-web] [--tls-cert <file> --tls-key <file>|--no-tls]
@@ -177,7 +177,7 @@ const usage = `magpie — one place to pick every agent's model
                                   the service's page: its link, or turn it on or off
   magpie healthcheck [--addr host:port]
                                   exit 0 when the gateway answers (a container's HEALTHCHECK). It looks where
-                                  --addr says, else at MAGPIE_ADDR, else where the running magpie wrote down
+                                  --addr says, else at BITTUNNEL_ADDR, else where the running magpie wrote down
                                   that it listens, else at the port in Settings' Gateway address
   magpie status [--json] [--addr host:port]
                                   which magpie serves the gateway: its role (app, tray, web, serve), pid,
@@ -245,8 +245,8 @@ const usage = `magpie — one place to pick every agent's model
                                   every setting the window's Settings page saves, read and set as it saves them (magpie settings help)
   magpie update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]
                                   install the newest release (check: only say if there is one); the running
-                                  magpie is restarted into it, found by --addr, MAGPIE_ADDR or the address it
-                                  wrote down (a service started with MAGPIE_ADDR needs none of them); a restart waits at most 10
+                                  magpie is restarted into it, found by --addr, BITTUNNEL_ADDR or the address it
+                                  wrote down (a service started with BITTUNNEL_ADDR needs none of them); a restart waits at most 10
                                   minutes for requests in flight, --force restarts at once; --proxy: an
                                   http(s):// or socks5:// proxy for it; --mirror: a GitHub download mirror put
                                   before the github.com URL (none unless given; still checked against usemagpie.ai's SHA-256)
@@ -287,7 +287,7 @@ func Main(v string) {
 		// with the agent's HOME (an account's own), where magpie has no
 		// folders and makes none
 		if err := tuihelper.Run(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(err.Error()))
+			fmt.Fprintln(os.Stderr, "bittunnel:", termsafe.Text(err.Error()))
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -297,7 +297,7 @@ func Main(v string) {
 		// MCP server tui-helper names). Like the helper, it runs with the
 		// agent's HOME, where magpie makes nothing
 		if err := tuitools.RunMCP(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(err.Error()))
+			fmt.Fprintln(os.Stderr, "bittunnel:", termsafe.Text(err.Error()))
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -311,7 +311,7 @@ func Main(v string) {
 		if len(os.Args) > 1 {
 			switch os.Args[1] {
 			case "-v", "--version", "version":
-				fmt.Println("magpie", version)
+				fmt.Println("bittunnel", version)
 				return
 			case "-h", "--help", "help":
 				fmt.Print(mainUsage())
@@ -321,7 +321,7 @@ func Main(v string) {
 				return
 			}
 		}
-		fmt.Fprintln(os.Stderr, "magpie:", err)
+		fmt.Fprintln(os.Stderr, "bittunnel:", err)
 		os.Exit(1)
 	}
 	// moved to a disk that isn't connected: never an empty magpie in its place
@@ -350,7 +350,7 @@ func Main(v string) {
 			code = e.code
 		}
 		if msg := err.Error(); msg != "" {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(msg))
+			fmt.Fprintln(os.Stderr, "bittunnel:", termsafe.Text(msg))
 		}
 		exit(code)
 	}
@@ -451,7 +451,7 @@ func servesPages(args []string) bool {
 	if len(args) == 0 {
 		return true
 	}
-	if strings.HasPrefix(strings.ToLower(args[0]), "magpie:") {
+	if strings.HasPrefix(strings.ToLower(args[0]), "bittunnel:") {
 		return hasGUI
 	}
 	switch args[0] {
@@ -508,7 +508,7 @@ func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "-v", "--version", "version":
-			fmt.Println("magpie", version)
+			fmt.Println("bittunnel", version)
 			return nil
 		case "help":
 			fmt.Print(mainUsage())
@@ -762,7 +762,7 @@ func run(args []string) error {
 	}
 	// a magpie:// link the system handed over (Windows, Linux): the app
 	// opens it for the user to confirm
-	if strings.HasPrefix(strings.ToLower(args[0]), "magpie:") {
+	if strings.HasPrefix(strings.ToLower(args[0]), "bittunnel:") {
 		if !hasGUI {
 			return importCmd(args)
 		}

@@ -43,7 +43,7 @@ func instanceLock(dir, exe string) string {
 // each upgrade).
 func installedCopy(exe string) bool {
 	exe = filepath.ToSlash(exe)
-	return strings.Contains(exe, ".app/Contents/MacOS/") || strings.Contains(exe, "/Cellar/magpie/") ||
+	return strings.Contains(exe, ".app/Contents/MacOS/") || strings.Contains(exe, "/Cellar/bittunnel/") ||
 		strings.HasPrefix(exe, "/nix/store/") || strings.HasPrefix(exe, "/gnu/store/")
 }
 

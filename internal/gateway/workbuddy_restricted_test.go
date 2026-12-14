@@ -137,7 +137,7 @@ func TestPluginRestrictedAccountSkipped(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
-			t.Setenv("MAGPIE_BUN", bun)
+			t.Setenv("BITTUNNEL_BUN", bun)
 			t.Cleanup(plugin.Settle)
 			var mu sync.Mutex
 			var tried []string

@@ -24,7 +24,7 @@ func TestSend(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	usage = func() Usage {
 		return Usage{Agents: []string{"claude", "codex"}, Providers: []string{"deepseek", "custom"}, Models: []string{"deepseek/deepseek-v4"}, Groups: 2}
 	}
@@ -42,7 +42,7 @@ func TestSend(t *testing.T) {
 		got = append(got, b.Batch)
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_STATS_HOST", srv.URL)
+	t.Setenv("BITTUNNEL_STATS_HOST", srv.URL)
 	day := time.Date(2026, 9, 28, 9, 0, 0, 0, time.UTC)
 	for _, at := range []time.Time{day, day.Add(3 * time.Hour), day.Add(24 * time.Hour)} {
 		if err := Send(context.Background(), "0.1.300", "app", at); err != nil {
@@ -81,7 +81,7 @@ func TestSend(t *testing.T) {
 
 	settings.Save(settings.Settings{NoStats: true})
 	Send(context.Background(), "0.1.300", "app", day.Add(72*time.Hour))
-	t.Setenv("MAGPIE_NO_STATS", "1")
+	t.Setenv("BITTUNNEL_NO_STATS", "1")
 	settings.Save(settings.Settings{})
 	Send(context.Background(), "0.1.300", "app", day.Add(96*time.Hour))
 	if len(got) != 3 {
@@ -169,7 +169,7 @@ func TestSendPartnerCounts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	usage = func() Usage { return Usage{} }
 	defer func() { usage = readUsage }()
 	counts := `{"days":{"2026-09-27":{"acme":{"shown":12,"opened":2}},"2026-09-28":{"acme":{"shown":3}}},"pages":{"2026-09-27":{"plugins":4}}}`
@@ -192,7 +192,7 @@ func TestSendPartnerCounts(t *testing.T) {
 		got = append(got, b.Batch)
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_STATS_HOST", srv.URL)
+	t.Setenv("BITTUNNEL_STATS_HOST", srv.URL)
 	day := time.Date(2026, 9, 28, 9, 0, 0, 0, time.UTC)
 	partners := func(batch []map[string]any) []string {
 		var out []string

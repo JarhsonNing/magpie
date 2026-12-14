@@ -67,7 +67,7 @@ func bunReleases(t *testing.T, exe []byte) *atomic.Int32 {
 	return &asked
 }
 
-// bunHome gives the test its own magpie folders, no $MAGPIE_BUN, no Bun
+// bunHome gives the test its own magpie folders, no $BITTUNNEL_BUN, no Bun
 // on PATH taken, and Bun's newest release as given.
 func bunHome(t *testing.T, latest string, published time.Time) {
 	t.Helper()
@@ -77,7 +77,7 @@ func bunHome(t *testing.T, latest string, published time.Time) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(dir, "local"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	old := bunLatest
 	bunLatest = func(context.Context) (string, time.Time, error) { return latest, published, nil }
 	t.Cleanup(func() { bunLatest = old })

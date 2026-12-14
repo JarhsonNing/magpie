@@ -26,10 +26,10 @@ import (
 // (library.PublicServers), never a server of the user's own. A like is
 // the user's own act, sent when they make it.
 
-// Site takes the day's plugins and the likes; MAGPIE_SITE_HOST points
+// Site takes the day's plugins and the likes; BITTUNNEL_SITE_HOST points
 // them elsewhere, for testing.
 func Site() string {
-	if h := os.Getenv("MAGPIE_SITE_HOST"); h != "" {
+	if h := os.Getenv("BITTUNNEL_SITE_HOST"); h != "" {
 		return strings.TrimRight(h, "/")
 	}
 	return update.Site

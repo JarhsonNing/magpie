@@ -94,7 +94,7 @@ func TestZedAppPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ZED_BIN", customBin)
+	t.Setenv("BITTUNNEL_ZED_BIN", customBin)
 	if got, err := zedAppPath(context.Background()); err != nil || got != customEnv {
 		t.Fatalf("custom configured bundle: %q, %v", got, err)
 	}

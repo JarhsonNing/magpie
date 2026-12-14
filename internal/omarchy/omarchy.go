@@ -28,10 +28,10 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 )
 
-// Detect reports whether magpie runs on Omarchy. MAGPIE_OMARCHY=1 says it
-// does (with MAGPIE_OMARCHY_THEME the theme's folder), =0 that it doesn't.
+// Detect reports whether magpie runs on Omarchy. BITTUNNEL_OMARCHY=1 says it
+// does (with BITTUNNEL_OMARCHY_THEME the theme's folder), =0 that it doesn't.
 func Detect() bool {
-	switch os.Getenv("MAGPIE_OMARCHY") {
+	switch os.Getenv("BITTUNNEL_OMARCHY") {
 	case "1":
 		return true
 	case "0":
@@ -54,7 +54,7 @@ func Detect() bool {
 
 // ThemeDir is the current theme's folder, or "" when there is none.
 func ThemeDir() string {
-	if d := os.Getenv("MAGPIE_OMARCHY_THEME"); d != "" {
+	if d := os.Getenv("BITTUNNEL_OMARCHY_THEME"); d != "" {
 		return d
 	}
 	home, _ := os.UserHomeDir()
@@ -416,7 +416,7 @@ func fnv(s string) uint64 {
 // fontName is the font Omarchy sets for everything, as omarchy-font-current
 // says.
 func fontName() string {
-	if f := os.Getenv("MAGPIE_OMARCHY_FONT"); f != "" {
+	if f := os.Getenv("BITTUNNEL_OMARCHY_FONT"); f != "" {
 		return f
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

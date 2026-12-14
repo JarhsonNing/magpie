@@ -164,7 +164,7 @@ func TestArtifactsShareAPI(t *testing.T) {
 		}
 	}))
 	t.Cleanup(site.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", site.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", site.URL)
 	a, err := artifact.PublishPage(artifact.Publish{Page: []byte("<title>Report</title>one")})
 	if err != nil {
 		t.Fatal(err)

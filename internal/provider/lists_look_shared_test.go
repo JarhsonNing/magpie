@@ -43,7 +43,7 @@ func BenchmarkListsLook(b *testing.B) {
 	b.Setenv("USERPROFILE", home)
 	b.Setenv("XDG_CONFIG_HOME", home+"/.config")
 	b.Setenv("XDG_CACHE_HOME", home+"/.cache")
-	b.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	b.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
 	var models []string
 	for i := range 60 {
 		models = append(models, fmt.Sprintf("m%d", i))

@@ -188,6 +188,15 @@ and its tooltip gives the reason before what a click does. Picking another membe
 
 ## Routing recipes
 
+In BitTunnel login-required mode, `buildGroupsIn` limits groups to the
+signed-in account's `ManagedOwner`. Automatic groups, old automatic group
+stand-ins and provider-wide fallback lists are disabled. The Models editor
+accepts explicit catalog members only, using order, rotate, fast or manual.
+BitTunnel members require `AllowPaid` at save time and when resolving the
+group. A disabled or deleted group is not reassigned to a different source
+by the editor. Select a replacement in Agents. `TestBitTunnelLocalSources`
+exercises both local-only and mixed groups with isolated credentials.
+
 A routing group's templates (`provider.Templates` in
 [`grouptemplate.go`](../../internal/provider/grouptemplate.go); the Routing
 page's cards, then its Templates menu; `magpie group template`) are groups

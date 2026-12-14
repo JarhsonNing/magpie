@@ -30,8 +30,8 @@ func TestRealtimeKeyCheckCapturedBeforeUpgrade(t *testing.T) {
 	realtimeKeyCheck = 20 * time.Millisecond
 	t.Cleanup(func() { realtimeKeyCheck = was })
 	u, _, ts := rtServe(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	keys, secrets := newCaller(t, "Revoked")
 	front := ts.Config.Handler
 	upgrade := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

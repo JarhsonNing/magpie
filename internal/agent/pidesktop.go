@@ -25,7 +25,7 @@ package agent
 // (refreshProviders), so a running PI-Desktop lists magpie's row, or stops
 // listing it, once it is opened again (seen on 0.23.0): the row's Notice
 // says so, and the Agents row's Restart reopens it (apprestart.go). magpie's row is its own, id
-// "magpie" (the host's own ids are UUIDs, a plugin's "plugin:…"), on Chat
+// "bittunnel" (the host's own ids are UUIDs, a plugin's "plugin:…"), on Chat
 // Completions at the gateway's /v1 with the key that names PI-Desktop: its
 // requests carry pi-ai's "pi (…)" User-Agent, which would read as Pi's. The
 // row is edited in one immediate transaction that waits on the host's; a
@@ -68,7 +68,7 @@ import (
 var piDesktopApp = desktopApp{id: "net.aiuo.pi-desktop", names: []string{"PI-Desktop.app"}}
 
 // piDesktopID is magpie's row in PI-Desktop's providers.
-const piDesktopID = "magpie"
+const piDesktopID = "bittunnel"
 
 // piDesktopSecretRef is the name PI-Desktop keeps a provider's key under
 // (secret_ref_for_provider).
@@ -184,7 +184,7 @@ func piDesktop(home string) *Agent {
 			},
 			Set: func(v string) error { return write(v != "") },
 			Options: func(map[string]string) []Option {
-				return []Option{{Value: magpieID, Label: "magpie", Icon: "magpie", Note: "every magpie model in PI-Desktop's model picker"}}
+				return []Option{{Value: magpieID, Label: "bittunnel", Icon: "bittunnel", Note: "every magpie model in PI-Desktop's model picker"}}
 			},
 		}},
 	}

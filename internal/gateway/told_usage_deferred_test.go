@@ -349,7 +349,7 @@ done
 func TestDeferredToldFromAgyPluginAllFormats(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "agy-cli")
 	t.Setenv("FAKE_AGY", "1")
 	t.Cleanup(plugin.Settle)

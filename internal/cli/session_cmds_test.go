@@ -14,8 +14,8 @@ func TestSessionCommandsSkipStartUp(t *testing.T) {
 	was := startUp
 	startUp = func() { ran++ }
 	t.Cleanup(func() { startUp = was })
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:1")
-	t.Setenv("MAGPIE_MCP_CALLBACK", "")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:1")
+	t.Setenv("BITTUNNEL_MCP_CALLBACK", "")
 	null, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)

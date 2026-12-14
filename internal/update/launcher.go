@@ -21,11 +21,11 @@ import (
 
 // launcherMark is in every launcher magpie writes, so one of the user's
 // own by the same name is never taken for magpie's.
-const launcherMark = "written by magpie"
+const launcherMark = "written by bittunnel"
 
 // Launchers are the launchers magpie puts beside its command, each name
 // with the arguments it runs magpie with.
-var Launchers = map[string][]string{"claude-magpie": {"claude", "run"}}
+var Launchers = map[string][]string{"claude-bittunnel": {"claude", "run"}}
 
 // LauncherFile is the file name of the launcher name on goos.
 func LauncherFile(goos, name string) string {
@@ -40,7 +40,7 @@ func LauncherFile(goos, name string) string {
 func launcherText(goos, prog string, args ...string) string {
 	if goos == "windows" {
 		var b strings.Builder
-		b.WriteString("@echo off\r\nrem " + launcherMark + ": runs magpie " + strings.Join(args, " ") + "\r\n\"%~dp0magpie\"")
+		b.WriteString("@echo off\r\nrem " + launcherMark + ": runs bittunnel " + strings.Join(args, " ") + "\r\n\"%~dp0bittunnel\"")
 		for _, a := range args {
 			b.WriteString(" " + strings.ReplaceAll(a, "%", "%%"))
 		}
@@ -49,7 +49,7 @@ func launcherText(goos, prog string, args ...string) string {
 	}
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	var b strings.Builder
-	b.WriteString("#!/bin/sh\n# " + launcherMark + ": runs magpie " + strings.Join(args, " ") + "\nexec " + q(prog))
+	b.WriteString("#!/bin/sh\n# " + launcherMark + ": runs bittunnel " + strings.Join(args, " ") + "\nexec " + q(prog))
 	for _, a := range args {
 		b.WriteString(" " + q(a))
 	}
@@ -86,11 +86,11 @@ func AddLauncher(name string, args ...string) (string, error) {
 	if !v.Ours {
 		var err error
 		if v, err = addCLI(""); err != nil {
-			return "", fmt.Errorf("the magpie command isn't on your PATH, and putting it there failed: %w", err)
+			return "", fmt.Errorf("the bittunnel command isn't on your PATH, and putting it there failed: %w", err)
 		}
 	}
 	if !v.Ours || v.Command == "" {
-		return "", errors.New("the magpie command isn't on your PATH: add it in Settings › Command line, then run this again")
+		return "", errors.New("the bittunnel command isn't on your PATH: add it in Settings › Command line, then run this again")
 	}
 	p := filepath.Join(filepath.Dir(v.Command), LauncherFile(runtime.GOOS, name))
 	return p, addLauncherBeside(v, name, args...)
@@ -113,10 +113,10 @@ func writeLauncher(p, text string) error {
 			return nil
 		}
 		if !strings.Contains(string(b), launcherMark) {
-			return fmt.Errorf("%s is there already, and isn't magpie's: nothing was written", p)
+			return fmt.Errorf("%s is there already, and isn't bittunnel's: nothing was written", p)
 		}
 	}
-	tmp := p + ".magpie-new"
+	tmp := p + ".bittunnel-new"
 	if err := os.WriteFile(tmp, []byte(text), 0o755); err != nil {
 		return err
 	}

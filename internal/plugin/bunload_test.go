@@ -35,8 +35,8 @@ func TestWontLoadSaysWindowsOrCPU(t *testing.T) {
 		why  string
 		says []string
 	}{
-		{exitedWith(0xc0000139), "windows", []string{"Windows 10 version 1809", "Windows Server 2019", "0xc0000139", "MAGPIE_BUN", bun}},
-		{exitedWith(0xc000001d), "cpu", []string{"processor", "SSE4.2", "MAGPIE_BUN", bun}},
+		{exitedWith(0xc0000139), "windows", []string{"Windows 10 version 1809", "Windows Server 2019", "0xc0000139", "BITTUNNEL_BUN", bun}},
+		{exitedWith(0xc000001d), "cpu", []string{"processor", "SSE4.2", "BITTUNNEL_BUN", bun}},
 	} {
 		wrapped := errors.Join(errors.New("starting"), c.err)
 		ue := wontLoad(bun, wrapped)

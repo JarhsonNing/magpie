@@ -13,11 +13,11 @@ func TestHostToldMagpieExe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := hostEnv([]string{"PATH=/usr/bin", "MAGPIE_EXE=/somewhere/else"})
-	if !slices.Contains(env, "MAGPIE_EXE="+exe) {
-		t.Errorf("no MAGPIE_EXE=%s in %q", exe, env)
+	env := hostEnv([]string{"PATH=/usr/bin", "BITTUNNEL_EXE=/somewhere/else"})
+	if !slices.Contains(env, "BITTUNNEL_EXE="+exe) {
+		t.Errorf("no BITTUNNEL_EXE=%s in %q", exe, env)
 	}
-	if slices.Contains(env, "MAGPIE_EXE=/somewhere/else") {
-		t.Errorf("the environment's own MAGPIE_EXE passed on: %q", env)
+	if slices.Contains(env, "BITTUNNEL_EXE=/somewhere/else") {
+		t.Errorf("the environment's own BITTUNNEL_EXE passed on: %q", env)
 	}
 }

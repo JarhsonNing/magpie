@@ -19,7 +19,7 @@ import (
 // the names app.js reads. Another plugin's rows aren't read for it.
 func TestAgyCLIRowsMarkAgysSignIn(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+	t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}

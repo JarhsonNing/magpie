@@ -24,10 +24,10 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// errKeychainOff is a keychain item left alone because MAGPIE_NO_KEYCHAIN
+// errKeychainOff is a keychain item left alone because BITTUNNEL_NO_KEYCHAIN
 // is set (settings.KeychainOff): neither read nor written, so what it
 // holds is unknown, never "not there".
-var errKeychainOff = errors.New("MAGPIE_NO_KEYCHAIN is set: magpie leaves the system keychain alone")
+var errKeychainOff = errors.New("BITTUNNEL_NO_KEYCHAIN is set: magpie leaves the system keychain alone")
 
 // securityRun runs macOS' `security` with args, ended after wait. A run
 // stopped so is errKeychainNoAnswer, wrapping what the run itself came

@@ -4,11 +4,11 @@
 // a FetchSession whose fetch is the real one's, the request, connection
 // and TLS untouched, and copies the reply of each of the main turn's
 // requests (x-claude-code-request-class: main), as it streams, to the
-// file MAGPIE_CLAUDE_TAP names: a JSON line an event, and the reply's
+// file BITTUNNEL_CLAUDE_TAP names: a JSON line an event, and the reply's
 // anthropic-ratelimit-unified-* headers as it opens. Claude Code reads
 // its own copy of the stream as before.
 //
-// MAGPIE_CLAUDE_GUARD names a file of the bridge's holding the
+// BITTUNNEL_CLAUDE_GUARD names a file of the bridge's holding the
 // CLAUDE_CODE_EXTRA_BODY a turn of the client's gave (its safeguards).
 // Claude Code reads that variable as it builds each request, but only
 // from its own environment, which nothing outside can change once it
@@ -24,12 +24,12 @@
 // typing /effort, which saves it as the user's default for new sessions;
 // a --settings file is read once, as Claude Code starts.
 (() => {
-  const file = process.env.MAGPIE_CLAUDE_TAP;
-  const guard = process.env.MAGPIE_CLAUDE_GUARD;
-  delete process.env.MAGPIE_CLAUDE_GUARD;
+  const file = process.env.BITTUNNEL_CLAUDE_TAP;
+  const guard = process.env.BITTUNNEL_CLAUDE_GUARD;
+  delete process.env.BITTUNNEL_CLAUDE_GUARD;
   if (!file) return;
   // none of it is handed on to what Claude Code runs, nor says it is here
-  delete process.env.MAGPIE_CLAUDE_TAP;
+  delete process.env.BITTUNNEL_CLAUDE_TAP;
   const ours = /(^|\s)--preload(=|\s+)\S*magpie-claude-tap-\S*/;
   const opts = (process.env.BUN_OPTIONS || "").replace(ours, "").trim();
   if (opts) process.env.BUN_OPTIONS = opts;

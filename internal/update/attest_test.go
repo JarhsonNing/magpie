@@ -50,7 +50,7 @@ func attestServer(t *testing.T, code int, body []byte) *int32 {
 	old := attestAPI
 	attestAPI = srv.URL
 	t.Cleanup(func() { attestAPI = old })
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	return &asks
 }
 
@@ -171,7 +171,7 @@ func TestAttestationUnknownGoesOnAndSaysSo(t *testing.T) {
 	attestAPI = srv.URL
 	srv.Close()
 	t.Cleanup(func() { attestAPI = old })
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	buf := logged(t)
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
 		t.Fatal(err)
@@ -198,12 +198,12 @@ func TestAttestationOnlyWhereItIsOwed(t *testing.T) {
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums}, "f"); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://127.0.0.1:1")
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
 		t.Fatal(err)
 	}
 	// the site alone never asks GitHub
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	before := settings.Load()
 	if err := settings.Save(settings.Settings{UpdateSource: settings.UpdateSourceSite}); err != nil {
 		t.Fatal(err)

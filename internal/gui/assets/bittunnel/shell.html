@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitTunnel</title>
+  <link rel="icon" href="icons/bittunnel-color.svg">
+  <link rel="stylesheet" href="bittunnel/style.css">
+  <script src="boot.js"></script>
+  <script defer src="bittunnel/i18n.js"></script>
+  <script defer src="bittunnel/models.js"></script>
+  <script defer src="bittunnel/client.js"></script>
+</head>
+<body>
+  <header>
+    <strong><img src="icons/bittunnel-color.svg" alt="" width="28" height="28">BitTunnel</strong>
+    <nav></nav>
+    <div id="tools"></div>
+    <div id="caption"></div>
+  </header>
+  <main>
+    <div id="message" role="status"></div>
+    <section id="view"></section>
+  </main>
+  <template id="credentials">
+    <div class="entry">
+      <canvas class="tunnel" aria-hidden="true"></canvas>
+      <form class="login">
+      <div class="wordmark"><img src="icons/bittunnel-color.svg" width="34" height="34" alt="">BitTunnel</div>
+      <h1 data-text="Welcome back"></h1>
+      <p data-text="Sign in to your BitTunnel account"></p>
+      <label>
+        <span data-text="Username"></span>
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label>
+        <span data-text="Password"></span>
+        <span class="secret">
+          <input name="password" type="password" autocomplete="current-password" required>
+          <button type="button" class="reveal" aria-pressed="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </span>
+      </label>
+      <label class="remember" hidden><input type="checkbox" name="remember"><span data-text="Remember password on this device"></span></label>
+      <button type="submit" class="primary" data-text="Sign in"></button>
+      <div class="feedback" role="status"></div>
+      </form>
+    </div>
+  </template>
+  <dialog aria-labelledby="question" aria-describedby="detail">
+    <form method="dialog">
+      <h2 id="question"></h2>
+      <p id="detail"></p>
+      <footer>
+        <button value="cancel" autofocus></button>
+        <button class="primary" value="ok"></button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

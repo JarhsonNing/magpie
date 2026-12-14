@@ -81,7 +81,7 @@ var originRE = lazyre.New(`https?://[A-Za-z0-9.\-_\[\]:%]+`)
 var keyLineRE = lazyre.New(`(["']?)([A-Za-z0-9_\-]+)(["']?)[ \t]*[:=][ \t]*(?:"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|([^\s"',{}\[\]#][^\n"',}\]#]*))`)
 
 // keyName says a key of that name holds what an agent sends the gateway to
-// be let in: apiKey, api_key, MAGPIE_QWEN_API_KEY, experimental_bearer_token,
+// be let in: apiKey, api_key, BITTUNNEL_QWEN_API_KEY, experimental_bearer_token,
 // Authorization (not max_tokens).
 func keyName(name string) bool {
 	n := strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(name))

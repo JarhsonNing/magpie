@@ -21,7 +21,7 @@ import (
 // installed to hear it, and not again on the next look.
 func TestRevokedAccountToldToHooksOnce(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Cleanup(plugin.Settle)
 	access := codexAccessToken(t)
 	revokedUpstream(t, access)

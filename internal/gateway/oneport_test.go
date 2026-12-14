@@ -99,7 +99,7 @@ func TestLazyCatManifestListsTheClientRoutes(t *testing.T) {
 // loopback, is an agent here as before.
 func TestPagePortMarkIsNeverLocal(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_TRUST_PROXY", "1")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "1")
 	var sawLocal, reached, sawHeader bool
 	h := lanGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sawLocal, reached, sawHeader = local(r), true, r.Header.Get(PagePortHeader) != ""
@@ -128,7 +128,7 @@ func TestPagePortMarkIsNeverLocal(t *testing.T) {
 		t.Fatalf("marked, not shared: %d, handler reached %v", w.Code, reached)
 	}
 	// shared, with a key: answered, the mark kept in the context alone
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("BITTUNNEL_ADDR", "0.0.0.0:3499")
 	secret, err := access.Update("add-key", access.Change{Name: "Laptop"})
 	if err != nil {
 		t.Fatal(err)

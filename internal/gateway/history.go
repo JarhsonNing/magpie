@@ -98,7 +98,7 @@ var keepRoutes = true
 
 // testSandbox is testenv.Marker, which gateway can't import outside its
 // tests: set in a test binary testenv isolated.
-const testSandbox = "MAGPIE_TEST_SANDBOX"
+const testSandbox = "BITTUNNEL_TEST_SANDBOX"
 
 // keepsRoutes says whether a done route is written to disk: never in a test
 // binary testenv isolated. The write runs behind the request that ended the

@@ -88,6 +88,8 @@ window.editorBack = (h) => {
 };
 
 function routingPage(part) {
+  const managedGroups = embeddedView === "groups";
+  const groupsPath = managedGroups ? "bittunnel/groups" : "groups";
   const box = $("#rt");
   if (!box) return;
   // the groups' way in where the header's row has no tab for them (markNav)
@@ -8078,7 +8080,8 @@ function routingPage(part) {
   gMoreList.append(gOne);
   // what the groups saved, over them in large type (saved.js)
   const savedHero = window.routingSavedHero?.();
-  gsec.append(gHead, ...(savedHero ? [savedHero] : []), gList, gOff, sHead, gSet, gMore, pHead, pList);
+  if (managedGroups) gsec.append(gHead, gList);
+  else gsec.append(gHead, ...(savedHero ? [savedHero] : []), gList, gOff, sHead, gSet, gMore, pHead, pList);
   // on the Routing groups page, a page of their own; Try again on it puts
   // them back in its markup made anew. With the groups off, that page's
   // tab leaves the sidebar (yyddbds on Discord: it stayed), and what is
@@ -8154,7 +8157,9 @@ function routingPage(part) {
   // a group may also be routed by hand: every request to the member the
   // user picks on its card (provider.Manual, #317) — a provider's keys can't
   // and by its members' weights, as a provider's keys are (#1910)
-  const GROUP_ROUTE_OPTS = [...ROUTE_OPTS, ["cheap", "Cheapest first"], ["expiring", "Free quota by expiry"], ["free-cheap", "Free, then cheapest"], ["fit", "Small context first"], ["weight", "By weight"], ["manual", "Manual"]];
+  const GROUP_ROUTE_OPTS = managedGroups
+    ? [...ROUTE_OPTS.filter(([id]) => ["order", "rotate", "fast"].includes(id)), ["manual", "Manual"]]
+    : [...ROUTE_OPTS, ["cheap", "Cheapest first"], ["expiring", "Free quota by expiry"], ["free-cheap", "Free, then cheapest"], ["fit", "Small context first"], ["weight", "By weight"], ["manual", "Manual"]];
   // the group's own built-in plugin rotation routings (app.js ROTATION)
   for (const id of ["cheap", "expiring", "free-cheap", "fit"]) ROTATION.add(id);
   const AFF_OPTS = [["", "Auto"], ["session", "Session"], ["turn", "Within a turn"], ["off", "Off"], ["strict", "Strict"]];
@@ -8366,8 +8371,12 @@ function routingPage(part) {
   }
   // quiet: the window focused again; the same groups aren't drawn again
   async function loadGroups(quiet) {
+    if (embeddedView && !managedGroups) return;
     let next;
-    try { next = groupsFrom(await api("groups")); } catch { return; }
+    try { next = await readGroupList(); } catch (error) {
+      if (managedGroups) status(error.message, "err");
+      return;
+    }
     if (quiet === true && groups && JSON.stringify(next) === JSON.stringify(groups)) return;
     groups = next;
     galShareShow(); // after the await, so the gallery's head is made
@@ -8386,13 +8395,43 @@ function routingPage(part) {
   // what app.js asks before the reader leaves the page
   part.dirty = groupDirty;
   part.discard = () => { gEdit = null; renderGroups(); };
+  async function readGroupList() {
+    const next = groupsFrom(await api(groupsPath));
+    if (managedGroups) next.templates = subscriptionTemplates(next.models);
+    return next;
+  }
+  function subscriptionTemplates(models) {
+    const ids = new Set(models.map(model => model.id));
+    return models.flatMap(model => {
+      if (model.provider === "bittunnel") return [];
+      const fallback = "bittunnel/" + model.id.slice(model.id.indexOf("/") + 1);
+      if (!ids.has(fallback)) return [];
+      return [{ kind: model.id, group: { name: model.name + " · " + model.providerName + " · " + t("Plan first"), members: [model.id, fallback], routing: "order" } }];
+    });
+  }
+  async function managedAction(action, body) {
+    if (action === "switch") await api(groupsPath + "/toggle", { id: body.id, disabled: !body.on });
+    else if (action === "delete") await api(groupsPath + "/delete", { id: body.id });
+    else if (action === "save") {
+      const { name, note, members, routing, off = [] } = body;
+      const allowPaid = members.some(id => id.startsWith("bittunnel/"));
+      if (allowPaid && !await confirmAction(name, t("Allow this group to use BitTunnel quota or balance, including when a subscription is unavailable."), t("Save"))) return false;
+      const pick = routing === "manual" ? (members.includes(body.pick) && !off.includes(body.pick) ? body.pick : members.find(id => !off.includes(id))) : "";
+      const saved = await api(groupsPath + "/save", { id: Object.hasOwn(body, "from") ? body.from : body.id, name, note, members, routing, off, pick, allowPaid });
+      body.id = saved.id;
+    } else return false;
+    groups = await readGroupList();
+    return true;
+  }
   async function groupAction(action, body, ok) {
     if (action === "delete" && !await confirmRemoval(groups?.groups.find((g) => g.id === body.id)?.name || body.id,
       "This routing group will no longer be available to agents.")) return;
     // an editor or Smart create's box folding into the row it saved
     const folds = action === "save" && ((!!gEdit && (gEdit.id || "") === (body.from || "")) || !!gSmart?.saving);
     try {
-      groups = groupsFrom(await api("groups/" + action, body));
+      if (managedGroups) {
+        if (!await managedAction(action, body)) return;
+      } else groups = groupsFrom(await api("groups/" + action, body));
       if (action === "save" && gEdit) { gMorph = [gEdit.id, body.id]; gSaved = body.id; }
       // Smart create's Allow and create: its box folds into the new row
       if (action === "save" && gSmart?.saving) { gMorph = [SMART_SLOT, body.id]; gSaved = body.id; gSmart = null; gSmartFlow = null; gSmartAbort = null; }
@@ -9474,6 +9513,7 @@ function routingPage(part) {
   // they come back
   let gSavings = null, gSavingsAt = 0, gSavingsSaid = "";
   async function askSavings() {
+    if (managedGroups) return;
     if (!groups || document.body.classList.contains("panel") || savingsAway() || Date.now() - gSavingsAt < 60000) return;
     gSavingsAt = Date.now();
     let got;
@@ -9536,7 +9576,7 @@ function routingPage(part) {
       newBtn.title = t("Make a routing group of any models you like — agents pick it as one model");
       newBtn.onclick = (e) => newGroup(gAway() ? e : undefined);
       gBack.lastChild.textContent = t("Routing"); // in the language now
-      const head = [gBack];
+      const head = managedGroups ? [] : [gBack];
       if (all.length > 1 || gQ.value) {
         gQ.placeholder = t("Filter groups and models");
         gQ.setAttribute("aria-label", gQ.placeholder);
@@ -9547,46 +9587,48 @@ function routingPage(part) {
       // the buttons on the right are one group (gActs), which follows the
       // reader down into the title bar
       const acts = [];
-      if (!gSel) acts.push(plansButton());
+      if (!gSel && !managedGroups) acts.push(plansButton());
       // templates: a group for a common need made of the user's own models
       // in a click (provider.Templates). Cards while the user has no group of
       // their own, a menu by New group after
       if (!gSel) {
         if (own && tpls.length) acts.push(templateButton(tpls));
-        // the groups others shared, on their own page (galSec), beside
-        // Import (a globe alone where the toolbar is tight: max720)
-        const gal = el("button", "text rt-togallery", "");
-        gal.type = "button";
-        gal.title = t("Group gallery");
-        gal.setAttribute("aria-label", gal.title);
-        gal.append(svg(GLOBE, 13, 1.5), el("span", "", gal.title));
-        gal.onclick = () => window.show("gallery");
-        acts.push(gal);
-        const imp = el("button", "text rt-gimportbtn", t("Import"));
-        imp.type = "button";
-        imp.title = t("Add a routing group someone shared from their magpie");
-        imp.setAttribute("aria-expanded", gImport ? "true" : "false");
-        imp.onclick = (e) => gImport ? closeImport() : openImport().then(() => gImport && gReveal(e));
-        acts.push(imp);
-        // smart create: a group from what the user says they want
-        const smart = el("button", "text rt-gsmartbtn");
-        smart.type = "button";
-        smart.dataset.feature = "groups";
-        smart.append(svg(SPARK, 13, 1.4), el("span", "", t("Smart create")));
-        smart.title = t("Say what you want and magpie drafts the group from your models");
-        smart.setAttribute("aria-label", t("Smart create"));
-        smart.setAttribute("aria-expanded", gSmart && !gSmart.of ? "true" : "false");
-        smart.onclick = (e) => gSmart && !gSmart.of ? closeSmart() : openSmart().then(() => gSmart && gReveal(e));
-        acts.push(smart);
-        // several removed at once: pick them, then Remove
-        if (all.length > 1) {
-          const pick = el("button", "text rt-gselect", t("Select"));
-          pick.title = t("Pick several groups to remove together");
-          pick.onclick = async () => {
-            if (groupDirty() && !(await confirmDiscard())) return;
-            gEdit = null; gSel = new Set(); renderGroups();
-          };
-          acts.push(pick);
+        if (!managedGroups) {
+          // the groups others shared, on their own page (galSec), beside
+          // Import (a globe alone where the toolbar is tight: max720)
+          const gal = el("button", "text rt-togallery", "");
+          gal.type = "button";
+          gal.title = t("Group gallery");
+          gal.setAttribute("aria-label", gal.title);
+          gal.append(svg(GLOBE, 13, 1.5), el("span", "", gal.title));
+          gal.onclick = () => window.show("gallery");
+          acts.push(gal);
+          const imp = el("button", "text rt-gimportbtn", t("Import"));
+          imp.type = "button";
+          imp.title = t("Add a routing group someone shared from their magpie");
+          imp.setAttribute("aria-expanded", gImport ? "true" : "false");
+          imp.onclick = (e) => gImport ? closeImport() : openImport().then(() => gImport && gReveal(e));
+          acts.push(imp);
+          // smart create: a group from what the user says they want
+          const smart = el("button", "text rt-gsmartbtn");
+          smart.type = "button";
+          smart.dataset.feature = "groups";
+          smart.append(svg(SPARK, 13, 1.4), el("span", "", t("Smart create")));
+          smart.title = t("Say what you want and magpie drafts the group from your models");
+          smart.setAttribute("aria-label", t("Smart create"));
+          smart.setAttribute("aria-expanded", gSmart && !gSmart.of ? "true" : "false");
+          smart.onclick = (e) => gSmart && !gSmart.of ? closeSmart() : openSmart().then(() => gSmart && gReveal(e));
+          acts.push(smart);
+          // several removed at once: pick them, then Remove
+          if (all.length > 1) {
+            const pick = el("button", "text rt-gselect", t("Select"));
+            pick.title = t("Pick several groups to remove together");
+            pick.onclick = async () => {
+              if (groupDirty() && !(await confirmDiscard())) return;
+              gEdit = null; gSel = new Set(); renderGroups();
+            };
+            acts.push(pick);
+          }
         }
         acts.push(newBtn);
       }
@@ -11855,6 +11897,7 @@ function routingPage(part) {
   // have a newer version there (groupshare.Updates, kept an hour)
   let gUpdates = null, gUpdatesAsked = false;
   async function askUpdates() {
+    if (managedGroups) return;
     if (gUpdatesAsked || !groups || !Object.keys(groups.from || {}).length) return;
     gUpdatesAsked = true;
     try { gUpdates = (await api("groups/updates", {})).updates || {}; } catch { return; }
@@ -11908,6 +11951,7 @@ function routingPage(part) {
   async function addTemplate(tp) {
     if (groupDirty() && !(await confirmDiscard())) return;
     const name = tplName(tp);
+    if (managedGroups) return groupAction("save", { name, members: tp.group.members, routing: "order" }, t("Added {name}", { name }));
     groupAction("template", { kind: tp.kind, name }, t("Added {name}", { name }));
   }
   // editTemplate: the template in the editor, filled in, to change before
@@ -12242,7 +12286,7 @@ function routingPage(part) {
   function groupRow(g) {
     const row = el("div", "rt-group" + groupLook(g));
     row.dataset.id = row.dataset.gslot = g.id;
-    const ics = groupHandle(g, row);
+    const ics = managedGroups ? stackIcon(groupIcons(g)) : groupHandle(g, row);
     const main = el("div", "main");
     const nm = el("div", "nm");
     nm.append(el("b", "", g.name));
@@ -12349,7 +12393,7 @@ function routingPage(part) {
       if (s && !s.isCollapsed && row.contains(s.focusNode) && String(s) !== selAtDown) return;
       open();
     };
-    row.oncontextmenu = (e) => { e.preventDefault(); groupMenu(ics, g, { x: e.clientX, y: e.clientY }); };
+    if (!managedGroups) row.oncontextmenu = (e) => { e.preventDefault(); groupMenu(ics, g, { x: e.clientX, y: e.clientY }); };
     row.append(ics, main, tags, edit);
     // a group of the user's switches off as a whole, kept as it is (PAMI
     // on Discord); one magpie found is removed rather (provider.SwitchGroup)
@@ -12392,7 +12436,7 @@ function routingPage(part) {
       e.stopPropagation(); // the card opens the editor; this its routing
       if (b.classList.contains("open")) return closeProtoMenu();
       const opts = withJS(GROUP_ROUTE_OPTS, cur);
-      openProtoMenu(b, opts.map(([id, n]) => ({ v: id, name: n, note: "", title: GROUP_HINT[id] ? t(GROUP_HINT[id]) : modeOf(id)[1] })), cur, async (v) => {
+      openProtoMenu(b, opts.map(([id, n]) => ({ v: id, name: n, note: "", title: managedGroups ? t(MODE_SAYS[id]) : GROUP_HINT[id] ? t(GROUP_HINT[id]) : modeOf(id)[1] })), cur, async (v) => {
         closeProtoMenu();
         if (v === cur || (groupDirty() && !(await confirmDiscard()))) return b.focus({ preventScroll: true });
         const n = opts.find(([id]) => id === v)?.[1] || v;
@@ -12587,6 +12631,7 @@ function routingPage(part) {
   }
   function groupEditor(g) {
     const d = gEdit.draft;
+    if (managedGroups && !d.routing) d.routing = "order";
     // whoever opened it, a draft has what the editor and Add read: a group
     // made from a model (newGroupWith) had no fast, and Add threw on it
     // and did nothing (悠悠哥 on Discord)
@@ -12642,7 +12687,7 @@ function routingPage(part) {
       hist.title = t("Each version of {name} saved, to compare and go back to", { name: g.name });
       hist.onclick = (e) => { e.stopPropagation(); openHistory(g); };
       hist.onkeydown = (e) => e.stopPropagation();
-      h.append(hist, smart);
+      if (!managedGroups) h.append(hist, smart);
     }
     const idIn = g ? keys(input(d.id, g.id)) : null;
     const idOf = () => {
@@ -12698,10 +12743,10 @@ function routingPage(part) {
     name.oninput = () => { d.name = name.value; showId(); sayLabel(); };
     const nw = el("div");
     nw.append(name);
-    if (!g) nw.append(idHint);
+    if (!g && !managedGroups) nw.append(idHint);
     ed.append(el("label", "", t("Name")), nw);
     // the user's own word on the group, shown under its name in the list
-    const noteIn = keys(input(d.note || "", t("Optional, e.g. for the work key")));
+    const noteIn = keys(input(d.note || "", managedGroups ? "" : t("Optional, e.g. for the work key")));
     noteIn.classList.add("rt-gnote-in");
     noteIn.maxLength = 200; // provider.NoteLongest
     noteIn.oninput = () => { d.note = noteIn.value; };
@@ -12709,8 +12754,8 @@ function routingPage(part) {
     const sw = el("div", "gsuffix");
     sw.append(sfxSaid);
     sayLabel();
-    ed.append(el("label", "", t("In agents’ lists")), sw);
-    if (idIn) {
+    if (!managedGroups) ed.append(el("label", "", t("In agents’ lists")), sw);
+    if (idIn && !managedGroups) {
       idIn.oninput = () => { d.id = idIn.value; showId(); sayLabel(); };
       idIn.onblur = () => { d.id = idIn.value = idOf(); showId(); sayLabel(); };
       const iw = el("div");
@@ -12979,7 +13024,7 @@ function routingPage(part) {
         // (blank), or one of its own whatever the agent asks. A group in
         // it reasons as it says.
         // a decision model reasons at no level of the group's or its own
-        if (!s && !deciderOf(id) && !makesOf(id, g)) {
+        if (!managedGroups && !s && !deciderOf(id) && !makesOf(id, g)) {
           const [model, fixed, acct] = splitMember(id);
           // the member at a level ("" the group's), on its own account still
           const at = (v) => memberId(model, v, acct);
@@ -13162,7 +13207,7 @@ function routingPage(part) {
         if (d.routing === "weight") row.append(memberWeight(id, off));
         // tested from its row, where the reader sees the group the model is
         // in and the members it is passed over for (#4540)
-        row.append(testButton(id));
+        if (!managedGroups) row.append(testButton(id));
         if (s) row.title = s.members.map((x) => memberLabel(s, x)).join(memberJoin(s));
         if (!m && !s) { row.classList.add("off"); row.title = info?.providerOff ? offWords(info) : t("No provider serves {id} now; it is skipped", { id }); }
         else if (skipsChat(d.members, id, g)) {
@@ -13203,7 +13248,7 @@ function routingPage(part) {
       // is offered more of the same, an empty one both. A group of
       // decision models is never in another: it holds no conversation
       const decides = d.members.some((m) => !subOf(m) && deciderOf(m)), chats = d.members.some((m) => subOf(m) || !deciderOf(m));
-      const subs = decides ? [] : groups.groups.filter((x) => !x.hidden && !x.decides && x.id !== g?.id && !(g && x.holds?.includes(g.id)))
+      const subs = decides || managedGroups ? [] : groups.groups.filter((x) => !x.hidden && !x.decides && x.id !== g?.id && !(g && x.holds?.includes(g.id)))
         .map((x) => ({ value: "group/" + x.id, label: x.name, note: noted("group/" + x.id, "group/" + x.id), icons: groupIcons(x), group: ROUTING_GROUPS, ref: "group/" + x.id }));
       // free: the vendor's word, zero: listed at $0 there (jiangguochao666 on X)
       const ref = (x) => ({ value: x.id, label: x.name || x.id, note: noted(x.providerName, x.id), icon: x.icon, group: x.providerName, ref: x.id, context: x.context, free: x.free, zero: x.zero });
@@ -13218,7 +13263,7 @@ function routingPage(part) {
       const withHeld = (mk) => (x) => [...d.members.filter((m) => m !== x.id && !subOf(m) && splitMember(m)[0] === x.id)
         .map((m) => { const o = mk(x); return { ...o, value: m, note: [fixedOf(m) && fixedWords(fixedOf(m)), memberAccount(m)?.name, o.note].filter(Boolean).join(" · ") }; }), mk(x)];
       const options = [...subs, ...(decides ? [] : newestFirst(groups.models).flatMap(withHeld(ref))), ...(decides ? [] : newestFirst(groups.drawers || []).flatMap(withHeld(drawRef))), ...(chats ? [] : newestFirst(groups.deciders || []).flatMap(withHeld(ref)))];
-      openPicker({ id: "", name: "", fields: [] }, { key: "member", label: "model", value: "", options, multi: true, picked: (id) => d.members.includes(id), onPick: (id) => {
+      openPicker({ id: "", name: "", fields: [] }, { key: "member", label: "model", value: "", options, multi: true, any: !managedGroups, placeholder: managedGroups ? t("Filter {field}…", { field: t("Models") }) : "", picked: (id) => d.members.includes(id), onPick: (id) => {
         if (!id) return;
         if (!d.members.includes(id)) d.members.splice(d.members.findLastIndex((x) => !d.matched.includes(x)) + 1, 0, id); // after the last named
         else if (d.matched.includes(id)) return status(t("In the group by a pattern: switch it off to send it nothing"), "warn");
@@ -13242,7 +13287,7 @@ function routingPage(part) {
     // provider with more than one account
     const accLabel = el("label", "rt-gacc", t("Accounts")), accBox = el("div", "rt-gacc"), accList = el("div", "rt-gaccts");
     accBox.append(accList, el("div", "hint", t("Requests to this group's models spend only the accounts picked here. A provider left on any of its accounts uses them all.")));
-    ed.append(accLabel, accBox);
+    if (!managedGroups) ed.append(accLabel, accBox);
     const accountsOf = (pid) => groups.accounts?.[pid] || [];
     const accountPids = () => [...new Set(d.members.map((id) => modelOf(id)?.provider).filter((pid) => pid && accountsOf(pid).length))];
     drawAccounts = () => {
@@ -13418,7 +13463,7 @@ function routingPage(part) {
     listW.append(listPick, listHint);
     advIn.append(el("label", "", t("Model lists")), listW);
 
-    const gHint = (v) => GROUP_HINT[v] ? t(GROUP_HINT[v]) : MODES[v] || !v ? t(GROUP_HINT[""]) : modeOf(v)[1];
+    const gHint = (v) => managedGroups ? t(MODE_SAYS[v]) : GROUP_HINT[v] ? t(GROUP_HINT[v]) : MODES[v] || !v ? t(GROUP_HINT[""]) : modeOf(v)[1];
     const rHint = el("div", "hint", gHint(d.routing));
     // In turn drawn under its words, as Stays has it (app.js drawRotFig)
     const rFig = el("div", "rot-wrap");
@@ -13427,11 +13472,12 @@ function routingPage(part) {
     const rw = el("div");
     // where requests would go now, by the routing picked (humorce on
     // Discord): the gateway's own plan of the draft, dry (groups/plan)
-    const gPlan = groupPlanBox(() => ({ id: idOf(), name: d.name.trim() || idOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", off: d.off.filter((x) => d.members.includes(x)), fast: d.fast.filter((x) => d.members.includes(x)), speed: d.speed, standard: d.standard, weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), rules: d.rules.filter((r) => r.pause && !bareRule(r)) }));
-    planSoon = gPlan.soon;
-    rw.append(routingSegs(withJS(GROUP_ROUTE_OPTS, d.routing).map(([id, n, js]) => [id, t(n), , js]), d.routing, (v) => { d.routing = v; rHint.textContent = gHint(v); drawFig(); draw(); drawRules(); drawSink(); }), rHint, rFig, gPlan.box);
-    rw.append(el("div", "hint", t(GROUP_NEST)));
-    advIn.append(el("label", "", t("Routing")), rw);
+    const gPlan = managedGroups ? null : groupPlanBox(() => ({ id: idOf(), name: d.name.trim() || idOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", off: d.off.filter((x) => d.members.includes(x)), fast: d.fast.filter((x) => d.members.includes(x)), speed: d.speed, standard: d.standard, weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), rules: d.rules.filter((r) => r.pause && !bareRule(r)) }));
+    if (!managedGroups) planSoon = gPlan.soon;
+    rw.append(routingSegs(withJS(GROUP_ROUTE_OPTS, d.routing).map(([id, n, js]) => [id, t(n), , js]), d.routing, (v) => { d.routing = v; rHint.textContent = gHint(v); drawFig(); draw(); drawRules(); drawSink(); }), rHint, rFig);
+    if (gPlan) rw.append(gPlan.box);
+    if (!managedGroups) rw.append(el("div", "hint", t(GROUP_NEST)));
+    (managedGroups ? ed : advIn).append(el("label", "", t("Routing")), rw);
     // one rate limited with quota left: its place, or the back
     const kHint = el("div", "hint"), kw = el("div", "sink-wrap"), kLab = el("label", "", t("Rate limited"));
     // Default follows the setting for every group, under the list
@@ -14528,7 +14574,7 @@ function routingPage(part) {
     rbox.append(rlist, rAdds);
     const rw2 = el("div");
     rw2.append(rHint2, rbox);
-    ed.append(el("label", "", t("Rules")), rw2);
+    if (!managedGroups) ed.append(el("label", "", t("Rules")), rw2);
     // the effort: the agent's, or the classifier's pick for each turn
     const eHint = infoTip("");
     const ew = el("div", "rt-pickrow");
@@ -14544,7 +14590,7 @@ function routingPage(part) {
     }), eHint);
     drawEffort();
     advIn.append(el("label", "", t("Effort")), ew, cpLabel, cpW, ciLabel, ciW);
-    ed.append(clabel, cw);
+    if (!managedGroups) ed.append(clabel, cw);
     drawRules();
     // the levels agents are offered: those every model has, or ones the
     // group names (#295) — a model without the one asked is sent its
@@ -14596,7 +14642,7 @@ function routingPage(part) {
       sw.append(segs([["", t("Agent's")], ["priority", t("Fast")], ...(ultraOK ? [["ultrafast", t("Ultrafast")]] : [])], d.speed, (v) => { d.speed = v; draw(); }));
       advIn.append(el("label", "", t("Speed")), sw);
     }
-    ed.append(adv);
+    if (!managedGroups) ed.append(adv);
 
     const bar = el("div", "bar view-foot");
     if (g) {

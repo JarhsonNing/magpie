@@ -12,7 +12,7 @@ import (
 // dragged to the top, or its models fetched again never reached the
 // running Codex app's picker until Codex was restarted. With magpie
 // Codex's provider (Always magpie, magpie API) the app reads
-// magpie-models.json, which its app-server reads only as it starts, and
+// bittunnel-models.json, which its app-server reads only as it starts, and
 // only the list beside the sign-in had a time (codex.desk_at) for
 // codexAppDeskStep to restart it by. magpie's own list gets one too: other
 // models, or the same in another order, are a new list; the same list
@@ -31,7 +31,7 @@ func TestCodexOwnListNamedAt(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg := read()
-			if !strings.Contains(cfg, `model_provider = "magpie"`) || !strings.Contains(cfg, "magpie-models.json") {
+			if !strings.Contains(cfg, `model_provider = "magpie"`) || !strings.Contains(cfg, "bittunnel-models.json") {
 				t.Fatalf("magpie not Codex's provider with its list:\n%s", cfg)
 			}
 			at, names := cx.DeskAt(), cx.DeskList()

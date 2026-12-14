@@ -178,13 +178,13 @@ func TestSourceGitHubRefusesWhatIsNotSigned(t *testing.T) {
 	}
 }
 
-// A feed of MAGPIE_UPDATE_FEED is asked whatever the source says; the
+// A feed of BITTUNNEL_UPDATE_FEED is asked whatever the source says; the
 // file of a feed release that names no github.com address is downloaded
 // from where it is.
 func TestSourceGitHubKeepsACustomFeed(t *testing.T) {
 	w := newFallbackWorld(t, "0.1.4000")
 	feed, _ := liveFeed(t, w, "0.1.4000")
-	t.Setenv("MAGPIE_UPDATE_FEED", siteFeed+"?mine")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", siteFeed+"?mine")
 	sourceFor(t, settings.UpdateSourceGitHub)
 	if _, err := Latest(context.Background()); err != nil || feed.Load() != 1 || w.apiHits.Load() != 0 {
 		t.Fatalf("err %v, feed %d, GitHub API %d", err, feed.Load(), w.apiHits.Load())

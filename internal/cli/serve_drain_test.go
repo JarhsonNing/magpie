@@ -24,22 +24,22 @@ func TestDrainGrace(t *testing.T) {
 		"-1m":   defaultDrain,
 		"10000": 10000 * time.Second,
 	} {
-		t.Setenv("MAGPIE_DRAIN", v)
+		t.Setenv("BITTUNNEL_DRAIN", v)
 		if got := drainGrace(); got != want {
-			t.Errorf("MAGPIE_DRAIN=%q: %s, want %s", v, got, want)
+			t.Errorf("BITTUNNEL_DRAIN=%q: %s, want %s", v, got, want)
 		}
 	}
 	// outside Kubernetes the default ends inside docker stop's 10s
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	for _, v := range []string{"", "soon"} {
-		t.Setenv("MAGPIE_DRAIN", v)
+		t.Setenv("BITTUNNEL_DRAIN", v)
 		if got := drainGrace(); got != plainDrain || got >= 10*time.Second {
-			t.Errorf("MAGPIE_DRAIN=%q outside Kubernetes: %s, want %s", v, got, plainDrain)
+			t.Errorf("BITTUNNEL_DRAIN=%q outside Kubernetes: %s, want %s", v, got, plainDrain)
 		}
 	}
-	t.Setenv("MAGPIE_DRAIN", "30")
+	t.Setenv("BITTUNNEL_DRAIN", "30")
 	if got := drainGrace(); got != 30*time.Second {
-		t.Errorf("MAGPIE_DRAIN=30 outside Kubernetes: %s", got)
+		t.Errorf("BITTUNNEL_DRAIN=30 outside Kubernetes: %s", got)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestDrainOnSignal(t *testing.T) {
 	old := lingerSleep
 	lingerSleep = func(d time.Duration) { slept += d }
 	t.Cleanup(func() { lingerSleep = old })
-	t.Setenv("MAGPIE_DRAIN", "")
+	t.Setenv("BITTUNNEL_DRAIN", "")
 
 	drainOnSignal(nil, syscall.SIGTERM) // magpie web beside another magpie's gateway
 
@@ -81,10 +81,10 @@ func TestDrainOnSignal(t *testing.T) {
 		t.Errorf("SIGTERM in Kubernetes: grace %s, want %s", g.Grace(), defaultDrain-kubeLinger)
 	}
 
-	t.Setenv("MAGPIE_DRAIN", "0")
+	t.Setenv("BITTUNNEL_DRAIN", "0")
 	g = gateway.New()
 	drainOnSignal(g, syscall.SIGTERM)
 	if g.Draining() {
-		t.Fatal("MAGPIE_DRAIN=0 drained")
+		t.Fatal("BITTUNNEL_DRAIN=0 drained")
 	}
 }

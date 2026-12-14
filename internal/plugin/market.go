@@ -40,7 +40,7 @@ var builtinParsed = sync.OnceValue(func() []Listing {
 	return l
 })
 
-// MarketURL is where the list is kept; MAGPIE_PLUGIN_MARKET moves it, and
+// MarketURL is where the list is kept; BITTUNNEL_PLUGIN_MARKET moves it, and
 // "off" keeps to the built-in copy.
 const MarketURL = "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json"
 
@@ -379,14 +379,14 @@ func MarketWait(ctx context.Context) []Listing {
 	return Market(ctx)
 }
 
-var errMarketOff = errors.New("the list is off (MAGPIE_PLUGIN_MARKET=off)")
+var errMarketOff = errors.New("the list is off (BITTUNNEL_PLUGIN_MARKET=off)")
 
 // readMarket reads the list into marketList, closing done when it has.
 // One that fails is asked again in a minute; till then the list held
 // stays, else the copy on disk, else the one built in. ctx gives it
 // values only, not its time.
 func readMarket(ctx context.Context, done chan struct{}) {
-	src := os.Getenv("MAGPIE_PLUGIN_MARKET")
+	src := os.Getenv("BITTUNNEL_PLUGIN_MARKET")
 	if src == "" {
 		src = MarketURL
 	}

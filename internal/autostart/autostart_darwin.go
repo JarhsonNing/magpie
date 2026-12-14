@@ -127,7 +127,7 @@ var appDirs = func() []string {
 // install.sh puts it when /Applications can't be written.
 func appFor(string) string {
 	for _, d := range appDirs() {
-		p := filepath.Join(d, "magpie.app", "Contents", "MacOS", "magpie")
+		p := filepath.Join(d, "BitTunnel.app", "Contents", "MacOS", "bittunnel")
 		if gui, _ := showsTray(p); gui {
 			return p
 		}
@@ -149,7 +149,7 @@ func refresh() error {
 	}
 	m := program.FindSubmatch(b)
 	if m == nil {
-		return nil // not one magpie wrote
+		return nil // not one bittunnel wrote
 	}
 	exe := html.UnescapeString(string(m[1]))
 	if gui, known := showsTray(exe); known && !gui && guiBuild {

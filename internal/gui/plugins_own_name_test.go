@@ -24,7 +24,7 @@ func TestPluginsStateGivesAGitPackagesOwnName(t *testing.T) {
 	t.Setenv("USERPROFILE", h)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	t.Setenv("PATH", "")
 	write := func(path string, v any) {
 		t.Helper()

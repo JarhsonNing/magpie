@@ -83,7 +83,7 @@ func loginCmd(args []string) error {
 	// Fetch models synchronously in CLI so `models` works immediately after `login`.
 	btauth.RefreshModelsAsync()
 	agent.SyncCatalogSoon()
-	fmt.Println(green.Render("✓"), "已登录", bold.Render(sess.Username), muted.Render("· "+sess.BaseURL+" · 已配置 BitTunnel 供应商与 magpie 令牌"))
+	fmt.Println(green.Render("✓"), "已登录", bold.Render(sess.Username), muted.Render("· "+sess.BaseURL+" · 已配置 BitTunnel 供应商与 BitTunnel 令牌"))
 	return nil
 }
 
@@ -119,7 +119,7 @@ func cliBypassesAuthGate(args []string) bool {
 	if len(args) == 0 {
 		return hasGUI // GUI opens its own full-screen login gate; nogui falls through to TUI
 	}
-	if strings.HasPrefix(strings.ToLower(args[0]), "magpie:") {
+	if strings.HasPrefix(strings.ToLower(args[0]), "bittunnel:") {
 		return hasGUI
 	}
 	switch args[0] {

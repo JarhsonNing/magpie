@@ -56,7 +56,7 @@ func TestMarketReadAgainInTheBackground(t *testing.T) {
 		w.Write([]byte(listOf(int(plugins.Load()))))
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_PLUGIN_MARKET", srv.URL)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", srv.URL)
 	forgetMarketRead(t)
 	ctx := context.Background()
 	if l := Market(ctx); len(l) != 1 {
@@ -135,7 +135,7 @@ func TestMarketMirrorBehindGitHub(t *testing.T) {
 		w.Write([]byte(listOf(2))) // the edge's copy, a plugin behind
 	}))
 	defer mirror.Close()
-	t.Setenv("MAGPIE_PLUGIN_MARKET", official.URL+"/registry.json")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", official.URL+"/registry.json")
 	was, grace := marketMirror, marketGrace
 	marketMirror = func(string) string { return mirror.URL + "/registry.json" }
 	marketGrace = 200 * time.Millisecond

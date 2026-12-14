@@ -50,12 +50,12 @@ import (
 )
 
 // DefaultAddr is where the gateway listens unless Settings' port or
-// MAGPIE_ADDR says otherwise.
-const DefaultAddr = "127.0.0.1:3425"
+// BITTUNNEL_ADDR says otherwise.
+const DefaultAddr = "127.0.0.1:3525"
 
 // Token is the bearer token agents are told to use. The gateway only
 // listens on loopback and accepts anything, but agents insist on one.
-const Token = "magpie"
+const Token = "bittunnel"
 
 // TokenFor is the token an agent that says nothing of itself in its
 // User-Agent is told to use, so the gateway still knows it: Alma's requests
@@ -496,15 +496,15 @@ func switchedOff(p provider.Provider, model string) string {
 // Version is set by main.
 var Version = "dev"
 
-// Addr is the listen address: MAGPIE_ADDR, else Settings' port on
+// Addr is the listen address: BITTUNNEL_ADDR, else Settings' port on
 // loopback (settings.GatewayAddr).
 func Addr() string { return settings.GatewayAddr() }
 
-// SavedURL is URL by Settings alone, MAGPIE_ADDR left aside: where the
+// SavedURL is URL by Settings alone, BITTUNNEL_ADDR left aside: where the
 // installed magpie, whose settings these are, is reached.
 func SavedURL() string { return "http://" + settings.SavedAddr() }
 
-// URL is the base URL agents use, e.g. http://127.0.0.1:3425: a gateway
+// URL is the base URL agents use, e.g. http://127.0.0.1:3525: a gateway
 // listening on every interface is reached here on loopback.
 func URL() string {
 	a := Addr()
@@ -572,8 +572,8 @@ func ServedAt(base string) Served {
 		Pid     int    `json:"pid"`
 		Serves  string `json:"serves"`
 	}
-	if decodeJSON(b, &info) != nil || info.Name != "magpie" {
-		return Served{Running: bodyHas(b, `"magpie"`), Window: bodyHas(b, `"window":true`)}
+	if res.StatusCode != http.StatusOK || decodeJSON(b, &info) != nil || info.Name != "bittunnel" {
+		return Served{}
 	}
 	return Served{Running: true, Window: info.Window, Version: info.Version, Pid: info.Pid, Serves: info.Serves}
 }
@@ -877,7 +877,7 @@ func New() *Server {
 		voidRooms:     make(map[string]int),
 		subscription:  newSubscriptionBridge(),
 		sessionsSaved: make(chan struct{}),
-		debug:         os.Getenv("MAGPIE_DEBUG") != "",
+		debug:         os.Getenv("BITTUNNEL_DEBUG") != "",
 		sightFile:     sightsPath(),
 	}
 	s.loadSights()
@@ -1393,7 +1393,7 @@ func (s *Server) routes() *routeMux {
 	// Claude Desktop's third-party gateway looks for one here before it
 	// takes the address
 	mux.HandleFunc("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"name": "magpie", "version": Version})
+		writeJSON(w, 200, map[string]any{"name": "bittunnel", "version": Version})
 	})
 	// the Ollama API's model routes, for a client that takes a custom
 	// endpoint only as an Ollama server (ollama.go)
@@ -1609,7 +1609,7 @@ func (s *Server) responsesOverHTTP(w http.ResponseWriter, r *http.Request) {
 var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
+	out := map[string]any{"name": "bittunnel", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
 		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
@@ -1644,7 +1644,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 // for an agent choosing where to send its work (magpie quota --json is the
 // same). It names the accounts and their balances, so it answers this
 // machine, and another only with an enabled gateway key, which lanGuard
-// asks of it while the gateway is shared or MAGPIE_ADDR puts it on the
+// asks of it while the gateway is shared or BITTUNNEL_ADDR puts it on the
 // network. A key held to a budget, models or accounts is someone else's
 // to use and is told none of it (refuseHeld), as are quotasHistory,
 // quotaCards, quotaCardsRefresh and concurrency; one its owner lets be

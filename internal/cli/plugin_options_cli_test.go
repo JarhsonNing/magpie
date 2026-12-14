@@ -22,7 +22,7 @@ func optionsHome(t *testing.T, opts string) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	dir := filepath.Join(home, ".config", "magpie")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

@@ -245,13 +245,13 @@ func TestWSLMagpieImage(t *testing.T) {
 	thisMagpie(t, `D:\tools\Magpie\magpie-windows-amd64.exe`)
 
 	img := Server{Name: "magpie-image", Transport: "stdio", Command: `D:\tools\Magpie\magpie-windows-amd64.exe`, Args: []string{"mcp", "image"},
-		Env: map[string]string{"MAGPIE_ADDR": "127.0.0.1:4000"}, Agents: []string{wslCodex, wslClaude}}
+		Env: map[string]string{"BITTUNNEL_ADDR": "127.0.0.1:4000"}, Agents: []string{wslCodex, wslClaude}}
 	res := ok(t)(SaveServer("", img))
 	if len(res.Problems) != 0 {
 		t.Fatalf("problems: %+v", res.Problems)
 	}
 	s := read(t, filepath.Join(h, ".codex/config.toml"))
-	for _, w := range []string{"[mcp_servers.magpie-image]", `command = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`, `"--wsl"`, `"Ubuntu-24.04"`, `WSLENV = "MAGPIE_ADDR"`} {
+	for _, w := range []string{"[mcp_servers.magpie-image]", `command = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`, `"--wsl"`, `"Ubuntu-24.04"`, `WSLENV = "BITTUNNEL_ADDR"`} {
 		if !strings.Contains(s, w) {
 			t.Errorf("codex@wsl config.toml has no %s:\n%s", w, s)
 		}
@@ -335,7 +335,7 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 			Transport: "stdio",
 			Command:   `D:\tools\Magpie\magpie-windows-amd64.exe`,
 			Args:      []string{"mcp", tc.sub},
-			Env:       map[string]string{"MAGPIE_GATEWAY": "http://127.0.0.1:4000"},
+			Env:       map[string]string{"BITTUNNEL_GATEWAY": "http://127.0.0.1:4000"},
 			Agents:    []string{wslCodex, wslClaude},
 		}
 		res := ok(t)(SaveServer("", srv))
@@ -356,7 +356,7 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 		`args = ["mcp", "search"]`,
 		`args = ["mcp", "artifacts", "--wsl", "Ubuntu-24.04"`,
 		`args = ["mcp", "vision", "--wsl", "Ubuntu-24.04"`,
-		`WSLENV = "MAGPIE_GATEWAY"`,
+		`WSLENV = "BITTUNNEL_GATEWAY"`,
 	} {
 		if !strings.Contains(codex, want) {
 			t.Errorf("codex@wsl config.toml missing %s:\n%s", want, codex)

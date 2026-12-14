@@ -1,7 +1,9 @@
 // magpie — one state object per view, rendered into a list. No framework.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
-const params = new URLSearchParams(location.search);
+const rootClasses = document.documentElement.classList;
+const embeddedView = ["agents", "usage", "groups"].find(name => rootClasses.contains("bt-" + name)) || "";
+const params = new URLSearchParams(embeddedView ? "" : location.search);
 const mode = params.get("mode") || "window";
 // focus without a scroll, as every focus call here asks
 const NO_SCROLL = { preventScroll: true };
@@ -25,8 +27,8 @@ window.magpieWindowVisibility = (v) => {
 addEventListener("focus", () => magpieWindowVisibility(true)); // focused is on screen
 // kept: magpie.<k> in localStorage as JSON; d when none, not d's kind or
 // unreadable. keep writes one, for this time only if it can't be kept
-function kept(k, d) { try { const v = JSON.parse(localStorage.getItem("magpie." + k)); return v && typeof v == typeof d && Array.isArray(v) == Array.isArray(d) ? v : d; } catch { return d; } }
-function keep(k, v) { try { localStorage.setItem("magpie." + k, JSON.stringify(v)); } catch {} }
+function kept(k, d) { try { const v = JSON.parse(localStorage.getItem("bittunnel." + k)); return v && typeof v == typeof d && Array.isArray(v) == Array.isArray(d) ? v : d; } catch { return d; } }
+function keep(k, v) { try { localStorage.setItem("bittunnel." + k, JSON.stringify(v)); } catch {} }
 // The panel stays attached to the tray; on Linux it is dragged by its
 // header, as KWin places a Wayland window with no title bar (#1283, #1430).
 if (mode === "panel" && !document.body.classList.contains("linux")) $("header.top").style.setProperty("--wails-draggable", "no-drag");
@@ -44,7 +46,7 @@ const remotePage = web && !/^(localhost|127(\.\d+){3}|\[::1\]|::1)$/i.test(locat
 // is on: "no-agents" (none found here) keeps Agents, which says how to
 // install one (WaiooT on X: a cloud server whose agents magpie is to take
 // over had no Agents page to start from).
-let gatewayMode = web && !!window.bootPrefs?.gateway;
+let gatewayMode = !embeddedView && web && !!window.bootPrefs?.gateway;
 let gatewayWhy = gatewayMode ? window.bootPrefs?.gatewayWhy || "" : "";
 const GATEWAY_HIDES = ["agents"];
 const gatewayHides = (v) => gatewayMode && gatewayWhy !== "no-agents" && GATEWAY_HIDES.includes(v);
@@ -149,6 +151,7 @@ async function api(path, body, heads, signal) {
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
+  if (embeddedView && res.status === 401 && parent !== window) parent.postMessage("bittunnel:auth-check", "*");
   if (body === undefined) await skelHold();
   heads?.(res.headers);
   if (had && res.ok && res.headers.get("X-Magpie-Same")) return had.data;
@@ -1205,7 +1208,7 @@ const DISCONNECT_TIP = "Take magpie's endpoint, key and models out of {agent}'s 
 // an agent is connected with a switch (agent.Connect), off takes out what magpie wrote
 // the field magpie is picked in: the first, or Gemini CLI's model, its
 // first being how it signs in
-const connectField = (a) => a.fields.find((f) => f.options.some((o) => o.ref)) || a.fields.find((f) => f.options.some((o) => o.value === "magpie"));
+const connectField = (a) => a.fields.find((f) => f.options.some((o) => o.ref)) || a.fields.find((f) => f.options.some((o) => o.value === "bittunnel"));
 // connectable: magpie has models for it — in its pickers, or every one
 // hidden from its lists, which leave its pickers but not the way back (#356)
 function connectable(a) {
@@ -1422,7 +1425,7 @@ function connectKind(a) {
 
 // the models it lists the reader hasn't seen yet: counted once, said in
 // bold for a while, then counted as seen
-const SEEN_KEY = "magpie.agentModelsSeen";
+const SEEN_KEY = "bittunnel.agentModelsSeen";
 let seenTimer = null;
 function newModels(a) {
   if (!a.wired || !a.models) return 0;
@@ -1849,6 +1852,7 @@ function panelSeveral() {
 
 // agentsLead: above the window's list, what 「接入」 does, said once
 function agentsLead(list) {
+  if (embeddedView) return;
   let lead = $("#agentsLead");
   if (!lead) {
     lead = el("div", "ag-lead");
@@ -4533,7 +4537,7 @@ async function load(again) {
     // Routing savings as this state says: a focus marks it before the
     // state read on it lands, so a change from another window came a
     // focus late (OnurBennm on X: the tray panel's line, On, stayed away)
-    window.routingSavedShown?.();
+    if (!embeddedView) window.routingSavedShown?.();
     // the Gateway card, drawn from a providers read that came first, says
     // what holds its port from this state (#8728; the page's held hook)
     if (view === "gateway") magpie.call("gateway", "held");
@@ -4549,7 +4553,7 @@ async function load(again) {
     // again too, quietly and at most every 15 s (plugins.js pluginsBack)
     if (again && view === "plugins") window.pluginsBack?.();
     // the Providers page made ready behind the one shown (#1519)
-    if (mode !== "panel" && !(view === "providers" || providersPage(view))) prefetchProviders();
+    if (!embeddedView && mode !== "panel" && !(view === "providers" || providersPage(view))) prefetchProviders();
     // the panel's Artifacts tab, unless the settings hide it (panelart.js)
     if (mode === "panel") { renderPanelQuota(true); if (!early) panelQuotasNow(again); panelAccounts(); window.panelArt?.(); }
     // an open provider editor is someone typing: coming back to the window
@@ -4571,7 +4575,7 @@ async function load(again) {
   renderUpdateBadge();
   cliBehindOnce();
   if (state?.configBlocked && !configBlockedAsked && $("#modal").hidden) configBlockedAsk(state.configBlocked);
-  whatsNewOnce();
+  if (!embeddedView) whatsNewOnce();
   recoveredOnce();
 }
 
@@ -4632,6 +4636,7 @@ for (const k of "pointerdown keydown input wheel".split(" ")) addEventListener(k
 // release lights it through that).
 
 async function renderUpdateBadge() {
+  if (embeddedView) return;
   const b = $("#update"), label = b.querySelector("span");
   const u = await api(updatePath("update")).catch(() => null);
   if (servedAnew(u)) return;
@@ -6298,6 +6303,7 @@ function providersWhileFetching() {
 // vendors' status pages (#971): an API down is marked on its rows; unread marks nothing
 let upstream = null, upstreamAsking = null;
 function loadUpstream() {
+  if (embeddedView) return Promise.resolve();
   if (upstreamAsking) return upstreamAsking;
   clearTimeout(loadUpstream.timer);
   upstreamAsking = api("upstream").then((u) => {
@@ -17624,7 +17630,7 @@ function renderPanelUse() {
         b.onclick = () => {
           if (id === cur) return;
           set(id);
-          try { localStorage.setItem("magpie." + key, id); } catch {}
+          try { localStorage.setItem("bittunnel." + key, id); } catch {}
           renderPanelUse();
         };
         s.append(b);
@@ -22395,12 +22401,15 @@ addEventListener("scroll", () => import("./scrollends.js"), { capture: true, pas
 
 let settingsLoad = Promise.resolve(); // show()'s read of Settings, for openSettingsAt
 async function show(v) {
+  if (embeddedView && (v !== embeddedView || v === "agents")) return v === embeddedView;
   const jump = jumpNext;
   jumpNext = false;
   // a built-in page a plugin's page replaces (magpie.page.replaces) opens that
-  v = magpie.replacing?.(v) || v;
-  if (gatewayHides(v)) v = "providers";
-  v = offView(v);
+  if (!embeddedView) {
+    v = magpie.replacing?.(v) || v;
+    if (gatewayHides(v)) v = "providers";
+    v = offView(v);
+  }
   if (v !== view) {
     if (view === "providers" && (editing !== null || importing || importingApps)) {
       if (!await cancelEdit(true)) return false;
@@ -22432,7 +22441,7 @@ async function show(v) {
   view = v;
   renderBack();
   window.hideAccounts?.page();
-  if (mode === "window") { try { localStorage.setItem("magpie.lastView", v); } catch { /* not kept */ } }
+  if (!embeddedView && mode === "window") { try { localStorage.setItem("magpie.lastView", v); } catch { /* not kept */ } }
   const title = pageName(v);
   $("#pageTitle").dataset.en = title;
   $("#pageTitle").textContent = t(title);
@@ -22454,7 +22463,7 @@ async function show(v) {
   // a plugin's page loads what it shows; back once it has
   magpie.call(v, "open")?.then?.(back);
   if (v === "providers" && providersBehind) renderProviders();
-  if (v === "providers" || rtView(v) || providersPage(v)) loadProviders().then(back, statusErr);
+  if (!embeddedView && (v === "providers" || rtView(v) || providersPage(v))) loadProviders().then(back, statusErr);
   // Routing's accounts' windows as Usage read them (#1833), never an asked read
   // and Providers' balances (rowBalance, plugins/usage/page.js), and again
   // while the page is in sight (quotasInSight); another page lets it go
@@ -22473,7 +22482,7 @@ async function show(v) {
 // The tab, and the provider open in it, are kept in the address so a
 // reload comes back to them.
 function syncURL() {
-  if (mode !== "window") return;
+  if (embeddedView || mode !== "window") return;
   const q = new URLSearchParams(location.search);
   if (view === "agents") q.delete("view"); else q.set("view", view);
   if (view === "providers" && typeof editing === "string") q.set("edit", editing); else q.delete("edit");
@@ -22493,6 +22502,7 @@ if (mode === "window") for (const b of $("#nav").querySelectorAll("button[data-v
 }
 // gateway mode's pages' tabs; the page open, one of them, gives way to Providers
 function setGatewayMode(on, why) {
+  if (embeddedView) return;
   gatewayMode = on;
   gatewayWhy = on ? why || "" : "";
   document.body.classList.toggle("gateway-mode", on);
@@ -22927,8 +22937,8 @@ if (navPick !== "side" && navPick !== "top") navPick = "";
 function layoutNav() {
   if (mode !== "window") return;
   // magpie web on a phone has its own tab bar (phonetabs.js) and no title bar
-  if (phoneWeb()) import("./phonetabs.js").catch(() => {});
-  const on = !phoneWeb() && (navPick ? navPick === "side" : sideFits());
+  if (!embeddedView && phoneWeb()) import("./phonetabs.js").catch(() => {});
+  const on = !embeddedView && !phoneWeb() && (navPick ? navPick === "side" : sideFits());
   if (layoutNav.done && on === sideNav()) {
     // the button goes with the phone's layout all the same
     const was = $("#sideToggle").hidden;

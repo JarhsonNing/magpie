@@ -448,7 +448,7 @@ const via = new AsyncLocalStorage() // the proxy: "", "direct" or its URL
 const bunFetch = globalThis.fetch
 
 function proxyVar(k) {
-  return process.env["MAGPIE_" + k] || process.env["MAGPIE_" + k.toLowerCase()] || ""
+  return process.env["BITTUNNEL_" + k] || process.env["BITTUNNEL_" + k.toLowerCase()] || ""
 }
 
 const globalProxy = {

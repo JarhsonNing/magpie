@@ -191,7 +191,7 @@ func air(home, cfg string) *Agent {
 func airIDE(home, cfg string) *Agent {
 	dir := filepath.Join(home, ".jetbrains")
 	path := filepath.Join(dir, "acp.json")
-	ocPath := filepath.Join(dir, "magpie-opencode.json")
+	ocPath := filepath.Join(dir, "bittunnel-opencode.json")
 	return airAt(home, cfg, &Agent{
 		ID: "air-ide", Name: "Air (JetBrains IDEs)", Icon: "air",
 		Aliases: []string{"air-plugin", "air-in-ides", "jetbrains-acp"},
@@ -291,7 +291,7 @@ var jetBrainsVersioned = lazyre.New(`^[A-Za-z]+(\d{4})\.(\d+)$`)
 func airAt(home, cfg string, a *Agent, path string, done notice) *Agent {
 	dir := filepath.Dir(path)
 	// the OpenCode config magpie's agent runs on, magpie's own file
-	ocPath := filepath.Join(dir, "magpie-opencode.json")
+	ocPath := filepath.Join(dir, "bittunnel-opencode.json")
 	entry := "agent_servers." + airAgent
 	id := a.ID
 	// the IDE's agent reaches WSL projects too (air_wsl.go)

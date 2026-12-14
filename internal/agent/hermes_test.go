@@ -558,7 +558,7 @@ func TestHermesWithAGatewayKeyOfTheUsers(t *testing.T) {
 }
 
 // PaulT on Discord: Hermes's provider written as Hermes keeps keys, the
-// api_key "${MAGPIE_API_KEY}" with the key in Hermes's .env, was marked as
+// api_key "${BITTUNNEL_API_KEY}" with the key in Hermes's .env, was marked as
 // needing attention. A reference names the key Hermes sends: one that
 // reaches magpie is not drift and a sync keeps it; one magpie can't see is
 // unknown, kept and not drift; one naming a key the gateway doesn't take
@@ -570,8 +570,8 @@ func TestHermesWithAKeyInItsEnvFile(t *testing.T) {
 	t.Setenv("HERMES_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("MAGPIE_API_KEY", "")
-	os.Unsetenv("MAGPIE_API_KEY")
+	t.Setenv("BITTUNNEL_API_KEY", "")
+	os.Unsetenv("BITTUNNEL_API_KEY")
 	if err := provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k", Models: []string{"pro"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -589,19 +589,19 @@ func TestHermesWithAKeyInItsEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the reporter's provider, as he wrote it
-	mine := "model:\n  default: deepseek/pro\n  provider: magpie\nproviders:\n  magpie:\n    name: magpie\n    api_key: \"${MAGPIE_API_KEY}\"\n    api_mode: chat_completions\n    base_url: " + here(home).v1() + "\n"
+	mine := "model:\n  default: deepseek/pro\n  provider: magpie\nproviders:\n  magpie:\n    name: magpie\n    api_key: \"${BITTUNNEL_API_KEY}\"\n    api_mode: chat_completions\n    base_url: " + here(home).v1() + "\n"
 	if err := os.WriteFile(path, []byte(mine), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ref := func(what string) {
 		t.Helper()
-		if v, _ := edit.GetYAML(path, "providers.magpie.api_key"); v != "${MAGPIE_API_KEY}" {
+		if v, _ := edit.GetYAML(path, "providers.magpie.api_key"); v != "${BITTUNNEL_API_KEY}" {
 			t.Fatalf("%s: the user's reference was written over: %q", what, v)
 		}
 	}
 	for _, c := range []struct{ name, line string }{
-		{"a gateway key", "MAGPIE_API_KEY=" + secret},
-		{"magpie's own key, quoted", "export MAGPIE_API_KEY=\"" + gateway.Token + "\""},
+		{"a gateway key", "BITTUNNEL_API_KEY=" + secret},
+		{"magpie's own key, quoted", "export BITTUNNEL_API_KEY=\"" + gateway.Token + "\""},
 	} {
 		os.WriteFile(env, []byte("OPENROUTER_API_KEY=sk-or\n"+c.line+"\n"), 0o600)
 		if d := a.Check(); d != "" {
@@ -618,15 +618,15 @@ func TestHermesWithAKeyInItsEnvFile(t *testing.T) {
 	}
 	// ${env:VAR}, Hermes's other spelling, from the environment
 	os.Remove(env)
-	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "${env:MAGPIE_API_KEY}"}); err != nil {
+	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "${env:BITTUNNEL_API_KEY}"}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_API_KEY", secret)
+	t.Setenv("BITTUNNEL_API_KEY", secret)
 	if d := a.Check(); d != "" {
 		t.Fatalf("a gateway key in the environment is drift: %s", d)
 	}
-	os.Unsetenv("MAGPIE_API_KEY")
-	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "${MAGPIE_API_KEY}"}); err != nil {
+	os.Unsetenv("BITTUNNEL_API_KEY")
+	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "${BITTUNNEL_API_KEY}"}); err != nil {
 		t.Fatal(err)
 	}
 	// a variable only the shell sets, which magpie doesn't see: unknown
@@ -657,7 +657,7 @@ func TestHermesWithAKeyInItsEnvFile(t *testing.T) {
 		t.Fatalf("after a sync: %s", d)
 	}
 	// more than the one reference: magpie's key, as before
-	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "x${MAGPIE_API_KEY}"}); err != nil {
+	if err := edit.SetYAML(path, edit.KV{Path: "providers.magpie.api_key", Value: "x${BITTUNNEL_API_KEY}"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Sync(); err != nil {

@@ -12,7 +12,7 @@ import (
 // Codex stays on the local gateway even when its advertised URL changes.
 func TestCodexPublicURL(t *testing.T) {
 	home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, "model = \"gpt-5.5\"\n")
-	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.com/magpie///")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "https://magpie.example.com/magpie///")
 	cx := codex(home)
 	if err := cx.Fields[0].Set("fake/m1"); err != nil {
 		t.Fatal(err)
@@ -21,7 +21,7 @@ func TestCodexPublicURL(t *testing.T) {
 		!strings.Contains(cfg, `base_url = "`+gateway.URL()+`/v1"`) {
 		t.Fatalf("local URL not written:\n%s", cfg)
 	}
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	if got := codex(home).Check(); got != "" {
 		t.Fatalf("wiring changed after removing public URL: %s", got)
 	}
@@ -37,7 +37,7 @@ func TestCodexPublicURL(t *testing.T) {
 // to the advertised URL, including a second application of magpie.
 func TestGeminiPublicURL(t *testing.T) {
 	home, _ := codexHome(t, "", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.com/")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "https://magpie.example.com/")
 	path := filepath.Join(home, ".gemini", ".env")
 	if err := edit.SetEnvFile(path, edit.KV{Path: "GOOGLE_GEMINI_BASE_URL", Value: "https://gemini.example.com"}); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestGeminiPublicURL(t *testing.T) {
 		t.Fatalf("base URL: %q", got)
 	}
 	for _, public := range []string{"https://another.example.com", ""} {
-		t.Setenv("MAGPIE_PUBLIC_URL", public)
+		t.Setenv("BITTUNNEL_PUBLIC_URL", public)
 		if got := gemini(home).Check(); got != "" {
 			t.Fatalf("wiring changed with public URL %q: %s", public, got)
 		}

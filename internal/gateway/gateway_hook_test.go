@@ -23,7 +23,7 @@ import (
 )
 
 func TestAsyncGatewayResponseDoesNotHoldStream(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)
@@ -120,7 +120,7 @@ export async function onResponse(body,ctx){await fetch(ctx.options.url,{method:"
 // Exercise the asynchronous host and server guard with all agent wire APIs.
 // Service-specific contracts belong to companion plugin integration tests.
 func TestAsyncGatewayThroughProtocols(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)
@@ -277,7 +277,7 @@ func TestGatewayQueryUsesUserWords(t *testing.T) {
 // Exercise provenance through authentication and the real Bun lifecycle; a
 // client's body/header claims cannot replace the host's classification.
 func TestAsyncGatewayOrigin(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)
@@ -363,9 +363,9 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 		{"unknown-peer", "malformed", "", "", "0", "remote"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("MAGPIE_TRUST_PROXY", tc.trust)
+			t.Setenv("BITTUNNEL_TRUST_PROXY", tc.trust)
 			// The guard requires sharing for nonlocal peers, without opening a listener.
-			t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+			t.Setenv("BITTUNNEL_ADDR", "0.0.0.0:3425")
 			req := httptest.NewRequest("POST", "http://127.0.0.1/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","origin":"local","messages":[{"role":"user","content":"hello"}]}`))
 			req.RemoteAddr = tc.peer
 			req.Header.Set("X-Magpie-Origin", "local")
@@ -440,7 +440,7 @@ func TestGatewayHookSeesReplyAfterClientHangsUp(t *testing.T) {
 		}
 	})
 	defer close(held)
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Cleanup(plugin.Settle)
 	completed := make(chan map[string]any, 1)
 	observer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -496,7 +496,7 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 // host again; one that didn't left the hook on the old options until magpie
 // restarted (magpie-community/plugins#117's PowerContext page).
 func TestGatewayHookSeesOptionsSavedFromItsPage(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)
@@ -572,7 +572,7 @@ func TestHookKindFromClientHeaders(t *testing.T) {
 // The kind reaches the plugin host's onRequest and the same request's
 // onResponse, through the real gateway and Bun.
 func TestAsyncGatewayHookKindReachesPlugin(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)
@@ -651,7 +651,7 @@ export async function onResponse(body,ctx){await fetch(ctx.options.url,{method:"
 // magpie doesn't know. ctx.agent stays agentOf's, and one hook's change
 // to its ctx.caller reaches no hook after it.
 func TestAsyncGatewayHookToldTheCaller(t *testing.T) {
-	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("BITTUNNEL_BUN", testenv.Bun(t))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(plugin.Settle)

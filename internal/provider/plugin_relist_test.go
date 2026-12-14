@@ -29,7 +29,7 @@ func zenFree(fellBack bool, ids ...string) []plugin.Provider {
 // couldn't be read changes nothing (Jeremy.Zhou on Discord).
 func TestPluginsListedAgainWhileRunning(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)

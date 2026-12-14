@@ -35,7 +35,7 @@ func FindTool(name string) string {
 
 // sandboxVar is testenv.Marker, which proc can't import: the home a test
 // binary's testenv.Isolate made.
-const sandboxVar = "MAGPIE_TEST_SANDBOX"
+const sandboxVar = "BITTUNNEL_TEST_SANDBOX"
 
 // Isolated reports whether this is a test binary testenv isolated, where
 // nothing of the machine's own (its folders, its registry) is read.

@@ -157,11 +157,11 @@ func TestClaudeBridgePromptsArentBypass(t *testing.T) {
 	at := time.Now().Add(-5 * time.Minute).UnixMilli()
 	var lines string
 	for _, project := range []string{
-		"/private/var/folders/xz/6c5sgg_n3sgdlpc209dpp2n80000gn/T/magpie-claude-work-501", // the reporter's Mac
-		"/tmp/magpie-claude-work-1000/",
-		`C:\\Users\\me\\AppData\\Local\\Temp\\magpie-claude-work`,
-		"C:/Users/me/AppData/Local/Temp/magpie-claude-work",
-		"/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-work",
+		"/private/var/folders/xz/6c5sgg_n3sgdlpc209dpp2n80000gn/T/bittunnel-claude-work-501", // the reporter's Mac
+		"/tmp/bittunnel-claude-work-1000/",
+		`C:\\Users\\me\\AppData\\Local\\Temp\\bittunnel-claude-work`,
+		"C:/Users/me/AppData/Local/Temp/bittunnel-claude-work",
+		"/mnt/c/Users/me/AppData/Local/Temp/bittunnel-claude-work",
 	} {
 		lines += fmt.Sprintf(`{"display":"[Pasted text #1 +30 lines]","timestamp":%d,"project":"%s","sessionId":"s"}`+"\n", at, project)
 	}
@@ -171,7 +171,7 @@ func TestClaudeBridgePromptsArentBypass(t *testing.T) {
 	}
 	// the user's own prompt, in a folder of theirs, still does: even one
 	// whose name only starts like magpie's
-	os.WriteFile(hist, []byte(lines+fmt.Sprintf(`{"display":"hi","timestamp":%d,"project":"/Users/me/magpie-claude-workshop","sessionId":"u"}`+"\n", at)), 0o600)
+	os.WriteFile(hist, []byte(lines+fmt.Sprintf(`{"display":"hi","timestamp":%d,"project":"/Users/me/bittunnel-claude-workshop","sessionId":"u"}`+"\n", at)), 0o600)
 	if d := a.Drift(); d == nil || d.Kind != "bypassed" {
 		t.Fatalf("the user's own prompt: %+v", d)
 	}
@@ -367,7 +367,7 @@ func TestCodexDriftReached(t *testing.T) {
 // an agent that one wired to its gateway is not drift here, while one wired
 // to neither still is.
 func TestDriftInstalledMagpie(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:3426")
 	home, _ := codexHome(t, "", "")
 	cx := codex(home)
 	if err := cx.Apply("model", "fake/m1"); err != nil {
@@ -388,7 +388,7 @@ func TestDriftInstalledMagpie(t *testing.T) {
 // already read, not in a copy of the file and two strings of it: each
 // field's drift asked, 5 MB a poll of a Codex config.toml of 1.5 MB.
 func TestInstalledWiringReadsNoCopy(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:3426")
 	home, _ := codexHome(t, "", "")
 	cx := codex(home)
 	var cfg strings.Builder

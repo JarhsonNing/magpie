@@ -11,7 +11,7 @@ import (
 )
 
 // A magpie is named for its browser tab's title (starballl on X: several
-// deployed, every tab titled "magpie"): MAGPIE_NAME names it until a name
+// deployed, every tab titled "magpie"): BITTUNNEL_NAME names it until a name
 // is set in Settings, which then wins and is never written over by the
 // variable; boot.js hands the page the name in use and the variable's,
 // and titles a browser tab from the first paint; a

@@ -75,7 +75,7 @@ func TestBridgePassesLinesWithItsSession(t *testing.T) {
 // accepted only for loopback requests.
 func TestBridgeUsesLANKeyForNonLoopbackGateway(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
+	t.Setenv("BITTUNNEL_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestVisionBridgeReadsWSLPaths(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_GATEWAY", srv.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", srv.URL)
 
 	const share = `\\wsl$\Magpie-7929-Test`
 	cases := []struct {
@@ -531,13 +531,13 @@ func TestMemoryBridgeNamesItsProject(t *testing.T) {
 	}
 }
 
-// A bridge pointed (MAGPIE_GATEWAY) at another computer's gateway never
+// A bridge pointed (BITTUNNEL_GATEWAY) at another computer's gateway never
 // hands it this magpie's sharing key, with which whoever runs that address
 // could spend every subscription this magpie shares: it sends the loopback
 // token, which spends nothing.
 func TestBridgeKeepsTheSharingKeyFromAnotherComputer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425")
+	t.Setenv("BITTUNNEL_ADDR", "192.0.2.1:3425")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +597,7 @@ func TestArtifactsBridgeReadsWSLPathsFromAWindowsFolder(t *testing.T) {
 		io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_GATEWAY", srv.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", srv.URL)
 
 	in, err := os.CreateTemp(t.TempDir(), "stdin")
 	if err != nil {

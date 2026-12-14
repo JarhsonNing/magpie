@@ -179,7 +179,7 @@ func TestModelSpecProviderWildcard(t *testing.T) {
 // fetched again with other numbers. A model with no spec keeps its list's.
 func TestModelSpecWinsOverTheListAndASync(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
 	spec := "@magpie-community/opencode-x-auth"

@@ -20,7 +20,7 @@ func groupHeldFixture(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	t.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
 	var models []string
 	for i := range 10 {
 		models = append(models, fmt.Sprintf("m%d", i))
@@ -141,7 +141,7 @@ func BenchmarkGroupEntries(b *testing.B) {
 	b.Setenv("USERPROFILE", home)
 	b.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	b.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	b.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	b.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
 	var models []string
 	for i := range 60 {
 		models = append(models, fmt.Sprintf("m%d", i))
@@ -294,7 +294,7 @@ func BenchmarkGroupLooksHeld(b *testing.B) {
 	b.Setenv("USERPROFILE", home)
 	b.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	b.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	b.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	b.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
 	var models []string
 	for i := range 60 {
 		models = append(models, fmt.Sprintf("m%d", i))

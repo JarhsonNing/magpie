@@ -39,7 +39,7 @@ const (
 	// environment that test gave it (its fixtures) instead of isolating
 	// again; a test that hands such a child an environment of its own
 	// passes Marker along.
-	Marker = "MAGPIE_TEST_SANDBOX"
+	Marker = "BITTUNNEL_TEST_SANDBOX"
 )
 
 // folderVars are the variables Isolate points into the temporary home.

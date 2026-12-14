@@ -17,7 +17,7 @@ import (
 func TestPluginIDBesideCustomProvider(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	if err := Save(Provider{ID: "fakeco", Name: "fakeco", Chat: "http://127.0.0.1:1/v1", Key: "k", Models: []string{"mine-1", "mine-2"}}); err != nil {
 		t.Fatal(err)

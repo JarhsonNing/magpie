@@ -1,9 +1,9 @@
-// magpie: written by magpie, and written again as its models change.
-// magpie's decision models (System One) and image models (Settings ›
+// bittunnel: written by bittunnel, and written again as its models change.
+// bittunnel's decision models (System One) and image models (Settings ›
 // Images), for codemode's models.classify() and models.generateImages().
 // Pi's models.json holds chat models only, so they are registered here,
-// as providers magpie-systemone and magpie-images. Take Pi off magpie in
-// magpie to have this file gone; with this first line changed, magpie
+// as providers bittunnel-systemone and bittunnel-images. Take Pi off bittunnel in
+// bittunnel to have this file gone; with this first line changed, bittunnel
 // leaves the file to you.
 const MAGPIE = __MAGPIE__;
 
@@ -20,11 +20,11 @@ export default async function (pi) {
 	if (typeof typesafe?.classify !== "function") return;
 	const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 	if (MAGPIE.classifiers.length)
-		pi.registerProvider("magpie-systemone", {
-			name: "magpie System One",
+		pi.registerProvider("bittunnel-systemone", {
+			name: "bittunnel System One",
 			baseUrl: MAGPIE.baseUrl,
 			apiKey: MAGPIE.apiKey,
-			// magpie's /v1/systemone takes TypeSafe's System One protocol for
+			// bittunnel's /v1/systemone takes TypeSafe's System One protocol for
 			// every decision model, Cloudflare's and OpenRouter's too, and a
 			// request's images as "images", data: URLs (a Clef's field, which
 			// it carries to Google's too), not TypeSafe's assets
@@ -37,16 +37,16 @@ export default async function (pi) {
 			},
 		});
 	if (MAGPIE.images.length)
-		pi.registerProvider("magpie-images", {
-			name: "magpie Images",
+		pi.registerProvider("bittunnel-images", {
+			name: "bittunnel Images",
 			baseUrl: MAGPIE.baseUrl,
 			apiKey: MAGPIE.apiKey,
-			models: MAGPIE.images.map((m) => ({ type: "image", api: "magpie-images", id: m.id, name: m.name, input: m.input, output: ["image"], cost })),
-			images: { "magpie-images": { generateImages: draw } },
+			models: MAGPIE.images.map((m) => ({ type: "image", api: "bittunnel-images", id: m.id, name: m.name, input: m.input, output: ["image"], cost })),
+			images: { "bittunnel-images": { generateImages: draw } },
 		});
 }
 
-// draw asks magpie's images API (POST …/v1/images/generations) for the
+// draw asks bittunnel's images API (POST …/v1/images/generations) for the
 // input's text, with its images as references.
 async function draw(model, context, options) {
 	const out = { api: model.api, provider: model.provider, model: model.id, output: [], stopReason: "stop", timestamp: Date.now() };
@@ -68,7 +68,7 @@ async function draw(model, context, options) {
 		} catch {
 			got = undefined;
 		}
-		if (!res.ok) throw new Error(`magpie answered ${res.status}: ${got?.error?.message ?? text.slice(0, 500)}`);
+		if (!res.ok) throw new Error(`bittunnel answered ${res.status}: ${got?.error?.message ?? text.slice(0, 500)}`);
 		if (got?.text) out.output.push({ type: "text", text: got.text });
 		for (const d of got?.data ?? []) {
 			if (d.b64_json) out.output.push({ type: "image", data: d.b64_json, mimeType: d.mime_type ?? "image/png" });

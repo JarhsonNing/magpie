@@ -29,14 +29,14 @@ func TestWebArtifactRedirectMount(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("MAGPIE_WEB_URL", c.web)
-			t.Setenv("MAGPIE_PUBLIC_URL", c.public)
+			t.Setenv("BITTUNNEL_WEB_URL", c.web)
+			t.Setenv("BITTUNNEL_PUBLIC_URL", c.public)
 			t.Setenv("LAZYCAT_APP_DOMAIN", "")
 			h := webHandler("3430", "fixture-key", "", nil, http.NotFoundHandler())
 			for _, p := range []string{"/a/" + a.ID + "@1/app.js", "/_magpie/a/expired/" + a.ID + "@1/app.js"} {
 				r := httptest.NewRequest(http.MethodGet, p, nil)
 				r.Header.Set("Sec-Fetch-Mode", "navigate")
-				r.AddCookie(&http.Cookie{Name: "magpie_web_3430", Value: "fixture-key"})
+				r.AddCookie(&http.Cookie{Name: "bittunnel_web_3430", Value: "fixture-key"})
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, r)
 				want := c.prefix + "/a/" + a.ID + "@1/app.js"
@@ -52,8 +52,8 @@ func TestWebArtifactRedirectMount(t *testing.T) {
 }
 
 func TestWebSignInKeepsMount(t *testing.T) {
-	t.Setenv("MAGPIE_WEB_URL", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "https://page.example/magpie")
+	t.Setenv("BITTUNNEL_WEB_URL", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "https://page.example/magpie")
 	t.Setenv("LAZYCAT_APP_DOMAIN", "")
 	const key = "fixture-key"
 	h := webHandler("3430", key, "", nil, http.NotFoundHandler())

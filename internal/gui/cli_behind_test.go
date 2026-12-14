@@ -23,7 +23,7 @@ func TestCLIBehindIsLstatOnlyAndDismissible(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
 	bin := t.TempDir()
-	t.Setenv("MAGPIE_BIN_DIR", bin)
+	t.Setenv("BITTUNNEL_BIN_DIR", bin)
 	wasV, wasOnce, wasVal := Version, cliBehindOnce, cliBehindVal
 	t.Cleanup(func() { Version, cliBehindOnce, cliBehindVal = wasV, wasOnce, wasVal })
 	Version = "0.1.500"

@@ -345,7 +345,7 @@ type obsCopilotModel struct {
 // obsCopilotModelID is magpie's configured model id in Copilot for the model
 // id.
 func obsCopilotModelID(id string) string {
-	return uuid.NewHash(sha1.New(), obsCopilotModelSpace, []byte("magpie/"+id), 5).String()
+	return uuid.NewHash(sha1.New(), obsCopilotModelSpace, []byte("bittunnel/"+id), 5).String()
 }
 
 // obsCopilotModels are magpie's models as Copilot's configured models.

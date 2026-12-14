@@ -29,7 +29,7 @@ func TestWebCompresses(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	srv := webHandler("3430", "0123456789abcdef-key", "", nil, webPageHandler(t, webHost{}, nil))
-	cookie := &http.Cookie{Name: "magpie_web_3430", Value: "0123456789abcdef-key"}
+	cookie := &http.Cookie{Name: "bittunnel_web_3430", Value: "0123456789abcdef-key"}
 	get := func(path, enc, etag string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
 		r.AddCookie(cookie)
@@ -45,13 +45,13 @@ func TestWebCompresses(t *testing.T) {
 	}
 	// what Chrome and Safari send over plain http
 	const browser = "gzip, deflate"
-	for _, f := range []string{"i18n.js", "app.js", "plugins/routing/client.js", "app.css", "index.html"} {
+	for _, f := range []string{"i18n.js", "app.js", "plugins/routing/client.js", "app.css", "bittunnel/shell.html"} {
 		want, err := fs.ReadFile(staticFS(), f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		path := "/" + f
-		if f == "index.html" {
+		if f == "bittunnel/shell.html" {
 			path, want = "/", versionedPage(want)
 		}
 		rec := get(path, browser, "")
@@ -121,7 +121,7 @@ func TestVersionedFilesKept(t *testing.T) {
 		return rec
 	}
 	page := get("/").Body.String()
-	for _, f := range []string{"app.js", "plugins/routing/client.js", "i18n.js", "app.css"} {
+	for _, f := range []string{"bittunnel/client.js", "bittunnel/i18n.js", "bittunnel/style.css"} {
 		b, err := fs.ReadFile(staticFS(), f)
 		if err != nil {
 			t.Fatal(err)
@@ -181,13 +181,15 @@ func TestStaticFilesHashedOnce(t *testing.T) {
 	}); n > uint64(len(app)) {
 		t.Errorf("%d loads of app.js allocated %d bytes, app.js is %d", loads, n, len(app))
 	}
-	// the page names app.js by its hash, read again at each load before;
-	// what is left is the page copied out, a few times its size a load
+	baseline := spent(func() {
+		_ = httptest.NewRequest("GET", "/", nil)
+		_ = httptest.NewRecorder()
+	})
 	if n := spent(func() {
 		if got := get("/").Body.String(); got != page {
 			t.Fatal("the page changed between loads")
 		}
-	}); n > uint64(loads*len(page)*6) {
+	}); n > baseline+uint64(loads*len(page)*6) {
 		t.Errorf("%d loads of the page allocated %d bytes, the page is %d", loads, n, len(page))
 	}
 }

@@ -105,9 +105,9 @@ func modelMirror(u *url.URL) string {
 }
 
 // Enabled reports whether mirror fallback was turned on with
-// MAGPIE_MIRRORS=on (or true, 1, cn).
+// BITTUNNEL_MIRRORS=on (or true, 1, cn).
 func Enabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("MAGPIE_MIRRORS"))) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("BITTUNNEL_MIRRORS"))) {
 	case "on", "true", "1", "cn":
 		return true
 	}
@@ -115,14 +115,14 @@ func Enabled() bool {
 }
 
 func npmBase() string {
-	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("MAGPIE_NPM_REGISTRY")), "/"); v != "" {
+	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("BITTUNNEL_NPM_REGISTRY")), "/"); v != "" {
 		return v
 	}
 	return npmMirror
 }
 
 func githubBase() string {
-	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("MAGPIE_GITHUB_MIRROR")), "/"); v != "" {
+	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("BITTUNNEL_GITHUB_MIRROR")), "/"); v != "" {
 		return v
 	}
 	return githubMirror
@@ -132,7 +132,7 @@ func githubBase() string {
 // official one when there is no mirror for it; with the 「国内镜像」 switch
 // on, a mirror in China comes before it. A masking model's file has
 // hf-mirror after it with no switch at all (modelMirror); every other
-// fallback mirror waits for MAGPIE_MIRRORS.
+// fallback mirror waits for BITTUNNEL_MIRRORS.
 func URLs(raw string) []string {
 	out := faithful(raw)
 	u, err := url.Parse(raw)

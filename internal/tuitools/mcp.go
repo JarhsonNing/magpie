@@ -63,11 +63,11 @@ const Command = "mcp-helper"
 // JSON path, and for Claude Code's interactive mode a file written once
 // Claude Code has listed the tools, which its first message waits for
 // (claudetui.MCPCommand); or, for an agent whose MCP servers are set once for every run
-// (Grok), MAGPIE_MCP_CALLBACK and MAGPIE_MCP_TOOLS in the environment it
+// (Grok), BITTUNNEL_MCP_CALLBACK and BITTUNNEL_MCP_TOOLS in the environment it
 // hands down. It intentionally implements only the MCP methods Claude Code needs.
 func RunMCP(args []string) error {
-	if len(args) == 0 && os.Getenv("MAGPIE_MCP_CALLBACK") != "" {
-		args = []string{os.Getenv("MAGPIE_MCP_CALLBACK"), os.Getenv("MAGPIE_MCP_TOOLS")}
+	if len(args) == 0 && os.Getenv("BITTUNNEL_MCP_CALLBACK") != "" {
+		args = []string{os.Getenv("BITTUNNEL_MCP_CALLBACK"), os.Getenv("BITTUNNEL_MCP_TOOLS")}
 	}
 	if len(args) != 2 && len(args) != 3 {
 		return errors.New("claude MCP helper expects callback URL and tools file")

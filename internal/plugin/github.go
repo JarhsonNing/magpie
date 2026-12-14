@@ -159,7 +159,7 @@ func (e *TaggedMissing) Unwrap() error { return e.Why }
 // are left out, as is one whose package.json doesn't parse, which bun
 // couldn't install either. A repository whose package.json didn't come in
 // time is as the list had it last, and the list is asked again in
-// taggedRetry. MAGPIE_PLUGIN_MARKET=off keeps to none.
+// taggedRetry. BITTUNNEL_PLUGIN_MARKET=off keeps to none.
 //
 // The error says the list isn't GitHub's whole answer, and why: the search
 // failed (the list is what GitHub said before, empty when it never
@@ -173,7 +173,7 @@ func TaggedRepos(ctx context.Context) ([]Tagged, error) {
 	if taggedL != nil && time.Since(taggedAt) < taggedTTL {
 		return taggedL, taggedWhy
 	}
-	if os.Getenv("MAGPIE_PLUGIN_MARKET") == "off" {
+	if os.Getenv("BITTUNNEL_PLUGIN_MARKET") == "off" {
 		return []Tagged{}, nil
 	}
 	// a magpie started again within the ten minutes: what GitHub said then,
@@ -273,7 +273,7 @@ func TaggedAskAgain() {
 // then: the Plugins page draws what it had rather than wait for GitHub
 // (the owner, 11-27: Discover's week waited on the whole list).
 func TaggedStanding() (l []Tagged, fresh bool, err error) {
-	if os.Getenv("MAGPIE_PLUGIN_MARKET") == "off" {
+	if os.Getenv("BITTUNNEL_PLUGIN_MARKET") == "off" {
 		return nil, false, nil
 	}
 	if !taggedMu.TryLock() {

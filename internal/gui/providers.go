@@ -976,7 +976,7 @@ type gatewayJSON struct {
 	URL     string   `json:"url"`
 	LAN     bool     `json:"lan"`
 	LANURLs []string `json:"lanURLs,omitempty"`
-	// PublicURL is MAGPIE_PUBLIC_URL when it is among LANURLs: Connect
+	// PublicURL is BITTUNNEL_PUBLIC_URL when it is among LANURLs: Connect
 	// starts there until the user picks an address (#1551)
 	PublicURL string `json:"publicURL,omitempty"`
 	// PublicKind is gateway.URLKind's of PublicURL, which Connect and
@@ -996,7 +996,7 @@ type gatewayJSON struct {
 	// client reach; LazyCatBox: the box's LAN addresses are listed too
 	LazyCat    string `json:"lazyCat,omitempty"`
 	LazyCatBox bool   `json:"lazyCatBox,omitempty"`
-	// OnNetwork: MAGPIE_ADDR puts it beyond loopback (a server, a Docker
+	// OnNetwork: BITTUNNEL_ADDR puts it beyond loopback (a server, a Docker
 	// image), so every caller is shown a gateway key, and LAN is true too:
 	// callers from elsewhere, a container's host among them, need one
 	OnNetwork bool `json:"onNetwork,omitempty"`

@@ -43,16 +43,16 @@ func (c *asideConnection) stage(key, value string) error {
 		return err
 	}
 	owned, had := r.Fields[key]
-	if had && !strings.HasPrefix(asideSelection(before), "magpie/") {
+	if had && !strings.HasPrefix(asideSelection(before), "bittunnel/") {
 		delete(r.Fields, key)
 		had = false
 		owned = asideOwned{}
 	}
-	if p == "magpie" {
+	if p == "bittunnel" {
 		if err := c.connectLocked(); err != nil {
 			return err
 		}
-		if !had && !strings.HasPrefix(asideSelection(before), "magpie/") {
+		if !had && !strings.HasPrefix(asideSelection(before), "bittunnel/") {
 			owned.Before = append(json.RawMessage(nil), before...)
 		}
 	}

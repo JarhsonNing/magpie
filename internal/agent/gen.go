@@ -548,7 +548,7 @@ func GenerateJSON(body []byte) (int, []byte) {
 		if err != nil {
 			msg += ": " + err.Error()
 		}
-		return fail(http.StatusBadRequest, "agent_config_bad_request", msg+` (like {"agent":"codex","gateway":"http://magpie.lan:3425","key_env":"MAGPIE_KEY"})`, nil)
+		return fail(http.StatusBadRequest, "agent_config_bad_request", msg+` (like {"agent":"codex","gateway":"http://magpie.lan:3425","key_env":"BITTUNNEL_KEY"})`, nil)
 	}
 	res, err := Generate(req)
 	var un *UnsupportedError

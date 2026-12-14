@@ -631,13 +631,13 @@ func TestGenerateTakesTheModel(t *testing.T) {
 	}
 }
 
-// With MAGPIE_ADDR pinned beyond loopback, the gateway takes only a named
+// With BITTUNNEL_ADDR pinned beyond loopback, the gateway takes only a named
 // key, and refused the loopback token every image call sent with 401
 // (#8879). Each of the server's three ways of asking the gateway sends the
 // sharing key there; at a loopback address it still sends the token.
 func TestImageServerSendsTheSharingKeyBeyondLoopback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
+	t.Setenv("BITTUNNEL_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func TestImageServerSendsTheSharingKeyBeyondLoopback(t *testing.T) {
 	for _, c := range []struct{ base, want string }{
 		{"http://192.0.2.1:3425", "Bearer " + key},
 		{"http://127.0.0.1:3425", "Bearer " + gateway.Token},
-		// MAGPIE_GATEWAY naming another computer: never this magpie's key
+		// BITTUNNEL_GATEWAY naming another computer: never this magpie's key
 		{"http://198.51.100.7:3425", "Bearer " + gateway.Token},
 	} {
 		got = nil

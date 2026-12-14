@@ -61,7 +61,7 @@ func newShareSite(t *testing.T) *shareSite {
 		}
 	}))
 	t.Cleanup(s.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", s.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", s.URL)
 	return s
 }
 

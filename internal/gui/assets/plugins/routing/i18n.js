@@ -2,6 +2,7 @@
 // kernel adds them to i18n.js's (magpie.strings).
 magpie.strings({
   zh: {
+    "Allow this group to use BitTunnel quota or balance, including when a subscription is unavailable.": "允许此组消耗 BitTunnel 套餐额度或余额，包括本机订阅不可用时自动接力。",
     "The account whose quota renews soonest goes first.": "额度最早重置的账号先用。",
     "The first one answers until it can't, then the next.": "先用第一个，用不了再换下一个。",
     "One takes every request until its quota runs out, then the next.": "一个用到没额度，再换下一个。",

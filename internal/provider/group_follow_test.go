@@ -159,7 +159,7 @@ func TestChangedFoundGroupFromBeforeKeepsItsMembers(t *testing.T) {
 func TestChangedFoundGroupTakesInAPluginProvider(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_DEEPSEEK", "1")
 	t.Cleanup(plugin.Settle)
 	saveKeyProvider(t, "a", "deepseek-v4-pro")

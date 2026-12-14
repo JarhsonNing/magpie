@@ -26,7 +26,7 @@ import (
 // (WSL Ubuntu)": the command is OpenCode's path in the distro as Windows
 // opens it (\\wsl.localhost\Ubuntu\home\me\.opencode\bin\opencode), whose
 // environment is the distro's, which the IDE turns back into the Linux path,
-// and OPENCODE_CONFIG is a Linux path to a magpie-opencode.json in the
+// and OPENCODE_CONFIG is a Linux path to a bittunnel-opencode.json in the
 // distro's ~/.jetbrains, with magpie's provider at the address the distro
 // reaches the gateway at.
 
@@ -58,14 +58,14 @@ type airWSL struct {
 	d     distro
 	entry string // agent_servers.<this>, the dots of the name escaped
 	name  string // the name the IDE lists
-	cfg   string // magpie-opencode.json as magpie opens it
+	cfg   string // bittunnel-opencode.json as magpie opens it
 	linux string // and as the distro does
 	bin   string // OpenCode's command: through \\wsl.localhost, "opencode" when not known
 }
 
 func airWSLOf(d distro) airWSL {
 	name := airWSLPrefix + d.Name + ")"
-	linux := path.Join(d.Home, ".jetbrains", "magpie-opencode.json")
+	linux := path.Join(d.Home, ".jetbrains", "bittunnel-opencode.json")
 	w := airWSL{d: d, name: name, entry: "agent_servers." + strings.ReplaceAll(name, ".", `\.`),
 		cfg: d.local(linux), linux: linux, bin: "opencode"}
 	if p := d.Paths["opencode"]; strings.HasPrefix(p, "/") {

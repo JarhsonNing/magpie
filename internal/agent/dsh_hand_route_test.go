@@ -22,7 +22,7 @@ func TestDshHandAddedRouteIsTheUsers(t *testing.T) {
 	// from the fetched list)
 	own := "# Your patch layer for this dsh profile.\n" +
 		"- id: llm-pi-ai\n  name: \"@deepseek-ai/dsh-llm-pi-ai\"\n  config:\n    providers:\n" +
-		"      magpie:\n        displayName: Magpie\n        apiKeyEnv: MAGPIE_API_KEY\n        api: openai-completions\n" +
+		"      magpie:\n        displayName: Magpie\n        apiKeyEnv: BITTUNNEL_API_KEY\n        api: openai-completions\n" +
 		"        baseURL: " + gatewayV1() + "\n        models:\n          - id: deepseek/pro\n            name: DeepSeek Pro\n"
 	os.WriteFile(desk, []byte(own), 0o644)
 	read := func() string { b, _ := os.ReadFile(desk); return string(b) }

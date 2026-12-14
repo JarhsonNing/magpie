@@ -45,7 +45,7 @@ const releaseRepo = "yetone/magpie-releases"
 var feedWait = 20 * time.Second
 
 // siteFeed is the default feed; a var for tests.
-var siteFeed = Site + "/api/latest"
+var siteFeed string
 
 // maxSmall bounds SHA256SUMS and its signature.
 const maxSmall = 1 << 20
@@ -61,14 +61,14 @@ var (
 // fallsBack says whether a failed feed goes on to GitHub: the default
 // feed, on every channel, and not an ask already cancelled.
 func fallsBack(ctx context.Context) bool {
-	return ctx.Err() == nil && Feed() == siteFeed && Source() == ""
+	return ctx.Err() == nil && siteFeed != "" && Feed() == siteFeed && Source() == ""
 }
 
 // githubOnly says whether the release is read from GitHub alone, with no
 // try at the feed: Settings' GitHub only, on the default feed, on every
 // channel (Stable's and Daily's pick read from GitHub too).
 func githubOnly() bool {
-	return Feed() == siteFeed && Source() == settings.UpdateSourceGitHub
+	return siteFeed != "" && Feed() == siteFeed && Source() == settings.UpdateSourceGitHub
 }
 
 // githubLatest is channel's release as GitHub gives it, verified: the

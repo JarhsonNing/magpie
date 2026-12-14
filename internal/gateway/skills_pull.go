@@ -22,7 +22,7 @@ import (
 // script, and an agent that reads skills only from its own folder, need
 // them on that computer's disk. pull.sh, run there, copies the Library's
 // skills into its agents' folders: ~/.agents/skills, and Claude Code's
-// skills folder when Claude Code is there (MAGPIE_SKILLS_DIRS says
+// skills folder when Claude Code is there (BITTUNNEL_SKILLS_DIRS says
 // others). It is asked for, and asks for the skills, with a gateway key,
 // and is given them as get_skill is (remoteSkillsFor), the router on or
 // not.

@@ -1,5 +1,6 @@
 // BitTunnel Login Gate, Account Bar, and Card-Based Home Dashboard implementation.
 (() => {
+  if (document.documentElement.classList.contains("bt-embedded")) return;
   const btBoot = window.bootPrefs?.btAuth;
   if (!btBoot) return;
 

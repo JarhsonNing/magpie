@@ -148,9 +148,9 @@ func attestation(ctx context.Context, a Asset) error {
 
 // attestedBundles is attestation giving back the bundles that held, which
 // a magpie pushing the file to another sends with it (push.go); none
-// under MAGPIE_UPDATE_FEED, which checks nothing.
+// under BITTUNNEL_UPDATE_FEED, which checks nothing.
 func attestedBundles(ctx context.Context, a Asset) ([]json.RawMessage, error) {
-	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
+	if os.Getenv("BITTUNNEL_UPDATE_FEED") != "" {
 		return nil, nil
 	}
 	sum, err := hex.DecodeString(a.SHA256)

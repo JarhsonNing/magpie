@@ -124,7 +124,7 @@ func forgetGitHubDates(t *testing.T) {
 
 func TestGitHubReadmeDatePrefersReleaseAndKeepsFallback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PLUGIN_CATALOG", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_CATALOG", "off")
 	forgetGitHubDates(t)
 	var releases atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -234,9 +234,9 @@ func TestGitHubReadmeDateOnCachedAndLocalizedPaths(t *testing.T) {
 			t.Fatalf("README %q with release date: %+v, %v", want, p, err)
 		}
 	}
-	t.Setenv("MAGPIE_PLUGIN_CATALOG", "")
+	t.Setenv("BITTUNNEL_PLUGIN_CATALOG", "")
 	check("# Kept README")
-	t.Setenv("MAGPIE_PLUGIN_CATALOG", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_CATALOG", "off")
 	check("# 仓库中文")
 	if err := os.MkdirAll(Dir(), 0700); err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestGitHubReadmeDateOnCachedAndLocalizedPaths(t *testing.T) {
 func TestReadmeDateKeepsNPMAndLocalSources(t *testing.T) {
 	forgetGitHubDates(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PLUGIN_CATALOG", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_CATALOG", "off")
 	const stamp = "2024-01-02T03:04:05Z"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/example-plugin" {

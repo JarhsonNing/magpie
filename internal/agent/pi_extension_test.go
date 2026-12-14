@@ -65,7 +65,7 @@ func hasModel(ms []piExtensionModel, id string) (piExtensionModel, bool) {
 
 // Pi's codemode reaches classifier and image models, which models.json
 // can't define (wangbinyq on Discord): picking a model of magpie's writes
-// extensions/magpie.ts with magpie's decision and image models. Clearing
+// extensions/bittunnel.ts with magpie's decision and image models. Clearing
 // the current model leaves both available to explicit --model launches.
 func TestPiExtensionListsDecisionAndImageModels(t *testing.T) {
 	home := piExtensionHome(t)
@@ -137,7 +137,7 @@ func TestPiExtensionFollowsSync(t *testing.T) {
 	}
 }
 
-// A magpie.ts the user wrote themselves is theirs: never written over,
+// A bittunnel.ts the user wrote themselves is theirs: never written over,
 // never removed.
 func TestPiExtensionLeavesTheUsersOwn(t *testing.T) {
 	home := piExtensionHome(t)
@@ -177,7 +177,7 @@ func TestPiExtensionPiOnly(t *testing.T) {
 
 // #7521: a classifier that takes images (Google's gemini-decision-1) is
 // registered with them, so Pi sends it a context's images; Jev, text
-// alone, stays text. A magpie.ts written before, with every classifier
+// alone, stays text. A bittunnel.ts written before, with every classifier
 // text alone, is written again on the next sync.
 func TestPiExtensionClassifierInput(t *testing.T) {
 	home := piExtensionHome(t)

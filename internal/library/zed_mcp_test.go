@@ -52,7 +52,7 @@ func TestZedMCP(t *testing.T) {
 		dir  func(h string) string // Zed's settings folder; nil: the default
 	}{
 		{name: "default"},
-		{name: "MAGPIE_ZED_CONFIG_DIR", dir: func(h string) string { return filepath.Join(h, "zedg") }},
+		{name: "BITTUNNEL_ZED_CONFIG_DIR", dir: func(h string) string { return filepath.Join(h, "zedg") }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := sandbox(t)
@@ -62,7 +62,7 @@ func TestZedMCP(t *testing.T) {
 			}
 			if c.dir != nil {
 				dir = c.dir(h)
-				t.Setenv("MAGPIE_ZED_CONFIG_DIR", dir)
+				t.Setenv("BITTUNNEL_ZED_CONFIG_DIR", dir)
 			}
 			p := filepath.Join(dir, "settings.json")
 			write(t, p, user)

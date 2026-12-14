@@ -35,7 +35,7 @@ type CLIShell struct {
 	Name    string `json:"name"`              // zsh, bash, fish, PowerShell, cmd
 	Default bool   `json:"default,omitempty"` // the one a terminal opens
 	Known   bool   `json:"known"`             // its PATH could be read
-	Command string `json:"command,omitempty"` // the magpie it runs, "" none
+	Command string `json:"command,omitempty"` // the bittunnel it runs, "" none
 	Ours    bool   `json:"ours"`              // and that is this app
 	Profile string `json:"profile,omitempty"` // the file a pick of it writes, ~ for the home; "" none
 	HasDir  bool   `json:"hasDir,omitempty"`  // its PATH has CLI.Dir, so Add reaches it without its profile
@@ -51,7 +51,7 @@ type CLI struct {
 	Stuck   string     `json:"stuck,omitempty"`   // translocated, read-only: why it can't be linked from where it is
 	Shells  []CLIShell `json:"shells"`
 	Windows bool       `json:"windows,omitempty"`
-	Shim    string     `json:"shim,omitempty"` // Windows: the magpie.cmd Add writes beside an app not named magpie.exe, which runs it, in a build with no magpie.com (com.go)
+	Shim    string     `json:"shim,omitempty"` // Windows: the bittunnel.cmd Add writes beside an app not named bittunnel.exe, which runs it, in a build with no bittunnel.com (com.go)
 }
 
 // cliShell is a shell installed here.
@@ -140,9 +140,9 @@ func addCLI(shell string) (*CLI, error) {
 	}
 	switch cliStuck() {
 	case "translocated":
-		return nil, errors.New("macOS runs magpie from a temporary copy until it is moved to Applications: move it there, open it again, then add the command")
+		return nil, errors.New("macOS runs bittunnel from a temporary copy until it is moved to Applications: move it there, open it again, then add the command")
 	case "read-only":
-		return nil, errors.New("magpie is running from its disk image: copy it to Applications, open it from there, then add the command")
+		return nil, errors.New("bittunnel is running from its disk image: copy it to Applications, open it from there, then add the command")
 	}
 	if shell == "" {
 		v := ReadCLI()
@@ -150,14 +150,14 @@ func addCLI(shell string) (*CLI, error) {
 			return v, nil
 		}
 		if v.Dir == "" {
-			return nil, errors.New("no folder on your PATH can take the magpie command: add ~/.local/bin to a shell's profile below")
+			return nil, errors.New("no folder on your PATH can take the bittunnel command: add ~/.local/bin to a shell's profile below")
 		}
 		if err := cliPlace(exe, v.Dir); err != nil {
 			return nil, err
 		}
 		v = ReadCLI()
 		if !v.Ours && v.Command != "" {
-			return v, fmt.Errorf("magpie is in %s now, but a terminal still runs %s first", v.Dir, v.Command)
+			return v, fmt.Errorf("bittunnel is in %s now, but a terminal still runs %s first", v.Dir, v.Command)
 		}
 		return v, nil
 	}
@@ -173,7 +173,7 @@ func addCLI(shell string) (*CLI, error) {
 	}
 	prof := cliProfile(shell)
 	if sh == nil || prof == "" {
-		return nil, fmt.Errorf("%s isn't a shell magpie can add the command to", shell)
+		return nil, fmt.Errorf("%s isn't a shell bittunnel can add the command to", shell)
 	}
 	dir := filepath.Join(os.Getenv("HOME"), ".local", "bin")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -207,8 +207,8 @@ func cliProgram() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if i := strings.Index(filepath.ToSlash(exe), "/Cellar/magpie/"); i > 0 {
-		opt := filepath.Join(exe[:i], "opt", "magpie", "bin", "magpie")
+	if i := strings.Index(filepath.ToSlash(exe), "/Cellar/bittunnel/"); i > 0 {
+		opt := filepath.Join(exe[:i], "opt", "bittunnel", "bin", "bittunnel")
 		if sameFile(opt, exe) {
 			return opt, nil
 		}
@@ -228,9 +228,9 @@ func cliNames() []string {
 	if runtime.GOOS == "windows" {
 		// PATHEXT's order: magpie.com, the console program magpie writes
 		// beside the app (com.go), runs before magpie.exe
-		return []string{"magpie.com", "magpie.exe", "magpie.cmd", "magpie.bat"}
+		return []string{"bittunnel.com", "bittunnel.exe", "bittunnel.cmd", "bittunnel.bat"}
 	}
-	return []string{"magpie"}
+	return []string{"bittunnel"}
 }
 
 // findCLI is the magpie a shell with PATH dirs runs, "" none.
@@ -260,7 +260,7 @@ func sameFile(a, b string) bool {
 
 var (
 	plistVersion = lazyre.New(`<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>`)
-	cellarVer    = lazyre.New(`/Cellar/magpie/([^/]+)/`)
+	cellarVer    = lazyre.New(`/Cellar/bittunnel/([^/]+)/`)
 )
 
 // otherVersion is the version of the magpie at cmd, read from its .app's
@@ -291,7 +291,7 @@ func profileLine(shell string) string {
 	return `export PATH="$HOME/.local/bin:$PATH"`
 }
 
-const profileMark = "# added by magpie (Settings › Command line)"
+const profileMark = "# added by bittunnel (Settings › Command line)"
 
 // addToProfile adds line to the profile at path, unless it has it.
 func addToProfile(path, line string) error {
@@ -369,18 +369,18 @@ func tildeHome(p string) string {
 // it replaces the program where it is, under its name.
 
 // shimName is the file a shim is written to.
-const shimName = "magpie.cmd"
+const shimName = "bittunnel.cmd"
 
 // shimText is the magpie.cmd that runs the program exe in its folder.
 func shimText(exe string) string {
 	name := filepath.Base(strings.ReplaceAll(exe, `\`, "/"))
-	return "@echo off\r\nrem added by magpie (Settings > Command line): the magpie command runs " + name + " in this folder\r\n\"%~dp0" + name + "\" %*\r\n"
+	return "@echo off\r\nrem added by bittunnel (Settings > Command line): the bittunnel command runs " + name + " in this folder\r\n\"%~dp0" + name + "\" %*\r\n"
 }
 
 // needsShim says whether the program exe can't be run as `magpie` by its
 // own name.
 func needsShim(exe string) bool {
-	return !strings.EqualFold(filepath.Base(strings.ReplaceAll(exe, `\`, "/")), "magpie.exe")
+	return !strings.EqualFold(filepath.Base(strings.ReplaceAll(exe, `\`, "/")), "bittunnel.exe")
 }
 
 // writeShim writes the magpie.cmd for exe beside it, when its name needs
@@ -394,7 +394,7 @@ func writeShim(exe string) (string, error) {
 		return p, nil
 	}
 	if err := os.WriteFile(p, []byte(shimText(exe)), 0o755); err != nil {
-		return "", fmt.Errorf("writing %s, which runs %s as magpie: %w", p, filepath.Base(exe), err)
+		return "", fmt.Errorf("writing %s, which runs %s as bittunnel: %w", p, filepath.Base(exe), err)
 	}
 	return p, nil
 }

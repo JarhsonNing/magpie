@@ -206,8 +206,10 @@ const ContextSmallest = -1
 
 // Group is a routing group.
 type Group struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ManagedOwner string `json:"managedOwner,omitempty"`
+	AllowPaid    bool   `json:"allowPaid,omitempty"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
 	// Note is the user's own word on the group (ConatusMoon2222 on X:
 	// which key it is for, why it is ordered so): one line, shown under
 	// its name on the Routing page and by magpie group, never sent to an
@@ -684,9 +686,26 @@ func cloneGroups(gs []Group) []Group {
 // builds the groups once.
 var groupsBuilt atomic.Int64
 
+var ManagedGroupOwner func() string
+
+func managedGroups() bool { return ManagedID != nil && ManagedID() != "" }
+
 func buildGroupsIn(entries []Entry) []Group {
 	groupsBuilt.Add(1)
 	f := heldOf("file", load)
+	if managedGroups() {
+		if ManagedGroupOwner == nil {
+			return nil
+		}
+		owner := ManagedGroupOwner()
+		if owner == "" {
+			return nil
+		}
+		f.NoAutoGroups = true
+		f.Groups = slices.DeleteFunc(slices.Clone(f.Groups), func(group Group) bool {
+			return group.ManagedOwner != owner || !group.AllowPaid && group.Uses(ManagedID())
+		})
+	}
 	var out []Group
 	hidden := map[string]bool{}
 	var have map[string]bool // the providers magpie has, switched off or not
@@ -891,7 +910,11 @@ func (g Group) own() Group {
 // more than one provider serves is a group of them (autoGroups), and one
 // provider alone too while AutoGroupsOfOneOn. It is on until the user
 // turns it off.
-func AutoGroupsOn() bool { return !storedFile().NoAutoGroups }
+func AutoGroupsOn() bool { return !managedGroups() && !storedFile().NoAutoGroups }
+
+func (group Group) Uses(source string) bool {
+	return slices.ContainsFunc(group.Members, func(ref string) bool { return strings.HasPrefix(ref, source+"/") })
+}
 
 // SetAutoGroups turns the groups magpie finds on its own on or off, all of
 // them at once (蓝猫 on Discord: they could only be removed one by one).
@@ -1143,6 +1166,9 @@ func AutoStandIn(id string) (string, bool) { return AutoStandInFor("", id) }
 // gpt-6-astra went to Devin, the first provider in the order), then the
 // first provider as AutoStandIn picks.
 func AutoStandInFor(agent, id string) (string, bool) {
+	if managedGroups() {
+		return "", false
+	}
 	gid, ok := GroupIDOf(id)
 	if !ok || !strings.HasPrefix(gid, "auto-") {
 		return "", false
@@ -1464,7 +1490,7 @@ func FallbackGroup(id string) (Group, []Member, bool) {
 // after it, so a task has somewhere left to go whichever provider fails.
 // A copy made Alone has none.
 func Fallbacks(p Provider) []string {
-	if p.alone {
+	if p.alone || managedGroups() {
 		return nil
 	}
 	every := settings.Shared().Fallback
@@ -1821,6 +1847,9 @@ func membersFound(entries []Entry, find entryOf, all []Group, g Group, off func(
 			}
 			if !ok {
 				p, m, ok = resolveAlso(entries, model, also)
+			}
+			if ok && managedGroups() && p.ID == ManagedID() && !g.AllowPaid {
+				continue
 			}
 			if ok && unpicked(find, p, m) {
 				m = listedSpelling(entries, p.ID, m)

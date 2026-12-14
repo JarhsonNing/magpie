@@ -894,7 +894,7 @@ func magpieProviderJSONOn(shape, catalog, gw, api string) any {
 		// OpenCode 1 its camelCase promptCacheKey (the gateway's
 		// cacheKeyCamel), and 2.0.25 leaves it be. A setCacheKey of the
 		// user's own stays (openCodeKept)
-		return map[string]any{"npm": openCodePackages[api], "name": "magpie",
+		return map[string]any{"npm": openCodePackages[api], "name": "BitTunnel",
 			"options": map[string]any{"baseURL": gw + "/v1", "apiKey": openCodeKeyAt(catalog, gw), "setCacheKey": true}, "models": ms}
 	case "crush":
 		var ms []map[string]any
@@ -929,7 +929,7 @@ func magpieProviderJSONOn(shape, catalog, gw, api string) any {
 			ms = []map[string]any{}
 		}
 		// a type the user set in place of openai stays (protocolKept)
-		return map[string]any{"type": "openai", "name": "magpie", "base_url": gw + "/v1", "api_key": keyAt(gw), "models": ms}
+		return map[string]any{"type": "openai", "name": "BitTunnel", "base_url": gw + "/v1", "api_key": keyAt(gw), "models": ms}
 	case "pi":
 		return piProviderOn(catalog, models, gw, "")
 	}
@@ -1814,7 +1814,7 @@ func homeDir(home, d string) string {
 }
 
 // beforeMagpie is a copy of an agent's own files taken before magpie first
-// writes them (file.before-magpie beside each), which Disconnect puts back
+// writes them (file.before-bittunnel beside each), which Disconnect puts back
 // byte for byte when what it left says the same as the copy: the same
 // JSON, in the user's own order, spacing and comments-free layout. Where
 // they differ (the user changed something while connected), what
@@ -1833,14 +1833,14 @@ func (b beforeMagpie) take() {
 		raw, err := os.ReadFile(f)
 		switch {
 		case err == nil:
-			if edit.WriteAtomic(f+".before-magpie", raw) != nil {
-				os.Remove(f + ".before-magpie")
+			if edit.WriteAtomic(f+".before-bittunnel", raw) != nil {
+				os.Remove(f + ".before-bittunnel")
 			}
 		case errors.Is(err, fs.ErrNotExist):
-			os.Remove(f + ".before-magpie")
+			os.Remove(f + ".before-bittunnel")
 			gone = append(gone, filepath.Base(f))
 		default:
-			os.Remove(f + ".before-magpie")
+			os.Remove(f + ".before-bittunnel")
 		}
 	}
 	stash(map[string]string{b.absent: strings.Join(gone, "\n")})
@@ -1852,21 +1852,21 @@ func (b beforeMagpie) restore() error {
 	for _, f := range b.files {
 		cur, err := os.ReadFile(f)
 		if err != nil {
-			os.Remove(f + ".before-magpie")
+			os.Remove(f + ".before-bittunnel")
 			continue
 		}
 		var now any
 		if json.Unmarshal(edit.TrimBOM(cur), &now) != nil { // a BOM is the user's own (#1534)
 			continue
 		}
-		if was, err := os.ReadFile(f + ".before-magpie"); err == nil {
+		if was, err := os.ReadFile(f + ".before-bittunnel"); err == nil {
 			var then any
 			if json.Unmarshal(edit.TrimBOM(was), &then) == nil && reflect.DeepEqual(now, then) && !bytes.Equal(cur, was) {
 				if err := edit.WriteAtomic(f, was); err != nil {
 					return err
 				}
 			}
-			os.Remove(f + ".before-magpie")
+			os.Remove(f + ".before-bittunnel")
 			continue
 		}
 		if slices.Contains(gone, filepath.Base(f)) && emptyJSON(now) {

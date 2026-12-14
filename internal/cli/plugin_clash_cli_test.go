@@ -17,8 +17,8 @@ import (
 func TestPluginListSaysClash(t *testing.T) {
 	bun := testenv.Bun(t)
 	groupsHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_BUN", bun)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	t.Setenv("NO_COLOR", "1")
 	t.Cleanup(plugin.Settle)
 	src, err := os.ReadFile("../plugin/testdata/fake/index.js")

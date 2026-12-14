@@ -23,7 +23,7 @@ func movedFake(t *testing.T, id string, up http.Handler) {
 	t.Helper()
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", id)
 	t.Cleanup(plugin.Settle)
 	testenv.FakeVendor(t, up)

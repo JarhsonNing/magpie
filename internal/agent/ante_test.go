@@ -464,7 +464,7 @@ func TestAnteSyncKeepsTheUsersKeys(t *testing.T) {
       "display_name": "old",
       "base_url": "http://127.0.0.1:1/v1",
       "wire_style": "OpenAiCompatible",
-      "auth": { "bearer": { "env_key": "MAGPIE_KEY" } },
+      "auth": { "bearer": { "env_key": "BITTUNNEL_KEY" } },
       "http_headers": { "X-Org": "mine" },
       "extra_body": { "service_tier": "priority" },
       "stream_idle_timeout_secs": 900,

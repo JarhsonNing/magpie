@@ -34,7 +34,7 @@ func TestPluginPartnersNewUntilShown(t *testing.T) {
 	const feed = `{"partners":[{"id":"notes","name":"Notes Sync","plugin":"@notes/magpie-sync"},{"id":"have","name":"Have It","plugin":"have-plugin"}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte(feed)) }))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 	// a list of the test's own, the feed's: a fetch due now stores the same
 	t.Cleanup(provider.PartnersForTest([]provider.Partner{
 		{PresetDef: provider.PresetDef{ID: "notes", Name: "Notes Sync"}, Plugin: "@notes/magpie-sync"},

@@ -22,7 +22,7 @@ import (
 // the file is read, and a save keeps them out.
 func TestDevinRouterPicksNotServed(t *testing.T) {
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := "@magpie-community/opencode-devin-auth"
 	write := func(name string, v any) {
 		t.Helper()

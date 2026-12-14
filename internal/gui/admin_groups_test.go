@@ -135,9 +135,9 @@ func TestAdminAPIRoutingGroups(t *testing.T) {
 // only from another, and a browser, are refused; and nothing is changed.
 func TestAdminAPIRoutingGroupsGuarded(t *testing.T) {
 	adminGroupsHome(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	s := settings.Load()
 	s.LAN = true
 	if err := settings.Save(s); err != nil {

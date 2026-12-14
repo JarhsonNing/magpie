@@ -106,7 +106,7 @@ func TestTranslatorGetsNoNote(t *testing.T) {
 	t.Run("plugin", func(t *testing.T) {
 		bun := testenv.Bun(t)
 		fresh(t)
-		t.Setenv("MAGPIE_BUN", bun)
+		t.Setenv("BITTUNNEL_BUN", bun)
 		t.Cleanup(plugin.Settle)
 		up := testenv.FakeVendor(t, translator)
 		defer up.Close()

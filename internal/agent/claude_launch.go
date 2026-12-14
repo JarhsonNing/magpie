@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// claude-magpie (baranwang on X): Claude Code started through magpie while
+// claude-bittunnel (baranwang on X): Claude Code started through magpie while
 // a plain `claude` stays on the user's own account, with nothing switched
 // back and forth. magpie keeps a settings file of its own,
 // <config>/claude-launch/settings.json, wired as it would wire Claude
@@ -41,7 +41,7 @@ func ClaudeLaunchPath() string { return filepath.Join(claudeLaunchDir(), "settin
 func claudeLaunch(home string) *Agent {
 	a := claudeIn(place{home: home, id: ClaudeLaunchID, dir: claudeLaunchDir()})
 	a.ID = ClaudeLaunchID
-	a.Name = "claude-magpie"
+	a.Name = "claude-bittunnel"
 	a.Aliases = nil
 	return a
 }
@@ -68,7 +68,7 @@ func ClaudeLaunch(home string) (string, error) {
 			return "", err
 		}
 	case claudeLaunchStale(a, path):
-		// the gateway moved (another port, MAGPIE_ADDR) or wants another
+		// the gateway moved (another port, BITTUNNEL_ADDR) or wants another
 		// key (LAN sharing) since: set again at the address and key of
 		// now, as Rewire does. The Agents page reads a Claude Code on an
 		// older address as wired still; the launch file is set at once
@@ -108,7 +108,7 @@ func claudeLaunchStale(a *Agent, path string) bool {
 }
 
 // ClaudeModelMark is what the user's settings.json says of its model
-// before a claude-magpie session, for ClaudeLaunchAfter.
+// before a claude-bittunnel session, for ClaudeLaunchAfter.
 type ClaudeModelMark struct {
 	model string
 	has   bool
@@ -124,10 +124,10 @@ func claudeUserSettings(home string) string {
 	return filepath.Join(here(home).claudeDir(), "settings.json")
 }
 
-// ClaudeLaunchAfter is what a claude-magpie session's /model leaves:
+// ClaudeLaunchAfter is what a claude-bittunnel session's /model leaves:
 // Claude Code saves a pick there to the user's settings.json, never to a
 // --settings file (tried with 2.1.318). A model of magpie's picked goes
-// to the launch file, for claude-magpie's next session, and the user's
+// to the launch file, for claude-bittunnel's next session, and the user's
 // file gets its model back while magpie isn't wired into it: a plain
 // `claude` would ask Anthropic for a model only magpie serves. A Claude
 // model of its own (sonnet) is a pick plain claude can run, and stays.
@@ -161,7 +161,7 @@ func ClaudeLaunchAfter(home string, was ClaudeModelMark) error {
 }
 
 // claudeLaunchRewrote says now is Claude Code's own rewrite of the user's
-// model at a claude-magpie start, not a pick: with the launch file's opus
+// model at a claude-bittunnel start, not a pick: with the launch file's opus
 // tier on 1M, Claude Code 2.1.318 turns a user's "opus" into "opus[1m]"
 // in their settings.json once (migration_opus_to_opus1m, which asks
 // whether the opus it would run is opted in to 1M). Plain claude, on the
@@ -170,7 +170,7 @@ func claudeLaunchRewrote(was ClaudeModelMark, now string) bool {
 	return was.has && !strings.HasSuffix(was.model, "[1m]") && now == was.model+"[1m]"
 }
 
-// claudeLaunchStandIn is StandIn for a claude-magpie session: the launch
+// claudeLaunchStandIn is StandIn for a claude-bittunnel session: the launch
 // file's main model and tiers, while it is on this gateway.
 func claudeLaunchStandIn(model string) string {
 	return claudeStandIn(ClaudeLaunchPath(), model)

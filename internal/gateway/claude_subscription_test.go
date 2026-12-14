@@ -629,7 +629,7 @@ func TestBridgeTempsSwept(t *testing.T) {
 	gone := []string{mk("magpie-claude-1097091858", true), mk("magpie-claude-42", true)}
 	kept := []string{
 		mk("magpie-claude-777", false), // a run still going
-		mk("magpie-claude-work-501", true),
+		mk("bittunnel-claude-work-501", true),
 		mk("magpie-claude-", true),
 		mk("magpie-claude-12-x", true),
 		mk("other-1", true),

@@ -537,7 +537,7 @@ func gitSandbox(t *testing.T) (github, log string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_BUN", self) // never downloaded
+	t.Setenv("BITTUNNEL_BUN", self) // never downloaded
 	github = filepath.Join(dir, "github")
 	log = filepath.Join(dir, "bun.log")
 	orig := bunCommand

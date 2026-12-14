@@ -140,7 +140,7 @@ func missingLibs(out string) string {
 	if len(libs) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("this system lacks %s, which Bun needs (on Alpine: apk add libstdc++ libgcc), or set MAGPIE_BUN to a bun that runs here", strings.Join(libs, ", "))
+	return fmt.Sprintf("this system lacks %s, which Bun needs (on Alpine: apk add libstdc++ libgcc), or set BITTUNNEL_BUN to a bun that runs here", strings.Join(libs, ", "))
 }
 
 // whyDied adds to the error of a host that died starting what the bun it
@@ -177,11 +177,11 @@ func cantStart(bun string, err error) error {
 	if fi, serr := os.Stat(bun); serr != nil || fi.IsDir() {
 		return err
 	}
-	if b := os.Getenv("MAGPIE_BUN"); b != "" && b == bun {
-		return fmt.Errorf("this system can't start $MAGPIE_BUN (%s), though it is there: it is likely a build for another C library than this system's (glibc or musl), whose loader isn't here: %w", bun, err)
+	if b := os.Getenv("BITTUNNEL_BUN"); b != "" && b == bun {
+		return fmt.Errorf("this system can't start $BITTUNNEL_BUN (%s), though it is there: it is likely a build for another C library than this system's (glibc or musl), whose loader isn't here: %w", bun, err)
 	}
 	target, _ := bunTarget()
-	return fmt.Errorf("this system can't start the Bun magpie downloaded (%s, %s), though it is there: the build doesn't match this system's C library (glibc or musl). Set MAGPIE_BUN to a bun built for this system to run plugins on it: %w", target, bun, err)
+	return fmt.Errorf("this system can't start the Bun magpie downloaded (%s, %s), though it is there: the build doesn't match this system's C library (glibc or musl). Set BITTUNNEL_BUN to a bun built for this system to run plugins on it: %w", target, bun, err)
 }
 
 // The statuses Windows ends a program with when it can't load it.
@@ -207,9 +207,9 @@ type BunUnstartableError struct {
 
 func (e *BunUnstartableError) Error() string {
 	if e.Why == "windows" {
-		return fmt.Sprintf("Bun can't start on this version of Windows: it needs Windows 10 version 1809 or later, or Windows Server 2019 or later, and this one lacks a function it uses (%s exited with 0xc0000139, entry point not found). Update Windows to run plugins, or set MAGPIE_BUN to a bun that runs here: %v", e.Bun, e.Err)
+		return fmt.Sprintf("Bun can't start on this version of Windows: it needs Windows 10 version 1809 or later, or Windows Server 2019 or later, and this one lacks a function it uses (%s exited with 0xc0000139, entry point not found). Update Windows to run plugins, or set BITTUNNEL_BUN to a bun that runs here: %v", e.Bun, e.Err)
 	}
-	return fmt.Sprintf("Bun can't start on this computer's processor: it lacks an instruction Bun uses (%s: %v). Bun's x64 build needs SSE4.2 (an Intel or AMD processor from 2008 on; in a virtual machine, a CPU type that passes it through). Run magpie on such a processor to run plugins, or set MAGPIE_BUN to a bun that runs here", e.Bun, e.Err)
+	return fmt.Sprintf("Bun can't start on this computer's processor: it lacks an instruction Bun uses (%s: %v). Bun's x64 build needs SSE4.2 (an Intel or AMD processor from 2008 on; in a virtual machine, a CPU type that passes it through). Run magpie on such a processor to run plugins, or set BITTUNNEL_BUN to a bun that runs here", e.Bun, e.Err)
 }
 
 func (e *BunUnstartableError) Unwrap() error { return e.Err }
@@ -240,13 +240,13 @@ func wontLoad(bun string, err error) *BunUnstartableError {
 	return nil
 }
 
-// Bun is the bun to run plugins with: $MAGPIE_BUN when set, else the one
+// Bun is the bun to run plugins with: $BITTUNNEL_BUN when set, else the one
 // magpie downloaded and keeps up to date, downloading it now when there
 // is none yet (tried again when a download failed before), for as long as
 // ctx lets it wait. The download goes on in the background when ctx ends
 // first (bunready.go); the plugin host asks hostBun, which waits less.
 func Bun(ctx context.Context) (string, error) {
-	if b := os.Getenv("MAGPIE_BUN"); b != "" {
+	if b := os.Getenv("BITTUNNEL_BUN"); b != "" {
 		return b, nil
 	}
 	v, exe, ok := bunAtHand()
@@ -267,7 +267,7 @@ func Bun(ctx context.Context) (string, error) {
 
 // HasBun is whether a Bun is at hand without a download.
 func HasBun() bool {
-	if os.Getenv("MAGPIE_BUN") != "" {
+	if os.Getenv("BITTUNNEL_BUN") != "" {
 		return true
 	}
 	bunMu.Lock()

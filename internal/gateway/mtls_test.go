@@ -22,7 +22,7 @@ import (
 func mtlsHome(t *testing.T, on bool) string {
 	t.Helper()
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("BITTUNNEL_ADDR", "0.0.0.0:3499")
 	t.Setenv(AllowIPsEnv, "")
 	t.Setenv(TLSCertEnv, "")
 	t.Setenv(TLSKeyEnv, "")
@@ -235,7 +235,7 @@ func TestMTLSGuardEveryRoute(t *testing.T) {
 // This computer is answered as before, over plain HTTP and without a
 // key; a request through a proxy or tunnel on loopback is another
 // machine's, and is refused without a certificate even with the key,
-// unless MAGPIE_TRUST_PROXY says the proxy checks its clients.
+// unless BITTUNNEL_TRUST_PROXY says the proxy checks its clients.
 func TestMTLSThisComputerAndProxies(t *testing.T) {
 	key := mtlsHome(t, true)
 	addr := serveMTLSGateway(t, false, "")
@@ -255,7 +255,7 @@ func TestMTLSThisComputerAndProxies(t *testing.T) {
 	if err != nil || code != http.StatusForbidden || !strings.Contains(body, "client certificate") {
 		t.Errorf("magpie web's page port with key: %d %q %v", code, body, err)
 	}
-	t.Setenv("MAGPIE_TRUST_PROXY", "1")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "1")
 	if code, body, err := mcall(t, plain, "GET", "http://"+addr+"/v1/models", "", "X-Forwarded-For", "203.0.113.5"); err != nil || code != 200 {
 		t.Errorf("a trusted proxy: %d %q %v", code, body, err)
 	}

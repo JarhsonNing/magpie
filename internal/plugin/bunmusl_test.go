@@ -117,7 +117,7 @@ func unstartable(t *testing.T, path string) {
 }
 
 // A bun that is there but can't be started is said to be a build for
-// another C library, with MAGPIE_BUN as the way round, not left reading
+// another C library, with BITTUNNEL_BUN as the way round, not left reading
 // as a missing file. A bun that really is missing, and any other error,
 // stay as they are.
 func TestCantStartSaysCLibrary(t *testing.T) {
@@ -129,13 +129,13 @@ func TestCantStartSaysCLibrary(t *testing.T) {
 		t.Fatalf("starting it: %v, want ENOENT", err)
 	}
 	got := cantStart(bun, err)
-	if msg := got.Error(); !strings.Contains(msg, "C library") || !strings.Contains(msg, "MAGPIE_BUN") || !strings.Contains(msg, bun) || !errors.Is(got, fs.ErrNotExist) {
+	if msg := got.Error(); !strings.Contains(msg, "C library") || !strings.Contains(msg, "BITTUNNEL_BUN") || !strings.Contains(msg, bun) || !errors.Is(got, fs.ErrNotExist) {
 		t.Fatalf("cantStart = %v", got)
 	}
 
-	t.Setenv("MAGPIE_BUN", bun)
-	if msg := cantStart(bun, err).Error(); !strings.Contains(msg, "$MAGPIE_BUN") || !strings.Contains(msg, "C library") {
-		t.Fatalf("cantStart of $MAGPIE_BUN = %s", msg)
+	t.Setenv("BITTUNNEL_BUN", bun)
+	if msg := cantStart(bun, err).Error(); !strings.Contains(msg, "$BITTUNNEL_BUN") || !strings.Contains(msg, "C library") {
+		t.Fatalf("cantStart of $BITTUNNEL_BUN = %s", msg)
 	}
 
 	missing := filepath.Join(t.TempDir(), "bun")
@@ -167,7 +167,7 @@ func TestHostOnUnstartableBunSaysCLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := Providers(ctx)
-	if err == nil || !strings.Contains(err.Error(), "C library") || !strings.Contains(err.Error(), "MAGPIE_BUN") {
+	if err == nil || !strings.Contains(err.Error(), "C library") || !strings.Contains(err.Error(), "BITTUNNEL_BUN") {
 		t.Fatalf("Providers on an unstartable Bun: %v", err)
 	}
 	if s := readBunState(); s.Current != "9.9.9" || len(s.Bad) != 0 {
@@ -205,7 +205,7 @@ func lacksLibstdcxx(t *testing.T, path string) {
 // screenful of relocation errors; other output says nothing.
 func TestMissingLibsNamesThem(t *testing.T) {
 	got := missingLibs(alpineLoader)
-	if !strings.Contains(got, "libstdc++.so.6") || !strings.Contains(got, "apk add libstdc++") || !strings.Contains(got, "MAGPIE_BUN") {
+	if !strings.Contains(got, "libstdc++.so.6") || !strings.Contains(got, "apk add libstdc++") || !strings.Contains(got, "BITTUNNEL_BUN") {
 		t.Fatalf("missingLibs = %q", got)
 	}
 	if got := missingLibs("error: GET https://registry.npmjs.org/x - 404\n"); got != "" {

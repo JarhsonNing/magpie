@@ -50,7 +50,7 @@ func TestGroupShareCLI(t *testing.T) {
 		}
 	}))
 	t.Cleanup(site.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", site.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", site.URL)
 	if err := provider.SaveGroup(provider.Group{ID: "fast", Name: "Fast", Members: []string{"a/m", "b/gpt-5.5"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}

@@ -71,7 +71,7 @@ func TestAirAddsMagpieAgent(t *testing.T) {
 	if err := a.Apply("model", want); err != nil {
 		t.Fatal(err)
 	}
-	cfg := filepath.Join(dir, "magpie-opencode.json")
+	cfg := filepath.Join(dir, "bittunnel-opencode.json")
 	for k, v := range map[string]string{
 		"agent_servers.Goose.command":              "goose",
 		"agent_servers.Magpie.command":             "/opt/bin/opencode",
@@ -362,7 +362,7 @@ func TestAirSaysOpenCodeShutsMagpieOut(t *testing.T) {
 func TestAirCheckAndSync(t *testing.T) {
 	home, dir := airHome(t, "/opt/bin/opencode")
 	a := air(home, filepath.Join(home, ".config"))
-	acp, cfg := filepath.Join(dir, "acp.json"), filepath.Join(dir, "magpie-opencode.json")
+	acp, cfg := filepath.Join(dir, "acp.json"), filepath.Join(dir, "bittunnel-opencode.json")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ func TestAirProviderWritesKeepCustomFields(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			home, dir := airHome(t, "/opt/bin/opencode")
 			a := air(home, filepath.Join(home, ".config"))
-			cfg := filepath.Join(dir, "magpie-opencode.json")
+			cfg := filepath.Join(dir, "bittunnel-opencode.json")
 			if err := a.Apply("model", "magpie/fake/m1"); err != nil {
 				t.Fatal(err)
 			}

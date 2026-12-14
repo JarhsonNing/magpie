@@ -153,15 +153,15 @@ func TestClaudeTrustWorkOnlyMagpiesFolderInSavedAccounts(t *testing.T) {
 }
 
 // Claude Code 2.1.316 keys a project on Windows by its path with forward
-// slashes (C:/Users/<me>/AppData/Local/Temp/magpie-claude-work): an entry
+// slashes (C:/Users/<me>/AppData/Local/Temp/bittunnel-claude-work): an entry
 // under the backslashed path is never found, and the question is asked.
 func TestClaudeTrustKeysAsClaudeCodeKeys(t *testing.T) {
 	old := trustGOOS
 	t.Cleanup(func() { trustGOOS = old })
 	trustGOOS = "windows"
 	// mydosu's folder, a name in NFD as a file system may give it
-	got := claudeTrustKeys(claudeCLI{}, "C:\\Users\\Me\u0301\\AppData\\Local\\Temp\\magpie-claude-work")
-	if want := "C:/Users/M\u00e9/AppData/Local/Temp/magpie-claude-work"; !slices.Contains(got, want) {
+	got := claudeTrustKeys(claudeCLI{}, "C:\\Users\\Me\u0301\\AppData\\Local\\Temp\\bittunnel-claude-work")
+	if want := "C:/Users/M\u00e9/AppData/Local/Temp/bittunnel-claude-work"; !slices.Contains(got, want) {
 		t.Errorf("keys %q, want %q among them", got, want)
 	}
 	for _, k := range got {
@@ -175,8 +175,8 @@ func TestClaudeTrustKeysAsClaudeCodeKeys(t *testing.T) {
 			t.Errorf("a backslash in a Unix name was changed: %v", got)
 		}
 	}
-	got = claudeTrustKeys(claudeCLI{wsl: &wslrun.Tool{Mount: "/mnt/"}}, `C:\Users\me\AppData\Local\Temp\magpie-claude-work`)
-	if len(got) != 1 || got[0] != "/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-work" {
+	got = claudeTrustKeys(claudeCLI{wsl: &wslrun.Tool{Mount: "/mnt/"}}, `C:\Users\me\AppData\Local\Temp\bittunnel-claude-work`)
+	if len(got) != 1 || got[0] != "/mnt/c/Users/me/AppData/Local/Temp/bittunnel-claude-work" {
 		t.Errorf("Claude Code in WSL runs in its mount of the folder, keys %v", got)
 	}
 }

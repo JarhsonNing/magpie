@@ -41,10 +41,10 @@ func readmeKey(spec string) string {
 }
 
 // cachedReadme is the README the workflow kept for spec, false when it has
-// none (or isn't asked: MAGPIE_PLUGIN_CATALOG=off keeps to the vendors).
+// none (or isn't asked: BITTUNNEL_PLUGIN_CATALOG=off keeps to the vendors).
 func cachedReadme(ctx context.Context, spec string) (string, bool) {
 	key := readmeKey(spec)
-	if key == "" || os.Getenv("MAGPIE_PLUGIN_CATALOG") == "off" {
+	if key == "" || os.Getenv("BITTUNNEL_PLUGIN_CATALOG") == "off" {
 		return "", false
 	}
 	for _, base := range readmeBases {

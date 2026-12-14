@@ -100,7 +100,7 @@ var pathBuns = func() []string {
 
 // testSandbox is testenv.Marker, which plugin can't import outside its
 // tests: set in a test binary testenv isolated.
-const testSandbox = "MAGPIE_TEST_SANDBOX"
+const testSandbox = "BITTUNNEL_TEST_SANDBOX"
 
 // bunFetch is one download of a Bun, run in the background.
 type bunFetch struct {
@@ -198,7 +198,7 @@ func (f *bunFetch) notReady(cause error) *BunNotReadyError {
 // wait is bounded by ctx and by bunReadyWait from when the download began;
 // past them the caller is told Bun isn't ready, and the download goes on.
 func hostBun(ctx context.Context) (string, error) {
-	if b := os.Getenv("MAGPIE_BUN"); b != "" {
+	if b := os.Getenv("BITTUNNEL_BUN"); b != "" {
 		return b, nil
 	}
 	v, exe, ok := bunAtHand()
@@ -232,7 +232,7 @@ func hostBun(ctx context.Context) (string, error) {
 // bunNotReadyNow is why a caller who stopped waiting for the host (cause)
 // got no host, when that is Bun's download: nil when Bun is at hand.
 func bunNotReadyNow(cause error) error {
-	if os.Getenv("MAGPIE_BUN") != "" {
+	if os.Getenv("BITTUNNEL_BUN") != "" {
 		return nil
 	}
 	_, exe, ok := bunAtHand()

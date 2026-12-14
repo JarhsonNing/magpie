@@ -11,7 +11,7 @@ import (
 	"os"
 )
 
-// Base is the proxy's endpoint. MAGPIE_ICON_PROXY replaces it, for tests.
+// Base is the proxy's endpoint. BITTUNNEL_ICON_PROXY replaces it, for tests.
 const Base = "https://usemagpie.ai/api/icon"
 
 // URL is the address to fetch the picture at u through. One on usemagpie.ai
@@ -21,7 +21,7 @@ func URL(u string) string {
 		return u
 	}
 	base := Base
-	if v := os.Getenv("MAGPIE_ICON_PROXY"); v != "" {
+	if v := os.Getenv("BITTUNNEL_ICON_PROXY"); v != "" {
 		base = v
 	}
 	return base + "?url=" + url.QueryEscape(u)

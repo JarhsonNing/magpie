@@ -31,7 +31,7 @@ func TestWebAppAddsToHomeScreen(t *testing.T) {
 	do := func(method, path string, signedIn bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		if signedIn {
-			r.AddCookie(&http.Cookie{Name: "magpie_web_3430", Value: key})
+			r.AddCookie(&http.Cookie{Name: "bittunnel_web_3430", Value: key})
 		}
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, r)

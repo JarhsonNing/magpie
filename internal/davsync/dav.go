@@ -19,8 +19,8 @@ import (
 
 // folder and file are where the backup lives under the address given.
 const (
-	folder = "magpie"
-	file   = "magpie.magpie-backup"
+	folder = "bittunnel"
+	file   = "bittunnel.magpie-backup"
 )
 
 // errChanged is a PUT the server refused because the file changed since it

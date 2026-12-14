@@ -18,7 +18,7 @@ import (
 func TestForgetSelectedSubscriptionAccounts(t *testing.T) {
 	bun := testenv.Bun(t)
 	sandboxHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

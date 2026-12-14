@@ -44,7 +44,7 @@ func TestFetchNewLeavesAskedOnly(t *testing.T) {
 func TestAskedOnlyFetchedWhenAsked(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	askedOnly["fakeco"] = true
 	t.Cleanup(func() { delete(askedOnly, "fakeco") })
@@ -97,7 +97,7 @@ func TestAskedOnlyFetchedWhenAsked(t *testing.T) {
 func TestRefreshListsTellsPluginsToRefresh(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	var told, plain atomic.Int32
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

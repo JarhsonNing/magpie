@@ -22,7 +22,7 @@ import (
 // models only: its model definitions have no type, and a custom provider's
 // classifier or image models come from an extension alone
 // (docs/custom-provider.md, "Register mixed-operation models"). So magpie
-// writes one, extensions/magpie.ts in Pi's agent folder, which Pi loads by
+// writes one, extensions/bittunnel.ts in Pi's agent folder, which Pi loads by
 // itself. It lists magpie's decision models as provider magpie-systemone,
 // on Pi's own System One client against magpie's /v1/systemone, and its
 // image models as magpie-images, drawn by /v1/images/generations. It is
@@ -33,11 +33,11 @@ var piExtensionSource string
 
 // piExtensionMark opens the file magpie writes. A file at that path
 // without it is the user's own, and is never written over or removed.
-const piExtensionMark = "// magpie: written by magpie"
+const piExtensionMark = "// bittunnel: written by bittunnel"
 
 // piExtensionPath is magpie's extension in Pi's agent folder dir.
 func piExtensionPath(dir string) string {
-	return filepath.Join(dir, "extensions", "magpie.ts")
+	return filepath.Join(dir, "extensions", "bittunnel.ts")
 }
 
 // piExtensionModel is a model as the extension registers it.

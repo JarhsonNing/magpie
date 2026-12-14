@@ -646,13 +646,13 @@ func almaWire() (string, error) {
 }
 
 // almaPresetID is the id of Alma's own Magpie provider, its preset on
-// the Providers page and in its quick setup: {"id":"magpie","name":"Magpie",
-// "type":"custom","apiFormat":"openai-chat","icon":"magpie","apiKey":
+// the Providers page and in its quick setup: {"id":"bittunnel","name":"Magpie",
+// "type":"custom","apiFormat":"openai-chat","icon":"bittunnel","apiKey":
 // "magpie-alma","baseURL":"http://127.0.0.1:3425/v1"} (provPredefBody in
 // Alma's desktop-native/internal/app/settings_providers_detail.go, and
 // NewProvidersSettings.tsx). Alma takes a provider of this id as that
 // preset set up, and offers it again while none has it.
-const almaPresetID = "magpie"
+const almaPresetID = "bittunnel"
 
 // almaWasOff, in the stash, is the id of the user's own Magpie provider in
 // Alma that magpie turned on to use it, for turning it off again.

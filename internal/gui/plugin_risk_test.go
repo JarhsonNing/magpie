@@ -23,7 +23,7 @@ func TestPluginSubsCarryDeclaredRisk(t *testing.T) {
 	testenv.SetHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	spec := filepath.Join(home, "risk-plugin")
 	for path, body := range map[string]string{
 		filepath.Join(spec, "package.json"): `{"name":"risk-plugin","version":"1.0.0","magpie":{"providers":{` +

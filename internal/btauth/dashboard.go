@@ -222,7 +222,7 @@ func fetchUserSelfRaw(ctx context.Context, client *http.Client, base string, use
 	if err != nil {
 		return userSelfData{}, err
 	}
-	if code == http.StatusUnauthorized || code == http.StatusForbidden {
+	if code == http.StatusUnauthorized {
 		msg := strings.TrimSpace(env.Message)
 		if msg == "" {
 			msg = "登录凭证已失效，请重新登录"
@@ -256,13 +256,10 @@ func periodBounds(period string, now time.Time) (norm string, startUnix, endUnix
 // FetchOverview concurrently gathers wallet balance, active subscription plans,
 // and usage statistics from New API for the Home page.
 func FetchOverview(ctx context.Context, period string) (Overview, error) {
-	sess, ok, err := Load()
-	if err != nil {
-		return Overview{}, err
-	}
-	if !ok {
-		return Overview{}, ErrAuthRequired
-	}
+	return dashboardRead(ctx, func(sess Session) (Overview, error) { return readOverview(ctx, sess, period) })
+}
+
+func readOverview(ctx context.Context, sess Session, period string) (Overview, error) {
 
 	base := sess.BaseURL
 	client := newHTTPClient(15 * time.Second)
@@ -659,13 +656,10 @@ type rawNewAPILog struct {
 // FetchLogs fetches paginated request logs from New API (/api/log/self) and
 // parses each record's `other` billing metadata JSON.
 func FetchLogs(ctx context.Context, q LogsQuery) (LogsPage, error) {
-	sess, ok, err := Load()
-	if err != nil {
-		return LogsPage{}, err
-	}
-	if !ok {
-		return LogsPage{}, ErrAuthRequired
-	}
+	return dashboardRead(ctx, func(sess Session) (LogsPage, error) { return readLogs(ctx, sess, q) })
+}
+
+func readLogs(ctx context.Context, sess Session, q LogsQuery) (LogsPage, error) {
 
 	page := max(1, q.Page)
 	size := q.Size
@@ -693,7 +687,7 @@ func FetchLogs(ctx context.Context, q LogsQuery) (LogsPage, error) {
 	if err != nil {
 		return LogsPage{}, err
 	}
-	if code == http.StatusUnauthorized || code == http.StatusForbidden {
+	if code == http.StatusUnauthorized {
 		return LogsPage{}, fmt.Errorf("%w: %s", ErrAuthRequired, strings.TrimSpace(env.Message))
 	}
 	if !env.Success || code >= 400 {

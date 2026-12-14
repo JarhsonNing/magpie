@@ -163,6 +163,9 @@ func (p Provider) AlsoOn() []Provider {
 // off (Account.off), for a test to be sent to one before it is turned on
 // (testAccounts).
 func (p Provider) alsoOn(withOff bool) []Provider {
+	if ManagedID != nil && ManagedID() != "" {
+		return nil
+	}
 	if p.IsPlugin() {
 		return pluginAlsoOn(*p.Account.plugin, withOff)
 	}

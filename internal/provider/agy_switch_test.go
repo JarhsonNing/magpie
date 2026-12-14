@@ -72,7 +72,7 @@ type agyWorldT struct {
 func agyWorld(t *testing.T, ownListed bool) *agyWorldT {
 	t.Helper()
 	home := signIn(t)
-	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+	t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 	for _, k := range agyEnvSignIns {
 		t.Setenv(k, "")

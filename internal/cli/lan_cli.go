@@ -20,8 +20,8 @@ const lanUsage = `usage: magpie lan [on|off|tunnels [on|off]]
                         Advanced › Answer tunnels on this computer: a Cloudflare Tunnel,
                         Tailscale Funnel or ngrok to the gateway's port is answered with
                         a gateway key while sharing is off; it still listens on 127.0.0.1
-  The magpie serving the gateway moves at once. MAGPIE_ADDR, when set, is where it
-  listens whatever is set here; in Docker, publish the port as -p 127.0.0.1:3425:3425
+  The magpie serving the gateway moves at once. BITTUNNEL_ADDR, when set, is where it
+  listens whatever is set here; in Docker, publish the port as -p 127.0.0.1:3525:3525
   to keep it on the host.`
 
 func lanCmd(args []string) error {
@@ -77,9 +77,9 @@ func lanStatus() error {
 	} else {
 		fmt.Println("Answer tunnels on this computer: off")
 	}
-	env := os.Getenv("MAGPIE_ADDR")
+	env := os.Getenv("BITTUNNEL_ADDR")
 	if env != "" && gateway.OnNetwork() {
-		fmt.Printf("MAGPIE_ADDR=%s has the gateway listen on the network whatever is set here: set it to 127.0.0.1:%s, or unset it, and restart magpie to keep the gateway on this computer\n", env, gateway.Port())
+		fmt.Printf("BITTUNNEL_ADDR=%s has the gateway listen on the network whatever is set here: set it to 127.0.0.1:%s, or unset it, and restart magpie to keep the gateway on this computer\n", env, gateway.Port())
 	}
 	if l, ok := gateway.ReadListening(); ok {
 		fmt.Printf("the gateway listens on %s (%s, pid %d)\n", l.Addr, l.Serves, l.Pid)

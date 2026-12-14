@@ -35,8 +35,8 @@ import (
 // package as Plugin and no endpoint: it is listed at the top of the
 // Plugins page's Discover (PluginPartners), never in the add sheet.
 
-// PartnersURL is where the list is kept; MAGPIE_PARTNERS moves it, and
-// MAGPIE_PARTNERS=off keeps to none.
+// PartnersURL is where the list is kept; BITTUNNEL_PARTNERS moves it, and
+// BITTUNNEL_PARTNERS=off keeps to none.
 const PartnersURL = "https://usemagpie.ai/api/partners"
 
 // KindPartner is a partner's Kind: the add sheet lists them apart.
@@ -124,7 +124,7 @@ var npmPackage = lazyre.New(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
 func partnerCacheFile() string { return filepath.Join(appdir.Cache(), "partners.json") }
 
 func partnersSource() string {
-	src := os.Getenv("MAGPIE_PARTNERS")
+	src := os.Getenv("BITTUNNEL_PARTNERS")
 	if src == "" {
 		if testing.Testing() {
 			// a test never asks the real site; one that wants a list

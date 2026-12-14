@@ -20,7 +20,7 @@ func testingPlugin(t *testing.T, ctx context.Context, vendor http.Handler) Provi
 	t.Helper()
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	testenv.FakeVendor(t, vendor)
 	t.Cleanup(plugin.Settle)
 	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")

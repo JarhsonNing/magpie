@@ -32,10 +32,10 @@ import (
 
 // AllowIPsEnv names the environment variable that sets the list, in place
 // of Settings' (for Docker and `magpie web`).
-const AllowIPsEnv = "MAGPIE_ALLOW_IPS"
+const AllowIPsEnv = "BITTUNNEL_ALLOW_IPS"
 
 // AllowIPs is the allow list in force, as written, and whether
-// MAGPIE_ALLOW_IPS set it. Empty: no list, every address let in.
+// BITTUNNEL_ALLOW_IPS set it. Empty: no list, every address let in.
 func AllowIPs() (list []string, fromEnv bool) {
 	list, fromEnv, _ = allowList()
 	return list, fromEnv
@@ -81,7 +81,7 @@ var warnedAllow sync.Map
 
 // allowPrefixes is the list in force, read; on says one is set, or that
 // settings.json holds one nobody knows (unknown), which lets in only this
-// computer. An entry that doesn't read (a mistyped MAGPIE_ALLOW_IPS) lets
+// computer. An entry that doesn't read (a mistyped BITTUNNEL_ALLOW_IPS) lets
 // nothing in and is logged once: the list stays on, so a typo never opens
 // magpie to every address.
 func allowPrefixes() (ps []netip.Prefix, on, unknown bool) {
@@ -121,7 +121,7 @@ func peerAddr(r *http.Request) (netip.Addr, bool) {
 
 // ownAddr: a is one of this computer's own addresses, which a connection
 // comes from only when it was made here (an agent calling the address
-// MAGPIE_ADDR names, which isn't loopback).
+// BITTUNNEL_ADDR names, which isn't loopback).
 var ownAddr = func(a netip.Addr) bool { return slices.Contains(ownAddrs(), a) }
 
 // AllowedFrom: a request from a may reach magpie under the allow list —

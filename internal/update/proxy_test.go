@@ -48,7 +48,7 @@ func TestUpdateGoesThroughTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	// hosts that resolve nowhere: only the proxy can answer for them
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://feed.magpie.invalid/api/latest")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://feed.magpie.invalid/api/latest")
 	rel, err := Latest(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestUpdateTakesItsOwnProxy(t *testing.T) {
 	defer own.Close()
 	defer global.Close()
 	defer run.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://feed.magpie.invalid/api/latest")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://feed.magpie.invalid/api/latest")
 	ask := func(ctx context.Context, s settings.Settings) {
 		t.Helper()
 		if err := settings.Save(s); err != nil {

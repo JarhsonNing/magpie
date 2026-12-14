@@ -2,7 +2,7 @@
 
 package provider
 
-// MAGPIE_NO_KEYCHAIN (settings.KeychainOff, #9859, LoneFireBlossom): an
+// BITTUNNEL_NO_KEYCHAIN (settings.KeychainOff, #9859, LoneFireBlossom): an
 // instance kept apart from the host's, to try Codex, read the host's
 // "Claude Code-credentials" item. With it set no `security` runs at all,
 // Claude Code's sign-in kept in the keychain reads as unknown (not
@@ -66,7 +66,7 @@ func TestKeychainOffReadsNoClaudeItem(t *testing.T) {
 	}
 	os.Remove(runs)
 
-	t.Setenv("MAGPIE_NO_KEYCHAIN", "1")
+	t.Setenv("BITTUNNEL_NO_KEYCHAIN", "1")
 	// as a process started with it set: nothing read before to go by
 	forgetClaudeCredential()
 	claudeCacheMu.Lock()
@@ -75,9 +75,9 @@ func TestKeychainOffReadsNoClaudeItem(t *testing.T) {
 	claudeKeychainUnread.Store(false)
 	c, _, ok, err := readClaudeCredentialErr()
 	if ok || c.OAuth.AccessToken != "" {
-		t.Fatalf("Claude Code's keychain sign-in read with MAGPIE_NO_KEYCHAIN set: %+v", c.OAuth)
+		t.Fatalf("Claude Code's keychain sign-in read with BITTUNNEL_NO_KEYCHAIN set: %+v", c.OAuth)
 	}
-	if !errors.Is(err, errClaudeKeychainUnread) || !strings.Contains(err.Error(), "MAGPIE_NO_KEYCHAIN") {
+	if !errors.Is(err, errClaudeKeychainUnread) || !strings.Contains(err.Error(), "BITTUNNEL_NO_KEYCHAIN") {
 		t.Fatalf("a keychain left alone reads as %v, not unknown", err)
 	}
 	if _, _, ok := claudeCredential(); ok || !claudeKeychainUnknown() {
@@ -89,7 +89,7 @@ func TestKeychainOffReadsNoClaudeItem(t *testing.T) {
 	}
 	clearClaudeDir(claudeAccountDir("someone@example.com"))
 	if got := securityRuns(t, runs); got != "" {
-		t.Fatalf("`security` ran with MAGPIE_NO_KEYCHAIN set: %q", got)
+		t.Fatalf("`security` ran with BITTUNNEL_NO_KEYCHAIN set: %q", got)
 	}
 
 	// a sign-in in Claude Code's file is still read
@@ -110,7 +110,7 @@ func TestKeychainOffReadsNoClaudeItem(t *testing.T) {
 		t.Fatalf("`claude auth status` asked with the keychain left alone: %q", user)
 	}
 	if got := securityRuns(t, runs); got != "" {
-		t.Fatalf("`security` ran with MAGPIE_NO_KEYCHAIN set: %q", got)
+		t.Fatalf("`security` ran with BITTUNNEL_NO_KEYCHAIN set: %q", got)
 	}
 }
 
@@ -124,7 +124,7 @@ func TestKeychainOffClaudeDirReadsTheFileOnly(t *testing.T) {
 	old := claudeKeychain
 	claudeKeychain = true
 	t.Cleanup(func() { claudeKeychain = old })
-	t.Setenv("MAGPIE_NO_KEYCHAIN", "1")
+	t.Setenv("BITTUNNEL_NO_KEYCHAIN", "1")
 	forgetKeychainRuns()
 
 	dir := claudeAccountDir("someone@example.com")
@@ -136,7 +136,7 @@ func TestKeychainOffClaudeDirReadsTheFileOnly(t *testing.T) {
 		t.Fatalf("the folder's file with the keychain left alone: %v %v %+v", ok, err, c.OAuth)
 	}
 	if got := securityRuns(t, runs); got != "" {
-		t.Fatalf("`security` ran with MAGPIE_NO_KEYCHAIN set: %q", got)
+		t.Fatalf("`security` ran with BITTUNNEL_NO_KEYCHAIN set: %q", got)
 	}
 }
 
@@ -146,7 +146,7 @@ func TestKeychainOffLeavesEveryItem(t *testing.T) {
 	shellFakes(t)
 	home := claudeHome(t)
 	runs := keychainWithSignIn(t, home)
-	t.Setenv("MAGPIE_NO_KEYCHAIN", "1")
+	t.Setenv("BITTUNNEL_NO_KEYCHAIN", "1")
 	forgetKeychainRuns()
 
 	if _, err := (securityKeychain{}).Find(codexKeychainService, "cli|x"); !errors.Is(err, errKeychainOff) {
@@ -174,6 +174,6 @@ func TestKeychainOffLeavesEveryItem(t *testing.T) {
 		t.Fatalf("agy's keyring opened: %v", err)
 	}
 	if got := securityRuns(t, runs); got != "" {
-		t.Fatalf("`security` ran with MAGPIE_NO_KEYCHAIN set: %q", got)
+		t.Fatalf("`security` ran with BITTUNNEL_NO_KEYCHAIN set: %q", got)
 	}
 }

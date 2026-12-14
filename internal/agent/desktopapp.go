@@ -548,7 +548,7 @@ const spotlightFresh = 5 * time.Minute
 // spotlightSandbox is testenv.Marker, which agent can't import: set in a
 // test binary testenv isolated, where this Mac's Spotlight would find the
 // developer's own apps (#1823) from every package that asks for one.
-const spotlightSandbox = "MAGPIE_TEST_SANDBOX"
+const spotlightSandbox = "BITTUNNEL_TEST_SANDBOX"
 
 // spotlightIDs are the bundle ids of every desktop app magpie knows,
 // Claude Desktop's among them (desktopMacApp).

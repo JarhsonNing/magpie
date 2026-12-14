@@ -9,6 +9,51 @@ three.
 
 ## Responsibilities and sources of truth
 
+BitTunnel serves `internal/gui/assets/bittunnel/shell.html` at `/` in both
+the embedded and development servers. Its own client handles sign-in,
+account usage and the tray panel. Agents, Local usage and Models → Routing groups mount `/agents.html`,
+`/usage.html` and `/groups.html` respectively
+in same-origin frames behind the BitTunnel login gate. Each exposes only its
+original view without shell navigation. Local usage mounts the Usage plugin
+and reads the local gateway ledger, not the signed-in account billing API. Requests use the same BitTunnel process, session and data paths
+as the parent. Leaving the tab removes the frame. See `TestBitTunnelEntry`
+and `TestBitTunnelGUILoginOverviewLogsAndLogout`.
+
+The New API dashboard login in `internal/btauth` reads `data.user`, the
+short-lived bearer and its expiry, and `data.session.sid`. The refresh cookie
+is scoped to `/api/user/auth`, not `/`. `session.go` serializes rotations,
+checks the returned user and session, and retries a rejected dashboard read
+once. An unavailable server does not sign the user out. Logout attempts to
+revoke just this session before clearing local access. Older logins missing
+the scoped cookie require a new sign-in when the bearer expires.
+
+Windows desktop users can opt into a separate DPAPI-protected login stored
+under the BitTunnel config directory. The page gets only the saved username;
+the host reuses the password on explicit submission for the same service and
+username. Unchecking forgets it even before signing in. Web mode never
+registers the remembered-login routes. See `TestBitTunnelSessionRotation`,
+`TestBitTunnelRefreshFailure` and `TestBitTunnelRememberPassword`.
+
+The Models tab uses `/api/bittunnel/sources` for optional local subscriptions.
+The `scan=1` read checks disabled sources without enabling them. A confirmed
+toggle updates the session and Agent catalog. Enabled subscriptions show
+the account and plan, with a separate `usage=1` read for quota windows.
+The Routing groups tab mounts the original `plugins/routing/client.js`
+list, model picker and group editor. `/api/bittunnel/groups` returns the
+current account's group rows and available model references only. The
+adapter submits the managed fields to save, switch and delete groups;
+provider editing, sharing, importing and global defaults stay unavailable. Its subscription-first template pairs equal model IDs
+from a local subscription and BitTunnel, requiring consent before saving.
+The BitTunnel list loads independently via
+`/api/bittunnel/models` and its `refresh`, `toggle`,
+`map` and `test` actions. It receives only catalog fields, not credentials.
+Each model action checks the fetched list. A local ID changes the Agent's
+name for a model, not the upstream ID. Disabling the last model uses
+`NoModels` because an empty picks list alone means all models. Tests send
+real requests after confirmation; favorites live in browser storage by
+service and account. `btManagedRoute` blocks the original provider, key,
+sign-in, plugin management and import APIs in login-required mode.
+
 | Part | Responsibility | Source |
 | --- | --- | --- |
 | Native host | `Run` starts the Wails v3 app: the tray icon, the panel, the main window, single-instance handover, `magpie://` import and plugin links (`magpie://plugin?name=` opens Plugins on the package's sheet, `pluginView`) and open at login. magpie claims `magpie://` only. v0.1.3981 to v0.1.4454 also claimed CC Switch's `ccswitch://` (Info.plist, `HKCU\Software\Classes\ccswitch`, `magpie-ccswitch.desktop`), and a start leaves what they wrote. A `ccswitch://` link that still reaches magpie that way (`magpie ccswitch://…` on Windows and Linux, before anything is read or started; the URL event on the Mac) is opened with CC Switch when it is installed, and the claim goes back to it: Launch Services registers magpie's bundle again from its Info.plist (`lsregister -f`), the per-user handler that runs this magpie is pointed at CC Switch's exe as its MSI writes it, and the desktop default that is `magpie-ccswitch.desktop` goes to CC Switch's entry, with magpie's entry removed while it runs this magpie or a gone one. With no CC Switch the link and the claim are left as they are (`ccswitchlink.ErrNotInstalled`; [`ccswitchlink`](../../internal/ccswitchlink/link.go)). `host` implements `Windows` for the API: show and hide, open URLs and folders, copy to the clipboard, fit and tint the panel, and set the text size. A copy on Linux sets PRIMARY before CLIPBOARD, since GTK 3 serves CLIPBOARD empty when PRIMARY is set after it on a compositor with no primary selection (KDE Plasma with middle-click paste off, #1881); on Wayland the copy is read back through the compositor, and one that doesn't read back whole answers `/api/copy` with 501, so the page tries its clipboard API, then the copy command, then says the copy failed with the text to copy by hand (`copy-fallback.test.cjs`). On Windows, Wails reads the screens again on each display change (`WM_DISPLAYCHANGE`, and `WM_SETTINGCHANGE` for the work area) through `w32.GetAllScreens`, which makes a new Win32 callback each time; Go never frees one and throws past about 2000, killing the app and its gateway after hours of display changes (1111_13879 on Discord). `screensWndProc`, the app's `WndProcInterceptor`, takes those messages on Wails' main-thread window first and reads the screens with one callback made once (`allScreens`), then hands them to `Screen.LayoutScreens` as Wails would; see `TestScreensReadFarPastTheCallbackLimit`, `TestDisplayChangesAreReadOnWailsWindowOnly` (Windows) and `TestWailsScreensAreReadOnTheMainThreadWindow`, which fails when a Wails upgrade changes what that relies on. On Windows `appWndProc` also installs a thread-local `WH_CBT` hook (`hookNoActivate`, `noActivateCBT` in `noactivate_windows.go`) on Wails' main thread to turn down `HCBT_ACTIVATE` for hidden windows and windows shown quietly (`showQuietly`, `showMinimised`), and unhooks it (`unhookNoActivate`) when the main-thread window is destroyed or the app shuts down so `ExitProcess`'s FLS cleanup (`msctf!CicFlsCallback`) cannot call back into Go while `runtime.exit` holds `runtime.finlock` (#6705, `TestUnhookNoActivatePreventsExitDeadlock`). On Windows battery power or Energy Saver (`proc.PowerNow` via `GetSystemPowerStatus`), while none of magpie's visible unminimised windows is in the foreground (`windowInForeground` across `WM_POWERBROADCAST`, `WM_ACTIVATEAPP`, `WM_ACTIVATE`, `WM_SHOWWINDOW` and `WM_SIZE` in `appWndProc`), `startEfficiencyMode` puts `magpie` and running `magpie-bun` plugin hosts in Windows Efficiency Mode (`SetProcessInformation` with `ProcessPowerThrottling` / `PROCESS_POWER_THROTTLING_EXECUTION_SPEED`, leaving process priority unchanged and child processes unthrottled) and lifts it on AC or when a GUI window comes to the front (`TestEfficiencyActivePolicy`, `TestSetEfficiencyModeMarksEcoQoSWithoutChangingPriority`, `TestChildrenStartedInEfficiencyModeRunNormally`, `TestPluginHostEfficiencyModeFollowsLiveAndRestartedHosts`, `TestEfficiencyCoordinatorAppliesTransitionsOnce`, `TestWindowInForeground`). | [`app.go`](../../internal/gui/app.go), [`screens_windows.go`](../../internal/gui/screens_windows.go), [`noactivate_windows.go`](../../internal/gui/noactivate_windows.go), [`efficiency_windows.go`](../../internal/gui/efficiency_windows.go), [`clipboard_gtk3.go`](../../internal/gui/clipboard_gtk3.go), [`clipboard_gtk3.h`](../../internal/gui/clipboard_gtk3.h), [`mainwindow.go`](../../internal/gui/mainwindow.go), [`traymenu.go`](../../internal/gui/traymenu.go) |
@@ -2976,3 +3021,19 @@ saves, narrow layouts and all five languages in Chromium and WebKit.
 - The Gateway page's card opens DeepSeek's chat page (Chat page, `gw-chat` in `plugins/gateway/client.js`) at the gateway's address, or `MAGPIE_PUBLIC_URL`'s on a page other machines open, through `/api/open`, while the gateway runs and isn't paused. It sits with Restart gateway in one `.gw-acts`, so a narrow card wraps the two together. See [gateway routing](gateway-routing.md#deepseeks-chat-page) and `gateway-chat-page.test.cjs`.
 - A gateway port another program holds names that program (pluoki on X). `gateway.NoteHeld` reads the holder with `proc.PortHolder` (lsof on the Mac, /proc on Linux, Get-NetTCPConnection on Windows) and, when the daemon is root's and unreadable, falls back to `tailscale serve status --json` for the port. Tailscale's line carries `tailscale serve --https=<other> http://127.0.0.1:<port>`. The sentence (`PortHeld.Sentence`) goes to the `magpie serve` standby line and bind error, the app's log, `gatewayHeld` in `/api/state` (Gateway page) and Start's `taken` answer. A holder that can't be read says nothing, and the old wording stands. Nothing is killed or touched. See `TestWhoHolds`, `TestListenErrorNamesTheHolder`, `TestPortHolderNamesTheProgram` and `gateway-port-holder.test.cjs`.
 - A port Windows reserves (a Hyper-V, WSL, Docker or winnat excluded range) is said as that, not as another program (Shen Bao on Discord: netstat showed nothing on 3425). bind answers WSAEACCES (10013) with no holder, and `proc.PortReserved` is the one check for it, shared by the gateway's listen (`listenHeld` in `portbusy.go`: `PortHeld.Reserved`, Start's `reserved` answer), Settings' port (`errPortBlocked`), the app's page in a browser (`busySays`, `StartWeb`), the MCP OAuth callback and the sign-in callback (`callbackBlocked`). A program bound with SO_EXCLUSIVEADDRUSE gets the same errno, so the holder is still asked first, once per reserved port while the GUI retries. The line names another port in Settings and `net stop winnat` / `net start winnat` as administrator. magpie never moves to another port by itself: agents, scripts and remote magpies are pointed at the one set. See `TestPortReserved`, `TestListenErrorSaysWindowsReservesThePort`, `TestGatewayStartSaysAReservedPort`, `TestReservedPortsAreNotCalledTaken` and the reserved cases in `gateway-port-holder.test.cjs` and `gateway-port.test.cjs`.
+
+## BitTunnel runtime and local checks
+
+Build from the repository root with `go build -tags dev -o BitTunnel.exe .`.
+Run `.\BitTunnel.exe app` or `.\BitTunnel.exe web --no-open` and open the
+private link printed by the web command. The default local web port is 3530;
+the gateway uses 3525. Sign in, check the account, connect a disposable agent,
+select a model, disconnect, then sign out. Do not point both apps at the same
+agent profile: third-party programs can have only one active provider.
+
+Configuration and cache use `bittunnel` under the XDG roots (default
+`~/.config` and `~/.cache`). Windows WebView2 uses `webview2` under the
+configuration folder. Portable mode uses `bittunnel-data` and the marker
+`.bittunnel-portable`. Runtime overrides use `BITTUNNEL_`, not `MAGPIE_`.
+No default release feed is configured. The Go module, gateway protocol and
+plugin compatibility identifiers are retained.

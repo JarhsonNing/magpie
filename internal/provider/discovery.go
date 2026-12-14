@@ -1,6 +1,6 @@
 // Account discovery off (#1535, MaxHaiCom): with Settings → Privacy's
 // "Subscription accounts" off, `magpie accounts discovery off`, or
-// MAGPIE_NO_ACCOUNTS=1, magpie reads no agent's sign-in — no
+// BITTUNNEL_NO_ACCOUNTS=1, magpie reads no agent's sign-in — no
 // ~/.claude/.credentials.json, ~/.codex/auth.json, Copilot, Cursor, Kiro,
 // Devin or other credential file, no Keychain or Secret Service item, and
 // no agent CLI asked who is signed in — and serves no subscription. API-key

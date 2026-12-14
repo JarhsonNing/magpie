@@ -68,11 +68,11 @@ var effortThreads = struct {
 const effortThreadKeep = 24 * time.Hour
 
 // takesEffortUpdates: a GPT-6 model, through a ChatGPT account or
-// OpenAI's own API, asked in Responses, with MAGPIE_EFFORT_UPDATES=on — a
+// OpenAI's own API, asked in Responses, with BITTUNNEL_EFFORT_UPDATES=on — a
 // preview until it is seen on the real backends: one that took the item
 // and ignored it would leave an effort change doing nothing, unseen.
 func takesEffortUpdates(p provider.Provider, model string) bool {
-	if os.Getenv("MAGPIE_EFFORT_UPDATES") != "on" || p.Base(provider.Responses) == "" {
+	if os.Getenv("BITTUNNEL_EFFORT_UPDATES") != "on" || p.Base(provider.Responses) == "" {
 		return false
 	}
 	if !(p.Account != nil && p.Account.Agent == "codex" || p.Account == nil && strings.HasSuffix(p.VendorHost(), "openai.com")) {

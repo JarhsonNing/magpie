@@ -236,7 +236,7 @@ func TestPiCallsReadOnlyWhatWasAppended(t *testing.T) {
 // go by Pi's models.json; those on its built-in runtime don't.
 func TestPiHandAddedGatewayProvider(t *testing.T) {
 	setup(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:3499")
 	t.Setenv("STEP_CODING_AGENT_DIR", filepath.Join(os.Getenv("HOME"), ".stepcode", "agent"))
 	const models = `{"providers":{
 		"mine":{"baseUrl":"http://127.0.0.1:3499/v1","api":"openai-completions","apiKey":"k","models":[{"id":"deepseek-v4"}]},

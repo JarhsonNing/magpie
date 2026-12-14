@@ -34,7 +34,7 @@ func TestPluginAgentsNotInstalled(t *testing.T) {
 		]}`))
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_PLUGIN_MARKET", srv.URL)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", srv.URL)
 	plugin.RefreshMarket()
 	t.Cleanup(plugin.RefreshMarket)
 	dir := settings.Dir()

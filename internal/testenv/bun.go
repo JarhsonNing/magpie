@@ -24,7 +24,7 @@ type bunRun struct {
 var bunsRun sync.Map
 
 // Bun is the bun on PATH for a test that runs plugins with it (as
-// MAGPIE_BUN), run once before the test opens its deadline; a machine
+// BITTUNNEL_BUN), run once before the test opens its deadline; a machine
 // without one skips the test. A bun just installed or upgraded hasn't run
 // on this machine yet, and macOS checks a program before its first exec,
 // which can take tens of seconds on a busy machine: that check must not eat

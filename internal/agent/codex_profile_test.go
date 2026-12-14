@@ -28,7 +28,7 @@ func TestCodexProfileOnlyLeavesConfigTomlAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	prof, _ := os.ReadFile(cx.Path)
-	for _, want := range []string{`model_provider = "magpie"`, `model = "fake/m1"`, `model_catalog_json = "magpie-models.json"`, "[model_providers.magpie]"} {
+	for _, want := range []string{`model_provider = "magpie"`, `model = "fake/m1"`, `model_catalog_json = "bittunnel-models.json"`, "[model_providers.magpie]"} {
 		if !strings.Contains(string(prof), want) {
 			t.Errorf("profile lacks %q:\n%s", want, prof)
 		}
@@ -61,7 +61,7 @@ func TestCodexProfileOnlyLeavesConfigTomlAlone(t *testing.T) {
 	if _, err := os.Stat(cx.Path); !os.IsNotExist(err) {
 		t.Fatalf("profile left: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "magpie-models.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "bittunnel-models.json")); !os.IsNotExist(err) {
 		t.Fatalf("catalog left: %v", err)
 	}
 	if read() != own || codex(home).Wired() {

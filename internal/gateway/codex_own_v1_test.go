@@ -24,7 +24,7 @@ func codexOwnOffMagpieSetup(t *testing.T, discoveryOff bool) (got *http.Header, 
 	t.Helper()
 	codexSignedIn(t)
 	if discoveryOff {
-		t.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+		t.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
 	} else if err := provider.Delete("codex"); err != nil {
 		t.Fatal(err)
 	}

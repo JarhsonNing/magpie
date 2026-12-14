@@ -27,11 +27,11 @@ var asideRead = func(account string) (map[string]json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), asideTimeout)
 	defer cancel()
 	out, err := proc.CommandContext(ctx, "aside", "repl", "--account", account, "--host", "local",
-		"console.log('MAGPIE_ASIDE_STATE '+JSON.stringify({defaultModel:aside.settings.get('defaultModel'),modelCategories:aside.settings.get('modelCategories'),imageGenerationModel:aside.settings.get('imageGenerationModel')}))").Output()
+		"console.log('BITTUNNEL_ASIDE_STATE '+JSON.stringify({defaultModel:aside.settings.get('defaultModel'),modelCategories:aside.settings.get('modelCategories'),imageGenerationModel:aside.settings.get('imageGenerationModel')}))").Output()
 	if err != nil {
 		return nil, fmt.Errorf("Aside settings could not be read: %w", err)
 	}
-	_, tail, ok := bytes.Cut(out, []byte("MAGPIE_ASIDE_STATE "))
+	_, tail, ok := bytes.Cut(out, []byte("BITTUNNEL_ASIDE_STATE "))
 	if !ok {
 		return nil, fmt.Errorf("Aside returned no settings snapshot")
 	}
@@ -115,7 +115,7 @@ func (c *asideConnection) reconcileSettings(snapshot map[string]json.RawMessage,
 			if len(field.Pending) == 0 || !asideSameSetting(asideRaw(c.snapshot, asideFieldPath(key)), field.Pending) {
 				continue
 			}
-			if strings.HasPrefix(asideSelection(field.Pending), "magpie/") {
+			if strings.HasPrefix(asideSelection(field.Pending), "bittunnel/") {
 				field.Last = field.Pending
 				field.Pending = nil
 				r.Fields[key] = field
@@ -147,14 +147,14 @@ func asideOwnOptions(path, cur string) []Option {
 	sort.Strings(names)
 	for _, p := range names {
 		v := s.Providers[p]
-		if p == "magpie" {
+		if p == "bittunnel" {
 			continue
 		}
 		for _, m := range v.Models {
 			out = append(out, Option{Value: p + "/" + m.ID, Label: m.Name, Group: p})
 		}
 	}
-	if cur != "" && !strings.HasPrefix(cur, "magpie/") {
+	if cur != "" && !strings.HasPrefix(cur, "bittunnel/") {
 		found := false
 		for _, o := range out {
 			if o.Value == cur {
@@ -257,7 +257,7 @@ func (c *asideConnection) load() (asideRecord, error) {
 		}
 		value, ok := legacy[c.at.key(name)]
 		p, m, valid := strings.Cut(value, "/")
-		if !ok || !valid || p == "" || m == "" || p == "magpie" {
+		if !ok || !valid || p == "" || m == "" || p == "bittunnel" {
 			continue
 		}
 		raw, _ := edit.GetJSON(c.path, asideFieldPath(key))
@@ -297,7 +297,7 @@ func (c *asideConnection) provider() (string, string) {
 	if len(bytes.TrimSpace(b)) != 0 && !json.Valid(b) {
 		return "foreign", "Aside's provider configuration could not be read"
 	}
-	raw, ok := edit.GetJSON(c.models, "providers.magpie")
+	raw, ok := edit.GetJSON(c.models, "providers.bittunnel")
 	if !ok {
 		return "disconnected", ""
 	}
@@ -343,9 +343,9 @@ func (c *asideConnection) connectLocked() error {
 		return fmt.Errorf("%s", detail)
 	}
 	if status == "connected" {
-		return syncJSON(c.models, "providers.magpie", c.kept())
+		return syncJSON(c.models, "providers.bittunnel", c.kept())
 	}
-	return edit.SetJSON(c.models, edit.KV{Path: "providers.magpie", Value: c.kept()()})
+	return edit.SetJSON(c.models, edit.KV{Path: "providers.bittunnel", Value: c.kept()()})
 }
 
 func (c *asideConnection) sync() error {
@@ -355,7 +355,7 @@ func (c *asideConnection) sync() error {
 	if status != "connected" {
 		return nil
 	}
-	return syncJSON(c.models, "providers.magpie", c.kept())
+	return syncJSON(c.models, "providers.bittunnel", c.kept())
 }
 
 // kept is the block with what else Aside's providers.magpie holds kept
@@ -378,7 +378,7 @@ func (c *asideConnection) state() NativeState {
 	for _, key := range append([]string{"model", "image"}, asideRoles...) {
 		value := c.value(key)
 		f := NativeField{Value: value, Status: "unmanaged"}
-		if strings.HasPrefix(value, "magpie/") {
+		if strings.HasPrefix(value, "bittunnel/") {
 			f.Status = "managed"
 			if owned, ok := r.Fields[key]; !ok || len(owned.Before) == 0 {
 				f.Status = "missingRestorePoint"
@@ -397,7 +397,7 @@ func (c *asideConnection) state() NativeState {
 		} else if _, ok := r.Fields[key]; ok {
 			f.Status = "userChanged"
 		}
-		if strings.HasPrefix(value, "magpie/") && status == "disconnected" {
+		if strings.HasPrefix(value, "bittunnel/") && status == "disconnected" {
 			f.Status = "unavailable"
 			f.Detail = "The magpie provider is missing; reconnect the provider without changing this selection"
 		}
@@ -425,7 +425,7 @@ func asideImages(drawers func(provider.Provider) []catalog.Model) []Option {
 		}
 		for _, m := range drawers(p) {
 			ref := p.ID + "/" + m.ID
-			out = append(out, Option{Value: "magpie/" + ref, Ref: ref, Label: m.Name, Group: p.Name, Icon: p.Icon, Note: "image generation · via magpie"})
+			out = append(out, Option{Value: "bittunnel/" + ref, Ref: ref, Label: m.Name, Group: p.Name, Icon: p.Icon, Note: "image generation · via BitTunnel"})
 		}
 	}
 	return out
@@ -434,8 +434,8 @@ func asideImages(drawers func(provider.Provider) []catalog.Model) []Option {
 func asideImageOffered(value string) bool {
 	// a ChatGPT account's gpt-image-2.5, offered before #1865, is its one
 	// GPT Image, which draws the same
-	if ref, ok := strings.CutPrefix(value, "magpie/"); ok {
-		value = "magpie/" + gateway.ListedDrawer(ref)
+	if ref, ok := strings.CutPrefix(value, "bittunnel/"); ok {
+		value = "bittunnel/" + gateway.ListedDrawer(ref)
 	}
 	// one unticked in its editor still draws: Aside set to it keeps it
 	for _, o := range asideImages(gateway.Drawers) {
@@ -455,7 +455,7 @@ func (c *asideConnection) validateSelection(key, value string) (string, error) {
 		return value, nil
 	}
 	value = strings.TrimSpace(value)
-	if strings.HasPrefix(value, "magpie/") {
+	if strings.HasPrefix(value, "bittunnel/") {
 		if _, err := a.Spell(key, value); err != nil {
 			return "", err
 		}
@@ -464,7 +464,7 @@ func (c *asideConnection) validateSelection(key, value string) (string, error) {
 	if !ok || p == "" || m == "" {
 		return "", fmt.Errorf("expected provider/model")
 	}
-	if key == "image" && p == "magpie" && !asideImageOffered(value) {
+	if key == "image" && p == "bittunnel" && !asideImageOffered(value) {
 		return "", fmt.Errorf("%s is not an image generation model", value)
 	}
 	return value, nil
@@ -504,14 +504,14 @@ func (c *asideConnection) apply(key, value string) error {
 	if len(before) == 0 {
 		before = json.RawMessage("null")
 	}
-	if _, ok := r.Fields[key]; ok && !strings.HasPrefix(asideSelection(before), "magpie/") {
+	if _, ok := r.Fields[key]; ok && !strings.HasPrefix(asideSelection(before), "bittunnel/") {
 		delete(r.Fields, key)
 	}
-	if strings.HasPrefix(value, "magpie/") {
+	if strings.HasPrefix(value, "bittunnel/") {
 		if err := c.connectLocked(); err != nil {
 			return err
 		}
-		if _, ok := r.Fields[key]; !ok && !strings.HasPrefix(asideSelection(before), "magpie/") {
+		if _, ok := r.Fields[key]; !ok && !strings.HasPrefix(asideSelection(before), "bittunnel/") {
 			r.Fields[key] = asideOwned{Before: append(json.RawMessage(nil), before...)}
 			if err := c.save(r); err != nil {
 				return err
@@ -579,13 +579,13 @@ func (c *asideConnection) apply(key, value string) error {
 		return fmt.Errorf("Aside did not apply %s; its current selection is %s", key, c.value(key))
 	}
 	if key == "effort" {
-		if owned, ok := r.Fields["model"]; ok && strings.HasPrefix(asideSelection(got), "magpie/") {
+		if owned, ok := r.Fields["model"]; ok && strings.HasPrefix(asideSelection(got), "bittunnel/") {
 			owned.Last = append(json.RawMessage(nil), got...)
 			r.Fields["model"] = owned
 		}
 	}
 	if owned, ok := r.Fields[key]; ok {
-		if strings.HasPrefix(value, "magpie/") {
+		if strings.HasPrefix(value, "bittunnel/") {
 			owned.Last = append(json.RawMessage(nil), got...)
 			owned.Pending = nil
 			r.Fields[key] = owned
@@ -644,7 +644,7 @@ func (c *asideConnection) planLocked() (*DisconnectPlan, error) {
 	for _, key := range append([]string{"model", "image"}, asideRoles...) {
 		path := asideFieldPath(key)
 		now := asideRaw(saved, path)
-		if !strings.HasPrefix(asideSelection(now), "magpie/") {
+		if !strings.HasPrefix(asideSelection(now), "bittunnel/") {
 			continue
 		}
 		owned, ok := r.Fields[key]
@@ -667,7 +667,7 @@ func (c *asideConnection) planLocked() (*DisconnectPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	without, err := edit.PatchJSON(models, nil, []string{"providers.magpie"})
+	without, err := edit.PatchJSON(models, nil, []string{"providers.bittunnel"})
 	if err != nil {
 		return nil, err
 	}

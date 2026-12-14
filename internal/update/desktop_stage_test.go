@@ -181,7 +181,7 @@ func TestNoCompanionPutBackOnTheDesktop(t *testing.T) {
 	t.Cleanup(func() { comLauncher, downloadFolder, installTarget = was, wasDL, wasTo })
 	comLauncher = []byte("MZ launcher")
 	downloadFolder = func(dir string) bool { return samePath(dir, f.desktop) }
-	installTarget = func() string { return "" } // runs where it is (portable, MAGPIE_NO_INSTALL)
+	installTarget = func() string { return "" } // runs where it is (portable, BITTUNNEL_NO_INSTALL)
 	t.Setenv("PATH", f.desktop)
 	com := filepath.Join(f.desktop, comName)
 	if err := EnsureCompanion(f.exe); err != nil || exists(com) {

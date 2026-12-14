@@ -54,7 +54,7 @@ func asideIn(at place) *Agent {
 				}
 				return opts
 			}
-			return withVia(asideOwnOptions(c.models, cur[key]), "aside", "magpie/")
+			return withVia(asideOwnOptions(c.models, cur[key]), "aside", "bittunnel/")
 		}
 		a.Fields = append(a.Fields, f)
 	}
@@ -83,7 +83,7 @@ func asideDir(at place) string { return asideAccountDir(at, asideChoice(at)) }
 
 var asideTimeout = 10 * time.Second
 
-const asideOK = "MAGPIE_ASIDE_OK"
+const asideOK = "BITTUNNEL_ASIDE_OK"
 
 var asideSet = func(account, expr string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), asideTimeout)

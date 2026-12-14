@@ -20,7 +20,7 @@ import (
 // the gateway gets the vendor's reply in whichever API the agent speaks.
 
 // magpieID is the provider id agents know the gateway by.
-const magpieID = "magpie"
+const magpieID = "bittunnel"
 
 // RoutingGroups is the picker's group of routing groups.
 const RoutingGroups = "Routing groups"
@@ -138,7 +138,7 @@ func buildVia(agent, prefix string) []Option {
 	// requests go to the first in magpie's order: another one when that
 	// one is paused, or when the agent is kept signed in to an account
 	// that isn't first (#1957, parkavenue9639: every codex/gpt-* read
-	// "A · via magpie" while each went to B). Asked once a provider. The
+	// "A · via BitTunnel" while each went to B). Asked once a provider. The
 	// note names it as the user named it (AccountShown).
 	firsts := map[string]string{}
 	firstUser := func(p provider.Provider) string {
@@ -158,13 +158,13 @@ func buildVia(agent, prefix string) []Option {
 	var tiered map[string]bool // provider.UltraModels, read at the first fast model
 	for _, e := range shown {
 		if e.Group != "" {
-			groups = append(groups, Option{Value: prefix + e.ID, Label: e.Name, Note: "routing group · via magpie",
+			groups = append(groups, Option{Value: prefix + e.ID, Label: e.Name, Note: "routing group · via BitTunnel",
 				Icon: e.Provider.Icon, Icons: e.Icons, Group: RoutingGroups, Ref: e.ID})
 			continue
 		}
-		note := e.Provider.Name + " · via magpie"
+		note := e.Provider.Name + " · via BitTunnel"
 		if a := e.Provider.Account; a != nil {
-			note = e.Provider.AccountShown(firstUser(*e.Provider)) + " · via magpie"
+			note = e.Provider.AccountShown(firstUser(*e.Provider)) + " · via BitTunnel"
 		}
 		o := Option{Value: prefix + e.ID, Label: e.Name, Note: note,
 			Icon: e.Provider.Icon, Group: e.Provider.Name, Ref: e.ID, Free: e.Free, Rate: e.Rate, RateWas: e.RateWas, Tag: e.Tag, Context: e.Context, Whole: wholeOf(e.ID, e.Context), own: own[e.Provider.ID],
@@ -190,7 +190,7 @@ func buildVia(agent, prefix string) []Option {
 
 // pickerNote is the description an agent's model list gives o, one of
 // magpie's, beside label (#8645, imty42): its provider (or "routing
-// group") unless the label says it, then "via magpie". A subscription's
+// group") unless the label says it, then "via BitTunnel". A subscription's
 // account goes after the provider only when another row has the same
 // label: it tells two subscriptions of one vendor apart (#1136,
 // cjyrainbow), and otherwise every row of the subscription said the
@@ -463,7 +463,7 @@ func buildModels(agent string) []catalog.Model {
 		m.APIs, m.AsksAdaptively = entryAPIs(agent, e, members)
 		// the service tiers Codex is offered on it, as the gateway's own
 		// lists offer them: Fast in the Codex CLI magpie writes
-		// magpie-models.json for (#1530)
+		// bittunnel-models.json for (#1530)
 		provider.CodexTiersWith(&m, e, members, ultra)
 		if agent == "codex" {
 			provider.CodexSeals(&m, e, members)

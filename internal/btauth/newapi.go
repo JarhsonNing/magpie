@@ -24,19 +24,26 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	tr.Proxy = netproxy.Func
 	netproxy.TrustEnvRoots(tr)
 	return &http.Client{
-		Timeout:   timeout,
-		Jar:       jar,
-		Transport: netproxy.Dispatch(tr),
+		Timeout:       timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Jar:           jar,
+		Transport:     netproxy.Dispatch(tr),
 	}
 }
 
 type newAPIEnvelope struct {
+	Code    string          `json:"code"`
 	Success bool            `json:"success"`
 	Message string          `json:"message"`
 	Data    json.RawMessage `json:"data"`
 }
 
 type loginUserData struct {
+	User            *loginUserData `json:"user"`
+	AccessExpiresAt int64          `json:"access_expires_at"`
+	Session         struct {
+		SID string `json:"sid"`
+	} `json:"session"`
 	ID          int    `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
@@ -58,7 +65,7 @@ type newAPIToken struct {
 }
 
 // SignIn authenticates against New API (/api/user/login), reuses or creates
-// an unlimited token named "magpie", persists the session, and synchronizes
+// the managed model token, persists the session, and synchronizes
 // the built-in BitTunnel provider.
 func SignIn(ctx context.Context, username, password string) (Session, error) {
 	username = strings.TrimSpace(username)
@@ -101,14 +108,18 @@ func SignIn(ctx context.Context, username, password string) (Session, error) {
 		return Session{}, errors.New(msg)
 	}
 
-	var user loginUserData
+	var bundle loginUserData
 	if len(env.Data) > 0 && string(env.Data) != "null" {
-		if err := json.Unmarshal(env.Data, &user); err != nil {
+		if err := json.Unmarshal(env.Data, &bundle); err != nil {
 			return Session{}, fmt.Errorf("解析用户信息失败: %w", err)
 		}
 	}
-	if user.Require2FA {
-		return Session{}, errors.New("该账号开启了两步验证 (2FA)，请先关闭两步验证后登录")
+	user := bundle
+	if bundle.User != nil {
+		user = *bundle.User
+	}
+	if bundle.Require2FA {
+		return Session{}, errors.New("此账号需要两步验证，当前客户端暂不支持")
 	}
 	if user.Username == "" {
 		user.Username = username
@@ -116,16 +127,11 @@ func SignIn(ctx context.Context, username, password string) (Session, error) {
 
 	cookieHeader := cookiesForBase(client.Jar, base)
 
-	// If the account has never generated a system access_token, initialize one
-	// once so subsequent dashboard queries (/api/user/self, /api/log/self) work
-	// reliably across restarts without depending solely on cookie expiry.
-	accessToken := strings.TrimSpace(user.AccessToken)
-	if accessToken == "" && cookieHeader != "" {
-		if tok, err := fetchOrInitAccessToken(ctx, client, base, user.ID, cookieHeader); err == nil && tok != "" {
-			accessToken = tok
-		}
+	accessToken := strings.TrimSpace(bundle.AccessToken)
+	refresh := refreshCookie(client, base)
+	if (bundle.User != nil || bundle.Session.SID != "") && (bundle.Session.SID == "" || refresh == "" || accessToken == "" || user.ID <= 0 || bundle.AccessExpiresAt <= 0) {
+		return Session{}, errors.New("New API login session incomplete")
 	}
-
 	// If user ID wasn't in login data, read /api/user/self once.
 	if user.ID <= 0 {
 		if self, err := fetchUserSelfRaw(ctx, client, base, user.ID, accessToken, cookieHeader); err == nil && self.ID > 0 {
@@ -152,11 +158,14 @@ func SignIn(ctx context.Context, username, password string) (Session, error) {
 		Email:       strings.TrimSpace(user.Email),
 		Group:       strings.TrimSpace(user.Group),
 		AccessToken: accessToken,
-		Cookie:      cookieHeader,
-		APIKey:      apiKey,
-		TokenID:     tokenID,
-		SignedInAt:  time.Now().UTC(),
+		SessionID:   bundle.Session.SID, AccessExpiresAt: bundle.AccessExpiresAt, RefreshToken: refresh,
+		Cookie:     cookieHeader,
+		APIKey:     apiKey,
+		TokenID:    tokenID,
+		SignedInAt: time.Now().UTC(),
 	}
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
 	if err := SaveSession(sess); err != nil {
 		return Session{}, fmt.Errorf("保存登录会话失败: %w", err)
 	}
@@ -230,28 +239,6 @@ func doPanelJSON(ctx context.Context, client *http.Client, method, fullURL strin
 		return newAPIEnvelope{}, res.StatusCode, fmt.Errorf("HTTP %d: 响应无法解析", res.StatusCode)
 	}
 	return env, res.StatusCode, nil
-}
-
-func fetchOrInitAccessToken(ctx context.Context, client *http.Client, base string, userID int, cookieHeader string) (string, error) {
-	env, code, err := doPanelJSON(ctx, client, http.MethodGet, base+"/api/user/token", userID, "", cookieHeader, nil)
-	if err != nil || code >= 400 || !env.Success {
-		return "", fmt.Errorf("init token failed")
-	}
-	var tok string
-	if json.Unmarshal(env.Data, &tok) == nil && strings.TrimSpace(tok) != "" {
-		return strings.TrimSpace(tok), nil
-	}
-	var obj struct {
-		Token       string `json:"token"`
-		AccessToken string `json:"access_token"`
-	}
-	if json.Unmarshal(env.Data, &obj) == nil {
-		if obj.AccessToken != "" {
-			return strings.TrimSpace(obj.AccessToken), nil
-		}
-		return strings.TrimSpace(obj.Token), nil
-	}
-	return "", nil
 }
 
 func findOrCreateMagpieKey(ctx context.Context, client *http.Client, base string, userID int, accessToken, cookieHeader string) (string, int, error) {

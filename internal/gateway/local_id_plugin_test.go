@@ -31,7 +31,7 @@ import (
 func TestLocalModelIDAtAPlugin(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 
 	type seen struct{ path, model, body string }

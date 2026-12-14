@@ -231,17 +231,17 @@ var remoteProbe = func(c remoteConf) error {
 	case resp.StatusCode == http.StatusSeeOther && remoteSignedIn(resp):
 		return nil
 	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("that magpie turned the key away: use the key in the link it printed (MAGPIE_WEB_KEY, or the k= in it)")
+		return errors.New("that magpie turned the key away: use the key in the link it printed (BITTUNNEL_WEB_KEY, or the k= in it)")
 	case resp.StatusCode == http.StatusForbidden:
 		return errors.New("that magpie doesn't let this computer in: add this computer's address to its allowed addresses")
 	}
-	return fmt.Errorf("%s answered %s, not as a magpie page: check the address and port (magpie web's is 3430)", req.URL.Host, resp.Status)
+	return fmt.Errorf("%s answered %s, not as a BitTunnel page: check the address and port (bittunnel web's is 3530)", req.URL.Host, resp.Status)
 }
 
 // remoteSignedIn: the answer sets magpie web's cookie.
 func remoteSignedIn(resp *http.Response) bool {
 	for _, c := range resp.Cookies() {
-		if strings.HasPrefix(c.Name, "magpie_web_") {
+		if strings.HasPrefix(c.Name, "bittunnel_web_") {
 			return true
 		}
 	}
@@ -299,11 +299,11 @@ func remoteRoutes(mux *http.ServeMux, w Windows) {
 			}
 		}
 		if key == "" {
-			fail(rw, errors.New("type that magpie's key: the k= in the link it printed, or its MAGPIE_WEB_KEY"))
+			fail(rw, errors.New("type that magpie's key: the k= in the link it printed, or its BITTUNNEL_WEB_KEY"))
 			return
 		}
 		if err := CheckWebKey(key); err != nil {
-			fail(rw, errors.New(strings.Replace(err.Error(), "MAGPIE_WEB_KEY", "the key", 1)))
+			fail(rw, errors.New(strings.Replace(err.Error(), "BITTUNNEL_WEB_KEY", "the key", 1)))
 			return
 		}
 		o, ok := w.(remoteOpener)

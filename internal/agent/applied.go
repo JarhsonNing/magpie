@@ -322,7 +322,7 @@ func (a *Agent) drift(memo *valueMemo) *Drift {
 }
 
 // installedURL is the gateway of the magpie people install, on its own
-// port, the one its Settings have; a magpie MAGPIE_ADDR puts on another
+// port, the one its Settings have; a magpie BITTUNNEL_ADDR puts on another
 // (magpie-dev, a sandbox) is run beside it.
 var installedURL = gateway.SavedURL
 

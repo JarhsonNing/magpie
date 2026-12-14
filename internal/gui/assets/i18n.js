@@ -26098,6 +26098,9 @@ function dateFmt(opts) {
 
 function t(s, vars) {
   let out = I18N[locale]?.[s] ?? s;
+  if (globalThis.document?.documentElement?.classList?.contains("bt-embedded") && typeof out === "string") {
+    out = out.replace(/(^|[^\w./{:-])magpie(?![\w./}:-])/gi, "$1BitTunnel");
+  }
   if (vars) for (const k in vars) out = out.split("{" + k + "}").join(vars[k]);
   return out;
 }

@@ -1125,7 +1125,7 @@ func updateRoutes(mux *http.ServeMux, w Windows) {
 		rw.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/update", func(rw http.ResponseWriter, r *http.Request) {
-		if os.Getenv("MAGPIE_UPDATE_FEED") == "" {
+		if os.Getenv("BITTUNNEL_UPDATE_FEED") == "" {
 			writeJSON(rw, updateJSON{State: "latest", Current: Version})
 			return
 		}
@@ -1172,7 +1172,7 @@ func updateRoutes(mux *http.ServeMux, w Windows) {
 		writeJSON(rw, out)
 	})
 	mux.HandleFunc("POST /api/update/check", func(rw http.ResponseWriter, r *http.Request) {
-		if os.Getenv("MAGPIE_UPDATE_FEED") == "" {
+		if os.Getenv("BITTUNNEL_UPDATE_FEED") == "" {
 			writeJSON(rw, updateJSON{State: "latest", Current: Version})
 			return
 		}

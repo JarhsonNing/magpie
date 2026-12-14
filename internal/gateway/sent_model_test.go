@@ -128,7 +128,7 @@ func TestUpstreamNameSentIsKept(t *testing.T) {
 func TestPluginSentModelIsKept(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 
 	say := "fake-1-high"

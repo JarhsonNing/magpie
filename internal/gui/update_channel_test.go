@@ -42,7 +42,7 @@ func TestUpdateChannelSwitch(t *testing.T) {
 		}})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	oldV := Version
 	Version = "0.1.10"
 	defer func() { Version = oldV }()
@@ -158,8 +158,8 @@ func TestWhatsNewKeyedByChannel(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"releases": list})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_NOTES_FEED", srv.URL) // never the real one
-	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/")
+	t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL) // never the real one
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "http://127.0.0.1:1/")
 	oldV := Version
 	Version = "0.1.100"
 	defer func() { Version = oldV }()
@@ -203,7 +203,7 @@ func TestUpdateFeedBehindKeepsDownload(t *testing.T) {
 		}})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	oldV := Version
 	Version = "0.1.10"
 	defer func() { Version = oldV }()
@@ -267,7 +267,7 @@ func TestStableUpToDateNamesNewest(t *testing.T) {
 		json.NewEncoder(w).Encode(update.Release{Version: v})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	oldV := Version
 	defer func() { Version = oldV }()
 	o := updates
@@ -338,7 +338,7 @@ func TestUpdateAheadOfChannel(t *testing.T) {
 		json.NewEncoder(w).Encode(update.Release{Version: v, Notes: "- x"})
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_UPDATE_FEED", srv.URL)
 	oldV := Version
 	defer func() { Version = oldV }()
 	exe, err := update.Executable()

@@ -59,7 +59,7 @@ var webkitVars = [...]string{"WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_
 // webkitMarker names what magpie set of webkitVars, NAME=VALUE joined by
 // ";", for a magpie it starts again (a restart or an update passes on
 // os.Environ()) to tell its own values from the user's.
-const webkitMarker = "MAGPIE_WEBKIT_SET"
+const webkitMarker = "BITTUNNEL_WEBKIT_SET"
 
 // webkitHW is what decides the default.
 type webkitHW struct {

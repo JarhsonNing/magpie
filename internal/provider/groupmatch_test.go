@@ -336,7 +336,7 @@ func TestRegexpPatternLookahead(t *testing.T) {
 func freePlugins(t *testing.T, wb []plugin.Model) {
 	t.Helper()
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	write := func(name string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)

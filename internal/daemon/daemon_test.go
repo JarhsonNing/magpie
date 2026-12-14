@@ -389,9 +389,9 @@ func TestPick(t *testing.T) {
 func TestEnviron(t *testing.T) {
 	t.Setenv("PATH", "/a:/b")
 	t.Setenv("no_proxy", "localhost")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	got := strings.Join(environ(), "\n")
-	if !strings.Contains(got, "PATH=/a:/b") || !strings.Contains(got, "no_proxy=localhost") || strings.Contains(got, "MAGPIE_ADDR") {
+	if !strings.Contains(got, "PATH=/a:/b") || !strings.Contains(got, "no_proxy=localhost") || strings.Contains(got, "BITTUNNEL_ADDR") {
 		t.Errorf("environ:\n%s", got)
 	}
 	if strings.Count(got, "PATH=/a:/b") != 1 {
@@ -451,7 +451,7 @@ var realWiden = widenPath
 // both back from the service's own file: the key stays the same across
 // restarts and is what `magpie daemon status` prints the link with
 // (HuanCheng on Discord). Installed again without, both are gone, and a
-// MAGPIE_WEB_KEY in the shell is never carried into a service with no page.
+// BITTUNNEL_WEB_KEY in the shell is never carried into a service with no page.
 func TestInstallWithWeb(t *testing.T) {
 	const key = "0123456789abcdef0123456789abcdef"
 	for _, c := range []struct {
@@ -461,14 +461,14 @@ func TestInstallWithWeb(t *testing.T) {
 	}{
 		{"linux", func() string {
 			return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", Name+".service")
-		}, "ExecStart=\"/opt/my magpie/magpie%%1\" serve \"--web=0.0.0.0:3430\"\n", "Environment=\"MAGPIE_WEB_KEY=" + key + "\"\n"},
+		}, "ExecStart=\"/opt/my magpie/magpie%%1\" serve \"--web=0.0.0.0:3430\"\n", "Environment=\"BITTUNNEL_WEB_KEY=" + key + "\"\n"},
 		{"darwin", func() string {
 			return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", Label+".plist")
-		}, "<array><string>/opt/my magpie/magpie%1</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>", "<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>"},
+		}, "<array><string>/opt/my magpie/magpie%1</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>", "<key>BITTUNNEL_WEB_KEY</key><string>" + key + "</string>"},
 	} {
 		t.Run(c.goos, func(t *testing.T) {
 			fakes(t, c.goos)
-			t.Setenv("MAGPIE_WEB_KEY", "from-the-shell-0123456789")
+			t.Setenv("BITTUNNEL_WEB_KEY", "from-the-shell-0123456789")
 			if err := Install(Options{Web: "0.0.0.0:3430", Key: key}); err != nil {
 				t.Fatal(err)
 			}
@@ -496,7 +496,7 @@ func TestInstallWithWeb(t *testing.T) {
 				t.Fatal(err)
 			}
 			b, _ = os.ReadFile(c.file())
-			if strings.Contains(string(b), "--web") || strings.Contains(string(b), "MAGPIE_WEB_KEY") {
+			if strings.Contains(string(b), "--web") || strings.Contains(string(b), "BITTUNNEL_WEB_KEY") {
 				t.Errorf("installed without the page, the service still has it:\n%s", b)
 			}
 			if a, k := Web(); a != "" || k != "" {
@@ -526,16 +526,16 @@ func TestInstallCarriesTLS(t *testing.T) {
 		goos string
 		in   string
 	}{
-		{"linux", `Environment="MAGPIE_TLS_CERT=/etc/my certs/full%%chain&\"1\".pem"`},
-		{"darwin", "<key>MAGPIE_TLS_CERT</key><string>/etc/my certs/full%chain&amp;&#34;1&#34;.pem</string>"},
+		{"linux", `Environment="BITTUNNEL_TLS_CERT=/etc/my certs/full%%chain&\"1\".pem"`},
+		{"darwin", "<key>BITTUNNEL_TLS_CERT</key><string>/etc/my certs/full%chain&amp;&#34;1&#34;.pem</string>"},
 	} {
 		t.Run(c.goos, func(t *testing.T) {
 			fakes(t, c.goos)
 			if a, b := TLS(); a != "" || b != "" {
 				t.Errorf("TLS with no service: %q %q", a, b)
 			}
-			t.Setenv("MAGPIE_TLS_CERT", cert)
-			t.Setenv("MAGPIE_TLS_KEY", key)
+			t.Setenv("BITTUNNEL_TLS_CERT", cert)
+			t.Setenv("BITTUNNEL_TLS_KEY", key)
 			if err := Install(Options{}); err != nil {
 				t.Fatal(err)
 			}
@@ -547,7 +547,7 @@ func TestInstallCarriesTLS(t *testing.T) {
 			if a, k := TLS(); a != cert || k != key {
 				t.Errorf("TLS: %q %q", a, k)
 			}
-			t.Setenv("MAGPIE_TLS_KEY", "")
+			t.Setenv("BITTUNNEL_TLS_KEY", "")
 			if err := Install(Options{}); err != nil {
 				t.Fatal(err)
 			}

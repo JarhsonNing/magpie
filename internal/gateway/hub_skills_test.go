@@ -107,9 +107,9 @@ func (m hubSkillsReply) text() string {
 // skills.
 func TestHubGivesSkillsToAnotherComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	f := newSkillsHub()
 	withHub(t, f)
 	h := lanGuard(New().Handler())
@@ -203,9 +203,9 @@ func TestHubGivesSkillsToAnotherComputer(t *testing.T) {
 // some MCP servers, or with the router off.
 func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	f := newSkillsHub()
 	withHub(t, f)
 	h := lanGuard(New().Handler())

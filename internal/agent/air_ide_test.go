@@ -59,7 +59,7 @@ func TestAirIDEAddsMagpieAgent(t *testing.T) {
 	if err := a.Apply("model", "magpie/fake/m1"); err != nil {
 		t.Fatal(err)
 	}
-	cfg := filepath.Join(home, ".jetbrains", "magpie-opencode.json")
+	cfg := filepath.Join(home, ".jetbrains", "bittunnel-opencode.json")
 	for k, v := range map[string]string{
 		"default_mcp_settings.use_idea_mcp":        "true",
 		"agent_servers.Goose.command":              "/usr/local/bin/goose",
@@ -174,7 +174,7 @@ func TestAirIDEDetection(t *testing.T) {
 	t.Run("existing Magpie pick", func(t *testing.T) {
 		home, _ := airHome(t, "/opt/bin/opencode")
 		cfg := filepath.Join(home, ".config")
-		writeFile(t, filepath.Join(home, ".jetbrains", "magpie-opencode.json"), `{"model":"magpie/fake/m1"}`)
+		writeFile(t, filepath.Join(home, ".jetbrains", "bittunnel-opencode.json"), `{"model":"magpie/fake/m1"}`)
 		if !airIDE(home, cfg).Detected() {
 			t.Fatal("an existing Magpie pick disappeared")
 		}

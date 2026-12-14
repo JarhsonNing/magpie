@@ -82,7 +82,7 @@ func TestOwnerReconnectReachesTheServingMagpie(t *testing.T) {
 	withHub(t, hub)
 	srv := httptest.NewServer(New().Handler())
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("BITTUNNEL_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	if err := OwnerReconnect(context.Background(), "fake"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +98,11 @@ func TestOwnerReconnectReachesTheServingMagpie(t *testing.T) {
 
 	old := httptest.NewServer(http.NotFoundHandler())
 	defer old.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(old.URL, "http://"))
+	t.Setenv("BITTUNNEL_ADDR", strings.TrimPrefix(old.URL, "http://"))
 	if err := OwnerReconnect(context.Background(), "fake"); err == nil || !strings.Contains(err.Error(), "older version") {
 		t.Fatalf("an older magpie: %v", err)
 	}
-	t.Setenv("MAGPIE_ADDR", "192.168.0.9:3425")
+	t.Setenv("BITTUNNEL_ADDR", "192.168.0.9:3425")
 	if err := OwnerReconnect(context.Background(), "fake"); err == nil || !strings.Contains(err.Error(), "not on this computer's loopback") {
 		t.Fatalf("another host: %v", err)
 	}

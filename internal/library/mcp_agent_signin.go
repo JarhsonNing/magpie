@@ -234,9 +234,9 @@ var keychainHas = func(ctx context.Context, service, account string) (bool, erro
 	return true, nil
 }
 
-// errKeychainOff is an item left unread while MAGPIE_NO_KEYCHAIN is set
+// errKeychainOff is an item left unread while BITTUNNEL_NO_KEYCHAIN is set
 // (settings.KeychainOff): unknown, not missing.
-var errKeychainOff = errors.New("MAGPIE_NO_KEYCHAIN is set: magpie leaves the system keychain alone")
+var errKeychainOff = errors.New("BITTUNNEL_NO_KEYCHAIN is set: magpie leaves the system keychain alone")
 
 // keychainMissing is nil for security's "no such item" (exit 44), and err
 // for anything else, which says nothing of whether there is one.

@@ -10,7 +10,7 @@ package update
 // The magpie that takes it trusts the sender no more than a mirror
 // (mirror.go): it checks what comes as it checks a download from the
 // feed. The signature over the checksum list must hold against the key
-// built in (signed.go), whatever MAGPIE_UPDATE_FEED says, as there is no
+// built in (signed.go), whatever BITTUNNEL_UPDATE_FEED says, as there is no
 // feed of the user's own here to excuse an unsigned release; the file
 // must be named in that list, be the one this magpie installs from, and
 // hash to the signed checksum; the version must be newer than the one it

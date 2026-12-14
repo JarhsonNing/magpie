@@ -16,7 +16,7 @@ import (
 
 // Backups in iCloud Drive (iTialx on X: 配置备份能支持 iCloud 吗). On a Mac
 // with iCloud Drive on, Settings offers it as the backup folder in one
-// click: a folder for this computer in a "magpie" folder there.
+// click: a folder for this computer in a "bittunnel" folder there.
 //
 // What iCloud does to a folder it syncs, and what is done about it:
 //   - Optimize Mac Storage takes a file's bytes off the disk. Since macOS 14
@@ -26,7 +26,7 @@ import (
 //     instead of a read that would wait on the network, read at a later
 //     look, and pruned by its name as any other. A read that fails
 //     (offline) is unknown too and tried again (scanAuto doesn't keep it).
-//   - A conflict copy ("magpie-…-auto 2.json") is at no backup's name, so it
+//   - A conflict copy ("bittunnel-…-auto 2.json") is at no backup's name, so it
 //     is never listed, put back or removed (autoName).
 //   - Two Macs on one iCloud account: each has a folder of its own, named for
 //     the computer, so one's schedule, list and pruning never take the
@@ -68,7 +68,7 @@ func ICloudDir() string {
 	if r == "" {
 		return ""
 	}
-	return filepath.Join(r, "magpie", computerFolder())
+	return filepath.Join(r, "bittunnel", computerFolder())
 }
 
 // computerFolder is this computer's name as a folder name: the one sync

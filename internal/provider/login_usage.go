@@ -221,6 +221,14 @@ func loginUsageAt(ctx context.Context, agent string) (map[string]SubscriptionQuo
 // only once that one is spent: reading every account at once, every few
 // minutes from one address, is a pattern no single official client makes
 // (owl on Discord, accounts held in magpie with no agent wired).
+func LocalSubscriptionUsage(ctx context.Context, account Provider) []QuotaWindow {
+	if account.Account == nil || account.Account.StandIn() || (account.ID != "codex" && account.ID != "claude") {
+		return nil
+	}
+	user := account.Account.User
+	return someLoginUsage(ctx, account.ID, user)[user].Windows
+}
+
 func someLoginUsage(ctx context.Context, agent string, users ...string) map[string]SubscriptionQuota {
 	want := map[string]bool{}
 	for _, u := range users {

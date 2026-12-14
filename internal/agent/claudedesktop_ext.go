@@ -128,7 +128,7 @@ func desktopCarryExtensions(p desktopPaths) error {
 		if err := mkdir(dstExt); err != nil {
 			return err
 		}
-		tmp := filepath.Join(p.dir3p, ".magpie-extension-"+id)
+		tmp := filepath.Join(p.dir3p, ".bittunnel-extension-"+id)
 		os.RemoveAll(tmp)
 		if err := appdir.CopyTree(filepath.Join(srcExt, id), tmp); err != nil {
 			os.RemoveAll(tmp)
@@ -138,7 +138,7 @@ func desktopCarryExtensions(p desktopPaths) error {
 			// the old copy is moved aside whole first: one Desktop has
 			// open (Windows won't move it) is tried again at the next
 			// Sync, and never left half removed
-			was := filepath.Join(p.dir3p, ".magpie-extension-was-"+id)
+			was := filepath.Join(p.dir3p, ".bittunnel-extension-was-"+id)
 			os.RemoveAll(was)
 			if err := os.Rename(to, was); err != nil {
 				os.RemoveAll(tmp)

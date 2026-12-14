@@ -40,11 +40,11 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Site is where groups are shared. MAGPIE_SHARE_SITE moves it, as it
+// Site is where groups are shared. BITTUNNEL_SHARE_SITE moves it, as it
 // moves shared artifacts, and a test names its own: a test never reaches
 // the real site.
 var Site = func() string {
-	if s := os.Getenv("MAGPIE_SHARE_SITE"); s != "" {
+	if s := os.Getenv("BITTUNNEL_SHARE_SITE"); s != "" {
 		return strings.TrimRight(s, "/")
 	}
 	if testing.Testing() {

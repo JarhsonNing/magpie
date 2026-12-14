@@ -162,7 +162,7 @@ func hermesIn(at place) *Agent {
 					return v, ok
 				}
 				// a reference to a variable: the key it names, as Hermes
-				// reads it (PaulT on Discord: "${MAGPIE_API_KEY}" with the
+				// reads it (PaulT on Discord: "${BITTUNNEL_API_KEY}" with the
 				// key in Hermes's .env was said not to reach magpie). One
 				// magpie can't see (a variable of the shell's alone) is
 				// unknown, never drift.

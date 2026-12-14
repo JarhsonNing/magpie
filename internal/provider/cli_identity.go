@@ -56,7 +56,7 @@ var identityFile sync.Mutex
 
 // testSandbox is testenv.Marker, which provider can't import: set in a test
 // binary testenv isolated.
-const testSandbox = "MAGPIE_TEST_SANDBOX"
+const testSandbox = "BITTUNNEL_TEST_SANDBOX"
 
 // keepInSandbox has the answers kept on disk in a test binary too, for the
 // tests of that file itself.

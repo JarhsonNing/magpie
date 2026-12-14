@@ -35,7 +35,7 @@ func siteDown(t *testing.T, w *fallbackWorld) (feed *atomic.Int32) {
 		notes.Add(1)
 		rw.Write([]byte(`{"releases":[]}`))
 	}))
-	t.Setenv("MAGPIE_NOTES_FEED", "")
+	t.Setenv("BITTUNNEL_NOTES_FEED", "")
 	old := notesFeed
 	notesFeed = srv.URL + "/api/notes"
 	t.Cleanup(func() {
@@ -229,7 +229,7 @@ func TestAutomaticNotesFallBackToGitHub(t *testing.T) {
 		rw.Write([]byte(`{"releases":[{"version":"0.1.4003","notes":"site 4003"}]}`))
 	}))
 	t.Cleanup(site.Close)
-	t.Setenv("MAGPIE_NOTES_FEED", "")
+	t.Setenv("BITTUNNEL_NOTES_FEED", "")
 	old := notesFeed
 	notesFeed = site.URL + "/api/notes"
 	t.Cleanup(func() { notesFeed = old })
@@ -255,7 +255,7 @@ func TestAutomaticNotesFallBackToGitHub(t *testing.T) {
 	}
 
 	// a notes feed of one's own doesn't fall back
-	t.Setenv("MAGPIE_NOTES_FEED", site.URL+"/own")
+	t.Setenv("BITTUNNEL_NOTES_FEED", site.URL+"/own")
 	status.Store(503)
 	if _, err := NotesBetween(context.Background(), "0.1.4001", "0.1.4003", "en"); err == nil || w.listHits.Load() != 0 {
 		t.Fatalf("own feed: err %v, GitHub asked %d", err, w.listHits.Load())

@@ -317,7 +317,7 @@ func TestRateLimitBelievesItsReset(t *testing.T) {
 func TestPluginWrittenResetRests(t *testing.T) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	old := allowances
 	allowances = func(string) map[string]provider.Allowance { return nil }

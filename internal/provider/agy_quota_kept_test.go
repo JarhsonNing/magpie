@@ -55,7 +55,7 @@ func TestAgyReasonsPass(t *testing.T) {
 func TestAgyQuotaKeptWhileAgyCantRead(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	const user = "agy@fake"
 	ws := filepath.Join(t.TempDir(), "windows.json")
 	resets := time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)

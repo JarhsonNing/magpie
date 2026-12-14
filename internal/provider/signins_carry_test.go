@@ -330,7 +330,7 @@ func TestApplySignInsKeepsWhatChangedSinceTheMerge(t *testing.T) {
 // skalitz-wolf). Its sign-in is never carried.
 func declaresRotating(t *testing.T) {
 	t.Helper()
-	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
+	t.Setenv("BITTUNNEL_BUN", "") // nothing here runs a plugin
 	write := func(name string, v any) {
 		b, _ := json.Marshal(v)
 		os.MkdirAll(settings.Dir(), 0o700)

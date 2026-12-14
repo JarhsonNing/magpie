@@ -121,7 +121,7 @@ func uninstallCmd(args []string) error {
 	}
 	// install.sh --uninstall deletes magpie itself after this (a
 	// downloaded copy too) and says so, so the lines about it are its own.
-	script := os.Getenv("MAGPIE_UNINSTALL_SCRIPT") == "1"
+	script := os.Getenv("BITTUNNEL_UNINSTALL_SCRIPT") == "1"
 	if r.Exe != "" && !script {
 		fmt.Println(muted.Render("  magpie itself is left at " + r.Exe + ": delete it to finish"))
 	}

@@ -70,7 +70,7 @@ var biliWSLRun = wslrun.Run
 // ~/.local/bin, where billion-context's documented install puts bili,
 // first. A folder on a Windows drive (/mnt/c/…) is left out: a node,
 // npm or bili there is Windows', not the distro's.
-const biliWSLPath = `ip=$(bash -ic 'printf "\nMAGPIE_PATH=%s\n" "$PATH"' 2>/dev/null </dev/null | sed -n 's/^MAGPIE_PATH=//p' | tail -n1); ` +
+const biliWSLPath = `ip=$(bash -ic 'printf "\nBITTUNNEL_PATH=%s\n" "$PATH"' 2>/dev/null </dev/null | sed -n 's/^BITTUNNEL_PATH=//p' | tail -n1); ` +
 	`PATH=$(printf '%s' "$HOME/.local/bin:$PATH:$ip" | tr ':' '\n' | grep -v '^/mnt/' | grep . | awk '!s[$0]++' | paste -sd: -); export PATH; `
 
 // biliWSLProbe says the distro's node, npm and bili, bili's version and

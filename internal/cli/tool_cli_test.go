@@ -120,7 +120,7 @@ func toolHere(t *testing.T) (*fakeTools, string) {
 	f := &fakeTools{}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_GATEWAY", srv.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", srv.URL)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	was := toolPoll
@@ -363,7 +363,7 @@ func TestToolSaysMagpieIsntRunning(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	t.Setenv("MAGPIE_GATEWAY", "http://"+addr)
+	t.Setenv("BITTUNNEL_GATEWAY", "http://"+addr)
 	for _, args := range [][]string{{"tools"}, {"tool", "web_search", "go"}} {
 		if _, err := runOut(t, args...); err == nil || !strings.Contains(err.Error(), "magpie isn't running at http://"+addr) {
 			t.Fatalf("magpie %s: %v", strings.Join(args, " "), err)
@@ -380,7 +380,7 @@ func TestToolDrawsThroughTheGateway(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	pic := tinyPNG(t)
 	var sent []string
 	var mu sync.Mutex
@@ -404,7 +404,7 @@ func TestToolDrawsThroughTheGateway(t *testing.T) {
 	}
 	gw := httptest.NewServer(gateway.New().Handler())
 	t.Cleanup(gw.Close)
-	t.Setenv("MAGPIE_GATEWAY", gw.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", gw.URL)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	out, err := runOut(t, "tools")
@@ -426,12 +426,12 @@ func TestToolDrawsThroughTheGateway(t *testing.T) {
 }
 
 // magpie tool asks the gateway with the key an agent at that address
-// sends: the sharing key when MAGPIE_ADDR pins it beyond loopback, where
+// sends: the sharing key when BITTUNNEL_ADDR pins it beyond loopback, where
 // the loopback token is refused with 401 (#8879), and the token on
 // loopback.
 func TestToolSendsTheSharingKeyBeyondLoopback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
+	t.Setenv("BITTUNNEL_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +452,7 @@ func TestToolSendsTheSharingKeyBeyondLoopback(t *testing.T) {
 	})}
 	for base, want := range map[string]string{
 		"http://192.0.2.1:3425": "Bearer " + key, "http://127.0.0.1:3425": "Bearer " + gateway.Token,
-		// MAGPIE_GATEWAY naming another computer: never this magpie's key
+		// BITTUNNEL_GATEWAY naming another computer: never this magpie's key
 		"http://198.51.100.7:3425": "Bearer " + gateway.Token, "http://friend.example:3425": "Bearer " + gateway.Token,
 	} {
 		got = ""

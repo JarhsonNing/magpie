@@ -35,6 +35,17 @@ func mkdir(t *testing.T, p string) {
 	}
 }
 
+func TestIgnoresMagpiePortableData(t *testing.T) {
+	t.Setenv("APPIMAGE", "")
+	dir := root(t)
+	exe := touch(t, filepath.Join(dir, "bittunnel.exe"))
+	mkdir(t, filepath.Join(dir, "data"))
+	touch(t, filepath.Join(dir, ".portable"))
+	if got := Resolve(exe); got != "" {
+		t.Fatalf("unexpected portable path: %s", got)
+	}
+}
+
 func TestResolve(t *testing.T) {
 	t.Setenv("APPIMAGE", "")
 	r := root(t)
@@ -45,33 +56,33 @@ func TestResolve(t *testing.T) {
 		t.Errorf("no data folder: %q, want installed", got)
 	}
 	// a file named data is not the folder
-	touch(t, filepath.Join(r, "plain", "data"))
+	touch(t, filepath.Join(r, "plain", "bittunnel-data"))
 	if got := Resolve(exe); got != "" {
 		t.Errorf("data is a file: %q, want installed", got)
 	}
 
 	// a data folder beside it
 	exe = touch(t, filepath.Join(r, "port", "magpie.exe"))
-	mkdir(t, filepath.Join(r, "port", "data"))
-	if got, want := Resolve(exe), filepath.Join(r, "port", "data"); got != want {
+	mkdir(t, filepath.Join(r, "port", "bittunnel-data"))
+	if got, want := Resolve(exe), filepath.Join(r, "port", "bittunnel-data"); got != want {
 		t.Errorf("data folder: %q, want %q", got, want)
 	}
 
-	// a .portable marker: the data folder is made beside it when written
+	// a .bittunnel-portable marker: the data folder is made beside it when written
 	exe = touch(t, filepath.Join(r, "marker", "magpie"))
-	touch(t, filepath.Join(r, "marker", ".portable"))
-	if got, want := Resolve(exe), filepath.Join(r, "marker", "data"); got != want {
-		t.Errorf(".portable: %q, want %q", got, want)
+	touch(t, filepath.Join(r, "marker", ".bittunnel-portable"))
+	if got, want := Resolve(exe), filepath.Join(r, "marker", "bittunnel-data"); got != want {
+		t.Errorf(".bittunnel-portable: %q, want %q", got, want)
 	}
 
 	// a Mac app: beside the bundle, never inside it
 	exe = touch(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "magpie"))
-	mkdir(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "data"))
+	mkdir(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "bittunnel-data"))
 	if got := Resolve(exe); got != "" {
 		t.Errorf("data inside the bundle: %q, want installed", got)
 	}
-	mkdir(t, filepath.Join(r, "mac", "data"))
-	if got, want := Resolve(exe), filepath.Join(r, "mac", "data"); got != want {
+	mkdir(t, filepath.Join(r, "mac", "bittunnel-data"))
+	if got, want := Resolve(exe), filepath.Join(r, "mac", "bittunnel-data"); got != want {
 		t.Errorf("Mac app: %q, want %q", got, want)
 	}
 }
@@ -89,12 +100,12 @@ func TestResolveSymlinkedExe(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a data folder beside the link only: the link isn't where magpie is
-	mkdir(t, filepath.Join(r, "bin", "data"))
+	mkdir(t, filepath.Join(r, "bin", "bittunnel-data"))
 	if got := Resolve(link); got != "" {
 		t.Errorf("data beside the link: %q, want installed", got)
 	}
-	mkdir(t, filepath.Join(r, "app", "data"))
-	if got, want := Resolve(link), filepath.Join(r, "app", "data"); got != want {
+	mkdir(t, filepath.Join(r, "app", "bittunnel-data"))
+	if got, want := Resolve(link), filepath.Join(r, "app", "bittunnel-data"); got != want {
 		t.Errorf("symlinked exe: %q, want %q", got, want)
 	}
 }
@@ -106,10 +117,10 @@ func TestResolveAppImage(t *testing.T) {
 	r := root(t)
 	exe := touch(t, filepath.Join(r, "mount", "usr", "bin", "magpie"))
 	img := touch(t, filepath.Join(r, "apps", "Magpie.AppImage"))
-	mkdir(t, filepath.Join(r, "apps", "data"))
+	mkdir(t, filepath.Join(r, "apps", "bittunnel-data"))
 	t.Setenv("APPIMAGE", img)
 	t.Setenv("APPDIR", filepath.Join(r, "mount"))
-	if got, want := Resolve(exe), filepath.Join(r, "apps", "data"); got != want {
+	if got, want := Resolve(exe), filepath.Join(r, "apps", "bittunnel-data"); got != want {
 		t.Errorf("AppImage: %q, want %q", got, want)
 	}
 	// inherited from another AppImage (a terminal): magpie isn't in its mount
@@ -135,7 +146,7 @@ func TestFolders(t *testing.T) {
 	}
 
 	exe := touch(t, filepath.Join(r, "port", "magpie"))
-	data := filepath.Join(r, "port", "data")
+	data := filepath.Join(r, "port", "bittunnel-data")
 	mkdir(t, data)
 	UseExecutable(exe)
 	if Portable() != data || Config() != data || Cache() != filepath.Join(data, "cache") {
@@ -154,20 +165,24 @@ func TestWebView(t *testing.T) {
 	t.Cleanup(func() { UseExecutable("") })
 
 	UseExecutable("")
-	if got := WebView(); got != "" {
-		t.Errorf("installed: WebView() = %q, want the default", got)
+	want := ""
+	if runtime.GOOS == "windows" {
+		want = filepath.Join(Config(), "webview2")
+	}
+	if got := WebView(); got != want {
+		t.Errorf("installed: WebView() = %q, want %q", got, want)
 	}
 	exe := touch(t, filepath.Join(r, "port", "magpie.exe"))
-	touch(t, filepath.Join(r, "port", ".portable"))
+	touch(t, filepath.Join(r, "port", ".bittunnel-portable"))
 	UseExecutable(exe)
-	if got, want := WebView(), filepath.Join(r, "port", "data", "webview2"); got != want {
+	if got, want := WebView(), filepath.Join(r, "port", "bittunnel-data", "webview2"); got != want {
 		t.Errorf("portable: WebView() = %q, want %q", got, want)
 	}
 }
 
 // #989: a folder named data in /Applications, where every app keeps its
 // own, isn't magpie's portable data while the installed folder holds
-// magpie's files; it is when nothing is installed, or with .portable.
+// magpie's files; it is when nothing is installed, or with .bittunnel-portable.
 func TestResolveSharedFolder(t *testing.T) {
 	t.Setenv("APPIMAGE", "")
 	r := root(t)
@@ -178,7 +193,7 @@ func TestResolveSharedFolder(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(r, "cfg"))
 
 	exe := touch(t, filepath.Join(apps, "Magpie.app", "Contents", "MacOS", "magpie"))
-	data := filepath.Join(apps, "data")
+	data := filepath.Join(apps, "bittunnel-data")
 	mkdir(t, filepath.Join(data, "nodes"))
 	touch(t, filepath.Join(data, "install-id"))
 
@@ -208,16 +223,16 @@ func TestResolveSharedFolder(t *testing.T) {
 	if Config() != filepath.Join(r, "cfg", AppName) {
 		t.Errorf("Config %q, want the installed folder", Config())
 	}
-	// asked for with .portable: portable
-	touch(t, filepath.Join(apps, ".portable"))
+	// asked for with .bittunnel-portable: portable
+	touch(t, filepath.Join(apps, ".bittunnel-portable"))
 	if got := Resolve(exe); got != data {
-		t.Errorf(".portable: %q, want %q", got, data)
+		t.Errorf(".bittunnel-portable: %q, want %q", got, data)
 	}
 
 	// any other folder: a data folder beside magpie is its own, as before
 	other := touch(t, filepath.Join(r, "usb", "Magpie.app", "Contents", "MacOS", "magpie"))
-	mkdir(t, filepath.Join(r, "usb", "data"))
-	if got, want := Resolve(other), filepath.Join(r, "usb", "data"); got != want {
+	mkdir(t, filepath.Join(r, "usb", "bittunnel-data"))
+	if got, want := Resolve(other), filepath.Join(r, "usb", "bittunnel-data"); got != want {
 		t.Errorf("own folder: %q, want %q", got, want)
 	}
 }
@@ -225,7 +240,7 @@ func TestResolveSharedFolder(t *testing.T) {
 // tangle778 on X: magpie.exe run from Downloads beside a data folder the
 // user's archiver empties wrote its providers there and lost them. A data
 // folder in Downloads holding none of magpie's files isn't its portable
-// data; one that does is, and .portable always makes it portable.
+// data; one that does is, and .bittunnel-portable always makes it portable.
 func TestResolveDownloads(t *testing.T) {
 	t.Setenv("APPIMAGE", "")
 	r := root(t)
@@ -235,7 +250,7 @@ func TestResolveDownloads(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	dl := filepath.Join(h, "Downloads")
 	exe := touch(t, filepath.Join(dl, "magpie.exe"))
-	data := filepath.Join(dl, "data")
+	data := filepath.Join(dl, "bittunnel-data")
 	touch(t, filepath.Join(data, "report.json"))
 
 	if got := Resolve(exe); got != "" {
@@ -255,9 +270,9 @@ func TestResolveDownloads(t *testing.T) {
 	if got := Passed(exe); got != data {
 		t.Errorf("Passed %q, want %q", got, data)
 	}
-	touch(t, filepath.Join(dl, ".portable"))
+	touch(t, filepath.Join(dl, ".bittunnel-portable"))
 	if got := Resolve(exe); got != data {
-		t.Errorf(".portable: %q, want %q", got, data)
+		t.Errorf(".bittunnel-portable: %q, want %q", got, data)
 	}
 }
 

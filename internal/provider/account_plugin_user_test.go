@@ -20,7 +20,7 @@ import (
 func TestPluginAccountShownByItsUsageUser(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	// a month's window of no model's own, so the reading is kept on disk
 	// as quotas.json keeps any (a pool of some models' isn't)
 	ws := filepath.Join(t.TempDir(), "windows.json")

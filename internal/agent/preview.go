@@ -36,8 +36,8 @@ import (
 const DryRunArg = "agent-disconnect-dry-run"
 
 const (
-	dryProvidersVar  = "MAGPIE_DRY_PROVIDERS"
-	dryProvidersFile = ".magpie-dry-providers"
+	dryProvidersVar  = "BITTUNNEL_DRY_PROVIDERS"
+	dryProvidersFile = ".bittunnel-dry-providers"
 )
 
 // dryProviders is, in the process DryRun runs, the ids of the providers the
@@ -167,7 +167,7 @@ func DisconnectPreview(a *Agent, exe string) ([]FileChange, error) {
 		return nil, errors.New("the agent's files are outside home")
 	}
 	sweepPreviews()
-	tmp, err := os.MkdirTemp("", "magpie-preview-")
+	tmp, err := os.MkdirTemp("", "bittunnel-preview-")
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ const previewStale = time.Hour
 // sweepPreviews removes sandboxes an earlier magpie was killed holding,
 // as sweepCursorSnaps does for its magpie-cursor-* copies.
 func sweepPreviews() {
-	old, _ := filepath.Glob(filepath.Join(os.TempDir(), "magpie-preview-*"))
+	old, _ := filepath.Glob(filepath.Join(os.TempDir(), "bittunnel-preview-*"))
 	for _, d := range old {
 		if fi, err := os.Stat(d); err == nil && fi.IsDir() && time.Since(fi.ModTime()) > previewStale {
 			removePreview(d)
@@ -438,7 +438,7 @@ func previewEnv(home, tmp string) []string {
 	// Found" at each preview (jasonz3g on X). It would run agents' CLIs
 	// under the copy's home too. The files the dry run changes are the
 	// agent's, and no account changes them.
-	return append(out, "HOME="+tmp, "USERPROFILE="+tmp, "TMPDIR="+tmp, "MAGPIE_TEST_SANDBOX="+tmp, "MAGPIE_NO_ACCOUNTS=1")
+	return append(out, "HOME="+tmp, "USERPROFILE="+tmp, "TMPDIR="+tmp, "BITTUNNEL_TEST_SANDBOX="+tmp, "BITTUNNEL_NO_ACCOUNTS=1")
 }
 
 // diffLines is the lines that differ between two texts, in the order of the
@@ -638,7 +638,7 @@ func mask(l string) string {
 	}
 	val := strings.TrimSpace(l[m[1]:])
 	bare := strings.Trim(val, `"', `)
-	if bare == "" || bare == "magpie" || strings.HasPrefix(bare, "{") || strings.HasPrefix(bare, "$") {
+	if bare == "" || bare == "bittunnel" || strings.HasPrefix(bare, "{") || strings.HasPrefix(bare, "$") {
 		return l
 	}
 	return l[:m[1]] + " ••••"

@@ -67,8 +67,8 @@ const dshMark = "# magpie"
 // showed that entry as DeepSeek, so a DeepSeek key entered there may sit in
 // dsh's own store under that name, which dsh reads over .env.
 const (
-	dshKeyRef    = "MAGPIE_GATEWAY_KEY"
-	dshOldKeyRef = "MAGPIE_API_KEY"
+	dshKeyRef    = "BITTUNNEL_GATEWAY_KEY"
+	dshOldKeyRef = "BITTUNNEL_API_KEY"
 )
 
 // dshRoute is magpie's route among dsh's custom providers, and the
@@ -3729,7 +3729,7 @@ func (r *dshRounds) once() string {
 // the catalog sync asks before it writes there. A provider the user added
 // by hand in dsh's Models page and named magpie reads as magpie's route,
 // and the round wrote magpie's over it every 30 seconds: its models
-// replaced with magpie's whole list, and its apiKeyEnv, MAGPIE_API_KEY
+// replaced with magpie's whole list, and its apiKeyEnv, BITTUNNEL_API_KEY
 // as dsh names the key typed for that route, with magpie's own key name
 // (Howard on Discord: 获取模型列表之后 cordis.patch.yml 会被修改).
 func dshHandWired(list string) bool {

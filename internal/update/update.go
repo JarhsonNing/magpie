@@ -45,10 +45,10 @@ import (
 // Site is magpie's home; its /api/latest is the update feed.
 const Site = "https://usemagpie.ai"
 
-// Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
+// Feed is where the newest release is described. BITTUNNEL_UPDATE_FEED points
 // it elsewhere, for testing an update against a local server.
 func Feed() string {
-	if f := os.Getenv("MAGPIE_UPDATE_FEED"); f != "" {
+	if f := os.Getenv("BITTUNNEL_UPDATE_FEED"); f != "" {
 		return f
 	}
 	return siteFeed
@@ -164,6 +164,9 @@ func LatestStable(ctx context.Context) (*Release, error) {
 // latestAt is channel's release ("" every version) from feed, which asks
 // for it, or from GitHub as Settings' update source says (fallback.go).
 func latestAt(ctx context.Context, feed, lang, channel string) (*Release, error) {
+	if feed == "" || strings.HasPrefix(feed, "?") {
+		return nil, errors.New("BitTunnel update feed is not configured")
+	}
 	if githubOnly() {
 		return githubLatest(ctx, lang, channel)
 	}
@@ -1341,7 +1344,7 @@ func adminSwapScript(staged, exe string) string {
 // one then runs on rather than quitting.
 func RelaunchBinary(exe, old string, window bool, view string) error {
 	args := RelaunchArgs(window, view)
-	env := append(os.Environ(), "MAGPIE_REPLACES="+strconv.Itoa(os.Getpid()))
+	env := append(os.Environ(), "BITTUNNEL_REPLACES="+strconv.Itoa(os.Getpid()))
 	if old != "" {
 		return startChecked(exe, old, args, env)
 	}
@@ -1365,8 +1368,8 @@ func RelaunchArgs(window bool, view string) []string {
 // relaunched this one has exited; on Windows its WebView2 too (awaitGone).
 func AwaitPredecessor() {
 	reportStarted() // first: the one that started this waits for it
-	pid, err := strconv.Atoi(os.Getenv("MAGPIE_REPLACES"))
-	os.Unsetenv("MAGPIE_REPLACES")
+	pid, err := strconv.Atoi(os.Getenv("BITTUNNEL_REPLACES"))
+	os.Unsetenv("BITTUNNEL_REPLACES")
 	if err != nil || pid <= 0 {
 		return
 	}
@@ -1813,7 +1816,7 @@ func openBeside(bundle string, window, quiet bool) string {
 
 // StartBeside starts exe now, beside this process, as RelaunchBinary's
 // args say: the new version of a restart that hands the gateway over. It
-// isn't told to wait for this one (MAGPIE_REPLACES): it takes the gateway
+// isn't told to wait for this one (BITTUNNEL_REPLACES): it takes the gateway
 // from it while it runs.
 func StartBeside(exe string, window bool, view string) error {
 	_, _, err := launch(exe, RelaunchArgs(window, view), os.Environ())

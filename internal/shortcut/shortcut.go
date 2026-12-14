@@ -21,7 +21,7 @@ import (
 )
 
 // Name is what the shortcut is called, and what Windows search finds.
-const Name = "Magpie"
+const Name = "BitTunnel"
 
 // StateName is the file in magpie's folder recording that the shortcut was
 // made, and for which exe.
@@ -42,10 +42,10 @@ var (
 // Ensure makes the shortcut on the first start, keeps it pointed at this
 // magpie after that while it is there, and never makes it again once the
 // user deleted it. A portable magpie makes none. It fails quietly — magpie
-// runs the same without one — and is skipped with MAGPIE_NO_SHORTCUT=1
+// runs the same without one — and is skipped with BITTUNNEL_NO_SHORTCUT=1
 // (tests, sandboxes).
 func Ensure() {
-	if os.Getenv("MAGPIE_NO_SHORTCUT") == "1" {
+	if os.Getenv("BITTUNNEL_NO_SHORTCUT") == "1" {
 		return
 	}
 	exe, err := os.Executable()
@@ -147,16 +147,16 @@ func UninstallCommand(exe string) string {
 // code "magpie" and writes that same key, and `winget upgrade` installed
 // it (liushiqi on X). This one is magpie's own: the app's identity in
 // its Windows manifest (build/windows/winres.json).
-const ProductCode = "ai.usemagpie.magpie"
+const ProductCode = "cc.bittunnel.app"
 
 // LegacyProductCode is the name the entry had before ProductCode. An
 // entry under it is moved, while it is magpie's (OwnUninstall).
-const LegacyProductCode = "magpie"
+const LegacyProductCode = "bittunnel"
 
 // Publisher is the entry's publisher: the one winget's own packages of
 // magpie name (yetone.Magpie.CLI). winget also matches an entry to a
 // package by its name and publisher, so this one matches magpie's only.
-const Publisher = "yetone"
+const Publisher = "BitTunnel"
 
 // OwnUninstall reports whether cmd, an entry's UninstallString, is the
 // one magpie writes (UninstallCommand): the entry is magpie's. Another

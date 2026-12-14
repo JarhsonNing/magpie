@@ -22,7 +22,7 @@ func signedRelease(t *testing.T, v string, files map[string]string) *Release {
 	old := signingKey
 	signingKey = base64.StdEncoding.EncodeToString(pub)
 	t.Cleanup(func() { signingKey = old })
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	var sums strings.Builder
 	rel := &Release{Version: v, Assets: map[string]Asset{}}
 	for name, body := range files {
@@ -108,7 +108,7 @@ func TestSignedByOtherKeyRefused(t *testing.T) {
 // Before the first signed release, no signature is asked for; a bad one
 // there is still refused.
 func TestUnsignedEraNeedsNoSignature(t *testing.T) {
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+	t.Setenv("BITTUNNEL_UPDATE_FEED", "")
 	old := &Release{Version: "0.1.3000", Assets: map[string]Asset{"a": {SHA256: "ab"}}}
 	if err := old.verify(); err != nil {
 		t.Fatal(err)

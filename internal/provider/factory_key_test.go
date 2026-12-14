@@ -20,7 +20,7 @@ import (
 func TestFactoryAPIKeyMoved(t *testing.T) {
 	signIn(t)
 	bun := testenv.Bun(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "factory")
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

@@ -26,14 +26,14 @@ func toolSandbox(t *testing.T) *sentBack {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
 	sent := &sentBack{}
 	h := gateway.New().Handler()
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(&teeWriter{w, sent}, r)
 	}))
 	t.Cleanup(gw.Close)
-	t.Setenv("MAGPIE_GATEWAY", gw.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", gw.URL)
 	return sent
 }
 
@@ -166,7 +166,7 @@ func TestToolReadsAnEventStreamAndAnswersTheServer(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_GATEWAY", srv.URL)
+	t.Setenv("BITTUNNEL_GATEWAY", srv.URL)
 	out, err := runOut(t, "tool", "memory_search", "--query", "anything")
 	if err != nil || strings.TrimSpace(out) != "found it" {
 		t.Fatalf("%v\n%s", err, out)

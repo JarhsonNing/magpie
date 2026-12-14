@@ -535,7 +535,7 @@ func writeBig(w io.Writer, total int, sse bool, block []byte) (int64, [32]byte) 
 // and of an SSE stream, each read through the real host and hashed; an SSE
 // stream a reader pauses 12 s in the middle of and then finishes. It is behind
 // MAGPIE_FLOW_BIG because each case moves 100 MiB, and it should be run against
-// the Bun magpie itself picks (MAGPIE_BUN set to it).
+// the Bun magpie itself picks (BITTUNNEL_BUN set to it).
 func TestFlowBigReplyProd(t *testing.T) {
 	if os.Getenv("MAGPIE_FLOW_BIG") == "" {
 		t.Skip("set MAGPIE_FLOW_BIG=1 to run the 100 MiB flow cases")

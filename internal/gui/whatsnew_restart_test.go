@@ -36,8 +36,8 @@ func TestWhatsNewSinceLastUpdateSurvivesRestart(t *testing.T) {
 					json.NewEncoder(w).Encode(map[string]any{"releases": notes})
 				}))
 				t.Cleanup(srv.Close)
-				t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
-				t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/")
+				t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL)
+				t.Setenv("BITTUNNEL_UPDATE_FEED", "http://127.0.0.1:1/")
 				oldVersion, oldNews, oldUpdates := Version, news, updates
 				t.Cleanup(func() { Version, news, updates = oldVersion, oldNews, oldUpdates })
 				updates = &updater{state: "latest", notesIn: "en"}
@@ -144,7 +144,7 @@ func TestWhatsNewRangeMarkerDoesNotGuess(t *testing.T) {
 				}})
 			}))
 			t.Cleanup(srv.Close)
-			t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
+			t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL)
 			oldV, oldNews, oldUpdates := Version, news, updates
 			t.Cleanup(func() { Version, news, updates = oldV, oldNews, oldUpdates })
 			Version, news, updates = "0.1.604", &whatsNew{}, &updater{state: "latest", notesIn: "en"}
@@ -197,7 +197,7 @@ func TestWhatsNewUnreadableRangeMarkerKeepsFiles(t *testing.T) {
 		}})
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL)
 	oldV, oldNews, oldUpdates := Version, news, updates
 	t.Cleanup(func() { Version, news, updates = oldV, oldNews, oldUpdates })
 	Version, news, updates = "0.1.604", &whatsNew{}, &updater{state: "latest", notesIn: "en"}
@@ -249,7 +249,7 @@ func TestWhatsNewRangeWriteFailureKeepsLastVersion(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"releases": notes})
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
+	t.Setenv("BITTUNNEL_NOTES_FEED", srv.URL)
 	old, oldNews, oldUpdates := Version, news, updates
 	t.Cleanup(func() { Version, news, updates = old, oldNews, oldUpdates })
 	Version = "0.1.604"

@@ -70,7 +70,7 @@ func noteRemoteHub(ctx context.Context, p Provider) {
 		Name   string `json:"name"`
 		MCPHub bool   `json:"mcp_hub"`
 	}
-	if json.Unmarshal(b, &info) == nil && info.Name == "magpie" && info.MCPHub {
+	if json.Unmarshal(b, &info) == nil && info.Name == "bittunnel" && info.MCPHub {
 		found(p.ID)
 	}
 }

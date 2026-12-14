@@ -34,7 +34,7 @@ func pagePlugins(t *testing.T) (on, off string) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	t.Setenv("PATH", "")
 	copyDir := func(to string) {
 		t.Helper()
@@ -415,7 +415,7 @@ func TestPluginPageNoAPI(t *testing.T) {
 // nothing, and the rest of the page still wants the key.
 func TestPluginPageWebGuard(t *testing.T) {
 	pagePlugins(t)
-	g := webGuard("magpie_web_1", "key", "", nil, pageMux())
+	g := webGuard("bittunnel_web_1", "key", "", nil, pageMux())
 	var pages []pluginPage
 	_ = json.Unmarshal(do(pageMux(), httptest.NewRequest("GET", "/api/plugin-pages", nil)).Body.Bytes(), &pages)
 	if len(pages) != 1 {

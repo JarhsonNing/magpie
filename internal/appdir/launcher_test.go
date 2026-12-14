@@ -7,7 +7,7 @@ import (
 )
 
 // The Nix flake's Linux package runs libexec/magpie/magpie through the
-// wrapper bin/magpie, which sets MAGPIE_EXECUTABLE to itself, and a profile
+// wrapper bin/magpie, which sets BITTUNNEL_EXECUTABLE to itself, and a profile
 // links bin/magpie. Entries the system keeps name the profile's link: the
 // wrapper's store path is gone after an upgrade and a collection, and the
 // real binary can't start the GUI without the wrapper's environment.
@@ -53,7 +53,7 @@ func TestLauncherNamesTheProfilesLink(t *testing.T) {
 	// a name that is no file, or relative, is not taken
 	for _, named := range []string{filepath.Join(root, "gone"), "bin/magpie"} {
 		if got := launcher(other, named, candidates, stores); got != "" {
-			t.Fatalf("MAGPIE_EXECUTABLE=%s: %q", named, got)
+			t.Fatalf("BITTUNNEL_EXECUTABLE=%s: %q", named, got)
 		}
 	}
 	// a wrapper out of any store stays put already

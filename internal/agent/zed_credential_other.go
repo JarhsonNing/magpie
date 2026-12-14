@@ -64,7 +64,7 @@ func zedAppPath(ctx context.Context) (string, error) {
 	paths := append([]string{
 		filepath.Join(home, "Applications", "Zed.app"), filepath.Join(home, "Applications", "Zed Preview.app"),
 	}, proc.SystemDirs("/Applications/Zed.app", "/Applications/Zed Preview.app")...)
-	binName := os.Getenv("MAGPIE_ZED_BIN")
+	binName := os.Getenv("BITTUNNEL_ZED_BIN")
 	if binName == "" {
 		binName = "zed"
 	}

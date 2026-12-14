@@ -24,7 +24,7 @@ import (
 // (ScopeOwnBrowserKey), and stays so.
 func TestBrowserKeyEveryRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	var reached atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached.Add(1)
@@ -134,9 +134,9 @@ func TestBrowserKeyEveryRoute(t *testing.T) {
 // all to this computer's agents' when the key was the own browser's.
 func TestBrowserKeyOffClosesItsBrowser(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	was := browserKeyCheck
 	t.Cleanup(func() { browserKeyCheck = was })
 	s := New()

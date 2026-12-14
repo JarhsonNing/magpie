@@ -54,14 +54,14 @@ import (
 // It is left alone, and runs where it is as before, when it runs from
 // anywhere else under a name of its own (D:\Tools\magpie.exe, a USB
 // drive), when it is portable (a data folder or .portable file beside
-// it, appdir), or with MAGPIE_NO_INSTALL=1.
+// it, appdir), or with BITTUNNEL_NO_INSTALL=1.
 
 // NoInstallEnv, set to 1, keeps a magpie run from Downloads there.
-const NoInstallEnv = "MAGPIE_NO_INSTALL"
+const NoInstallEnv = "BITTUNNEL_NO_INSTALL"
 
 // installedFromEnv names, for the installed copy started in its place,
 // the exe it was installed from, whose leftovers it clears (Settled).
-const installedFromEnv = "MAGPIE_INSTALLED_FROM"
+const installedFromEnv = "BITTUNNEL_INSTALLED_FROM"
 
 // What Settle asks of the system; tests set them.
 var (
@@ -97,7 +97,7 @@ var (
 // downloadName is the name the site's Windows download has, with the
 // suffix a browser adds to a second one: magpie-windows-amd64.exe,
 // magpie-windows-arm64 (1).exe.
-var downloadName = lazyre.New(`(?i)^magpie-windows-(amd64|arm64)\b[^\\/]*\.exe$`)
+var downloadName = lazyre.New(`(?i)^bittunnel-windows-(amd64|arm64)\b[^\\/]*\.exe$`)
 
 // isDownload says whether exe is a download Settle installs: one in a
 // folder downloads land in, or one kept elsewhere under the download's
@@ -133,10 +133,10 @@ var ErrDownloadFolder = errors.New("downloads land in this folder")
 // installers do.
 func InstallDir(picked string) string {
 	picked = filepath.Clean(picked)
-	if strings.EqualFold(filepath.Base(picked), "magpie") {
+	if strings.EqualFold(filepath.Base(picked), "bittunnel") {
 		return picked
 	}
-	return filepath.Join(picked, "magpie")
+	return filepath.Join(picked, "bittunnel")
 }
 
 // Installable says why dir can't be installed in, nil when it can: a
@@ -185,7 +185,7 @@ func Installable(dir string) error {
 		}
 		made = append(made, d)
 	}
-	f, err := os.CreateTemp(dir, ".magpie-install-*")
+	f, err := os.CreateTemp(dir, ".bittunnel-install-*")
 	if err != nil {
 		return writeErr(err)
 	}
@@ -202,7 +202,7 @@ func writeErr(err error) error {
 }
 
 // exeName is what the installed copy is called.
-const exeName = "magpie.exe"
+const exeName = "bittunnel.exe"
 
 // installed is where magpie is installed: the folder the user chose, else
 // the default; ok is false when neither holds it, and to is then where
@@ -388,7 +388,7 @@ func installFresh(exe, to string) error {
 	if err := installCLI(to, dir); err != nil {
 		// the app runs the same without the command; Settings' Command
 		// line says it isn't there and offers it again
-		log.Println("install: the magpie command:", err)
+		log.Println("install: the bittunnel command:", err)
 	}
 	return nil
 }
@@ -415,7 +415,7 @@ func copyBeside(exe, to string) (string, error) {
 		return "", err
 	}
 	defer src.Close()
-	f, err := os.CreateTemp(filepath.Dir(to), ".magpie-install-*")
+	f, err := os.CreateTemp(filepath.Dir(to), ".bittunnel-install-*")
 	if err != nil {
 		return "", err
 	}
@@ -435,11 +435,11 @@ func copyBeside(exe, to string) (string, error) {
 
 // Forward opens the installed magpie at to with this one's arguments, and
 // waits for it to say it is up; the caller then quits. A restart to
-// update waits on this one for that word (MAGPIE_STARTED): it is passed on
+// update waits on this one for that word (BITTUNNEL_STARTED): it is passed on
 // once the installed one has said it. When to can't be started, this one
 // runs on.
 func Forward(from, to string) error {
-	marker := markerPath(fmt.Sprintf("magpie-installed-%d", os.Getpid()), to)
+	marker := markerPath(fmt.Sprintf("bittunnel-installed-%d", os.Getpid()), to)
 	defer os.Remove(marker)
 	var env []string
 	for _, e := range os.Environ() {

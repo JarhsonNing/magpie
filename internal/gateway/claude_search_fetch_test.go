@@ -193,7 +193,7 @@ func startFakeClaudeBridge(t *testing.T, script string) (*Server, *httptest.Serv
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll)
-	t.Setenv("MAGPIE_ADDR", srv.Listener.Addr().String())
+	t.Setenv("BITTUNNEL_ADDR", srv.Listener.Addr().String())
 	return s, srv, dir
 }
 

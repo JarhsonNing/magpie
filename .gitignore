@@ -1,6 +1,11 @@
 .DS_Store
 /magpie
 /bittunnel
+/BitTunnel.exe
+/bittunnel.exe
+/bittunnel-dev*
+/bittunnel-data/
+/.bittunnel-portable
 /magpie.exe
 /magpie.app/
 /BitTunnel.app/

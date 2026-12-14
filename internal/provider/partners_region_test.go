@@ -26,7 +26,7 @@ func TestPartnerStartsAtTheUsersRegion(t *testing.T) {
 	fetchPartnerIcon = func(context.Context, string) (string, error) { return "", os.ErrNotExist }
 	var body atomic.Value
 	body.Store(string(feed))
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 
 	at := func(where int) Provider {
 		t.Helper()

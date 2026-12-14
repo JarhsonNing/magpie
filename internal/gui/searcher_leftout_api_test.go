@@ -24,8 +24,8 @@ func TestSearchAPISignInNotLeftOut(t *testing.T) {
 	testenv.SetHome(t, dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
-	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_BUN", bun)
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	t.Cleanup(plugin.Settle)
 	// a plugin of agy-cli's id and search hook, as the real one's: no
 	// model of its own searches by itself

@@ -38,7 +38,7 @@ func newSite(t *testing.T) *site {
 	s := &site{items: map[string]map[string]any{}, bodies: map[string][]byte{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
-	t.Setenv("MAGPIE_SHARE_SITE", s.URL)
+	t.Setenv("BITTUNNEL_SHARE_SITE", s.URL)
 	return s
 }
 
@@ -363,7 +363,7 @@ func TestReportQuietWithNothingImported(t *testing.T) {
 }
 
 func TestNoSiteSharesNothing(t *testing.T) {
-	t.Setenv("MAGPIE_SHARE_SITE", "")
+	t.Setenv("BITTUNNEL_SHARE_SITE", "")
 	if _, err := Publish(context.Background(), Rules, "x", Meta{Title: "x"}); !errors.Is(err, ErrOff) {
 		t.Fatalf("err %v", err)
 	}

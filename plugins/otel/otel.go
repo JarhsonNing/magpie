@@ -20,7 +20,7 @@ func init() {
 		ID: "otel", API: "^1", Requires: []string{"window", "settings", "gateway"},
 		Name: "Observability", Sub: "Send each request's traces and metrics to an OpenTelemetry collector, such as Langfuse",
 		One: "Sending to a collector", Many: "Sending to a collector",
-		// on while settings.json or MAGPIE_OTEL_ENABLED says to send: off,
+		// on while settings.json or BITTUNNEL_OTEL_ENABLED says to send: off,
 		// nothing would
 		InUse: func() (int, error) {
 			if _, err := settings.LoadChecked(); err != nil {

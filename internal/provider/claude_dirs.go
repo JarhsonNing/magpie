@@ -58,14 +58,14 @@ func claudeDirService(dir string) string {
 var errClaudeKeychainUnread = errors.New("the keychain holding this Claude account's sign-in couldn't be read (out of reach from this session, or locked); nothing was changed")
 
 // errClaudeKeychainLeft is errClaudeKeychainUnread for a keychain left
-// alone on purpose (MAGPIE_NO_KEYCHAIN): unknown the same way, said as
+// alone on purpose (BITTUNNEL_NO_KEYCHAIN): unknown the same way, said as
 // what it is.
 var errClaudeKeychainLeft error = claudeKeychainLeft{}
 
 type claudeKeychainLeft struct{}
 
 func (claudeKeychainLeft) Error() string {
-	return "this Claude sign-in may be in the keychain, which magpie leaves alone while MAGPIE_NO_KEYCHAIN is set; nothing was changed"
+	return "this Claude sign-in may be in the keychain, which magpie leaves alone while BITTUNNEL_NO_KEYCHAIN is set; nothing was changed"
 }
 
 func (claudeKeychainLeft) Is(target error) bool {
@@ -101,7 +101,7 @@ func readClaudeDirErr(dir string) (claudeCredentials, bool, error) {
 			// Code reads no file beside it
 			return c, ok, nil
 		} else if errors.Is(err, errKeychainOff) {
-			// the keychain left alone (MAGPIE_NO_KEYCHAIN): a sign-in in
+			// the keychain left alone (BITTUNNEL_NO_KEYCHAIN): a sign-in in
 			// the file is the one there is, and none is unknown, as
 			// Claude Code may keep it in the item unread
 			b, _ := readAccountFile(filepath.Join(dir, ".credentials.json"))
@@ -436,7 +436,7 @@ var claudeTrustMu sync.Mutex
 // Claude Code may work in a folder (magpie's own, or a caller's), which
 // keys names as Claude Code keys its projects (2.1.316: the folder's
 // path, on Windows with forward slashes,
-// "C:/Users/<me>/AppData/Local/Temp/magpie-claude-work"), as Claude Code
+// "C:/Users/<me>/AppData/Local/Temp/bittunnel-claude-work"), as Claude Code
 // itself records it once the trust question is answered yes. On mydosu's Windows (#4830) a saved account's directory had no
 // such entry, and every /usage read of that account waited out its time
 // on the question.

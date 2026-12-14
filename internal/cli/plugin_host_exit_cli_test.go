@@ -28,7 +28,7 @@ import (
 func TestOneShotCommandsStartNoPluginHost(t *testing.T) {
 	bun := testenv.Bun(t)
 	cliHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -78,7 +78,7 @@ func TestOneShotCommandsStartNoPluginHost(t *testing.T) {
 func TestPluginListAsksNoSignIn(t *testing.T) {
 	bun := testenv.Bun(t)
 	cliHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	asked := filepath.Join(t.TempDir(), "models.log")
 	t.Setenv("FAKE_MODELS_LOG", asked)
 	t.Cleanup(plugin.Settle)
@@ -166,7 +166,7 @@ func readString(path string) string {
 func TestExitEndsPluginHosts(t *testing.T) {
 	bun := testenv.Bun(t)
 	cliHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

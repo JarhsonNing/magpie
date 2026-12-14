@@ -182,7 +182,7 @@ func splitArgs(s string) []string {
 
 // webView2TryEnv counts the starts that ended in a WebView2 failure; each
 // relaunch passes it on.
-const webView2TryEnv = "MAGPIE_WV2_TRY"
+const webView2TryEnv = "BITTUNNEL_WV2_TRY"
 
 // webView2Tries is how many starts are made before the failure is shown.
 const webView2Tries = 3

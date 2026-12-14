@@ -27,8 +27,8 @@ import (
 // without it is the user's own, never written over or removed.
 
 // piEnvMark opens the file magpie writes (the mark pi_extension.go's
-// magpie.ts opens with too).
-const piEnvMark = "// magpie: written by magpie"
+// bittunnel.ts opens with too).
+const piEnvMark = "// bittunnel: written by bittunnel"
 
 // piEnvLine holds the variables, one JSON object on one line.
 const piEnvLine = "const MAGPIE_ENV = "

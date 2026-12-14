@@ -72,7 +72,7 @@ func heapInUse() uint64 {
 // ran. What stands after is the disk's, as it was, stale, with why.
 func TestTaggedLetGoPastItsTime(t *testing.T) {
 	taggedSettled(t)
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "")
 	was := taggedDropAfter
 	taggedDropAfter = 0
 	t.Cleanup(func() { taggedDropAfter = was })

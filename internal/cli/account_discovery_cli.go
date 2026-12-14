@@ -29,7 +29,7 @@ func accountsDiscoveryCmd(args []string) error {
 	case settings.Shared().NoAccountDiscovery:
 		fmt.Println("account discovery is off: magpie reads none of your agents' sign-ins and serves no subscription; API-key providers work as before")
 	default:
-		fmt.Println("account discovery is off for this run: MAGPIE_NO_ACCOUNTS is set (saved: on)")
+		fmt.Println("account discovery is off for this run: BITTUNNEL_NO_ACCOUNTS is set (saved: on)")
 	}
 	return nil
 }

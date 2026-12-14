@@ -107,7 +107,7 @@ func (s bunState) usable(v string) bool {
 // BunInUse is the version of the Bun plugins run on (or will, once it is
 // downloaded): the newest magpie took, else BunVersion.
 func BunInUse() string {
-	if b := os.Getenv("MAGPIE_BUN"); b != "" {
+	if b := os.Getenv("BITTUNNEL_BUN"); b != "" {
 		bunMu.Lock()
 		defer bunMu.Unlock()
 		if _, ok := envBunVersion[b]; !ok {
@@ -128,7 +128,7 @@ func inUseLocked() string {
 	return BunVersion
 }
 
-// envBunVersion is what each $MAGPIE_BUN said it is, asked once.
+// envBunVersion is what each $BITTUNNEL_BUN said it is, asked once.
 var envBunVersion = map[string]string{}
 
 var bunVersionRe = lazyre.New(`^\d+\.\d+\.\d+$`)
@@ -197,7 +197,7 @@ var tryBun = func(ctx context.Context, exe, v string) error {
 // requests (pluginsInUse). It says the version taken,
 // "" when none was.
 func CheckBun(ctx context.Context) (string, error) {
-	if os.Getenv("MAGPIE_BUN") != "" {
+	if os.Getenv("BITTUNNEL_BUN") != "" {
 		return "", nil
 	}
 	latest, published, err := bunLatest(ctx)

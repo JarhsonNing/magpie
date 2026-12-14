@@ -106,7 +106,7 @@ func TestAstronPointsLeaveFreeModels(t *testing.T) {
 func creditLeavesFreeModels(t *testing.T, refusal string) {
 	bun := testenv.Bun(t)
 	fresh(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_DEEPSEEK", "1")
 	t.Cleanup(plugin.Settle)
 	old := allowances

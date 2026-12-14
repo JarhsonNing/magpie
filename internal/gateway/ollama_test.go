@@ -181,9 +181,9 @@ func TestOllamaRoutesHoldAKey(t *testing.T) {
 // agent on this computer, and a keyed call, are answered.
 func TestOllamaRoutesGuarded(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
+	t.Setenv("BITTUNNEL_PUBLIC_URL", "")
+	t.Setenv("BITTUNNEL_TRUST_PROXY", "")
 	ollamaPlan(t, ollamaUpstream(t, nil).URL+"/v1")
 	srv := lanGuard(New().Handler())
 	routes := []struct{ method, path, body string }{

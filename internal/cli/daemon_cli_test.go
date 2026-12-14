@@ -96,7 +96,7 @@ func TestParseDaemon(t *testing.T) {
 }
 
 // The page's key stays what it was across installs, so a browser stays
-// signed in: MAGPIE_WEB_KEY when the shell has one, else the service's
+// signed in: BITTUNNEL_WEB_KEY when the shell has one, else the service's
 // own, else a new one; installed again with nothing said, the service
 // keeps its page and key; turned off, neither is kept.
 func TestWebOptions(t *testing.T) {
@@ -122,7 +122,7 @@ func TestWebOptions(t *testing.T) {
 		t.Errorf("off: %+v %v", o, err)
 	}
 	if _, err := webOptions(on, "", "", "short"); err == nil {
-		t.Error("a MAGPIE_WEB_KEY too short to stand between the network and the keys was taken")
+		t.Error("a BITTUNNEL_WEB_KEY too short to stand between the network and the keys was taken")
 	}
 }
 
@@ -139,13 +139,13 @@ func TestDaemonStatusPrintsPage(t *testing.T) {
 		testenv.Program(t, filepath.Join(dir, name), "#!/bin/sh\nexit 0\n")
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:1") // no gateway answers
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:1") // no gateway answers
 	const key = "0123456789abcdef0123456789abcdef"
 	file := filepath.Join(home, ".config", "systemd", "user", "magpie.service")
-	text := "ExecStart=\"/usr/bin/magpie\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"MAGPIE_WEB_KEY=" + key + "\"\n"
+	text := "ExecStart=\"/usr/bin/magpie\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"BITTUNNEL_WEB_KEY=" + key + "\"\n"
 	if runtime.GOOS == "darwin" {
 		file = filepath.Join(home, "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
-		text = "<array><string>/usr/bin/magpie</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>\n"
+		text = "<array><string>/usr/bin/magpie</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>BITTUNNEL_WEB_KEY</key><string>" + key + "</string>\n"
 	}
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {

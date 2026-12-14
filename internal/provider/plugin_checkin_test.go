@@ -22,7 +22,7 @@ func pluginCheckinSandbox(t *testing.T, keys ...string) string {
 	t.Helper()
 	bun := testenv.Bun(t)
 	home := claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	presses := filepath.Join(home, "presses")
 	t.Setenv("FAKE_CHECKIN", presses)
 	t.Cleanup(plugin.Settle)
@@ -182,7 +182,7 @@ func TestPluginCheckinRunsAsTheBuiltinsDo(t *testing.T) {
 func TestPluginCheckinTakesOverTheVendors(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Setenv("FAKE_ID", "qoder")
 	t.Cleanup(plugin.Settle)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

@@ -21,7 +21,7 @@ import (
 // OpenCode finds magpie's models itself (chawyehsu on X, after
 // yuhp/opencode-models-discovery): opencode.json keeps magpie's provider
 // without a list of its models, and a plugin magpie writes beside it,
-// plugins/magpie-models.js in OpenCode's config folder, fills the list
+// plugins/bittunnel-models.js in OpenCode's config folder, fills the list
 // from the gateway's /v1/models?format=opencode (opencode2 for OpenCode 2)
 // each time OpenCode starts. So OpenCode follows magpie's models without a
 // sync, and a model the user puts under magpie's provider in the file is
@@ -50,12 +50,12 @@ var openCodePluginSource string
 
 // openCodePluginMark opens the plugin magpie writes; a file at its path
 // without it is the user's own, never written over or removed.
-const openCodePluginMark = "// magpie: written by magpie"
+const openCodePluginMark = "// bittunnel: written by bittunnel"
 
 // openCodePluginPath is magpie's plugin beside the OpenCode config at
 // path.
 func openCodePluginPath(path string) string {
-	return filepath.Join(filepath.Dir(path), "plugins", "magpie-models.js")
+	return filepath.Join(filepath.Dir(path), "plugins", "bittunnel-models.js")
 }
 
 // openCodeVersionAt is the version of the OpenCode at a place, "" when not

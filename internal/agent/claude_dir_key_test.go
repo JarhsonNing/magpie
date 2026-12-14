@@ -145,7 +145,7 @@ func TestClaudeFolderRowKeepsTheUsersKey(t *testing.T) {
 // magpie's, not as the user's own (keyOurs), and turned off, the folder
 // gets its own endpoint and key back alone.
 func TestClaudeFolderAtAnOlderGatewayAddress(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("BITTUNNEL_ADDR", "")
 	for _, off := range []string{"disconnect", "default"} {
 		home, work := claudeWorkRow(t)
 		path := filepath.Join(home, ".claude-work", "settings.json")

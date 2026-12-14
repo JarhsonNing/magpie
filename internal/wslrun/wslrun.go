@@ -539,7 +539,7 @@ func (t Tool) Probe(ctx context.Context, args ...string) *exec.Cmd {
 
 // runVar marks the processes of a run in the distro, which they and what
 // they start have in their environment.
-const runVar = "MAGPIE_WSL_RUN"
+const runVar = "BITTUNNEL_WSL_RUN"
 
 func (t Tool) cancelable(cmd *exec.Cmd) *exec.Cmd {
 	mark := cmd.Args[len(cmd.Args)-1]

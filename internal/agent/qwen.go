@@ -102,10 +102,10 @@ const (
 	// qwenEnvKey names the variable magpie's provider entries take their
 	// key from: qwen-specific so a shell or ~/.qwen/.env value of the
 	// name is unlikely to shadow the settings' (their priority over it is
-	// why "MAGPIE_API_KEY" is not used), and set in the settings' env
+	// why "BITTUNNEL_API_KEY" is not used), and set in the settings' env
 	// object while magpie is wired in, which names one of magpie's
 	// entries wherever it appears.
-	qwenEnvKey = "MAGPIE_QWEN_API_KEY"
+	qwenEnvKey = "BITTUNNEL_QWEN_API_KEY"
 )
 
 // qwenCLIVersion is what this machine's qwen CLI says its version is, ""
@@ -658,7 +658,7 @@ func qwenIn(at place) *Agent {
 		return name
 	}
 
-	// setEnvKey writes env.MAGPIE_API_KEY as the gateway's key; with=false
+	// setEnvKey writes env.BITTUNNEL_API_KEY as the gateway's key; with=false
 	// puts back what was stashed, or takes the key out where it still is
 	// magpie's. A value of the user's own under that name is stashed before
 	// it is replaced and never removed: magpie only removes what it wrote.

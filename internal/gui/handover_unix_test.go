@@ -57,8 +57,8 @@ func handoverSandbox(t *testing.T, up string) *gateway.Server {
 	if err := provider.Save(provider.Provider{ID: "plan", Name: "Plan", Key: "upstream", Chat: up + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
-	t.Setenv("MAGPIE_NO_HANDOVER", "")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:0")
+	t.Setenv("BITTUNNEL_NO_HANDOVER", "")
 	oldExe, oldHello, oldAck := startExe, helloWait, ackWait
 	oldStart, oldRelaunch := startBeside, relaunchBinary
 	exe, err := update.Executable()
@@ -91,7 +91,7 @@ func handoverSandbox(t *testing.T, up string) *gateway.Server {
 		t.Fatal("the gateway wasn't served")
 	}
 	eventually(t, "the gateway never listened", func() bool { return gw.Addr() != "" })
-	t.Setenv("MAGPIE_ADDR", gw.Addr()) // as the new one finds it in settings
+	t.Setenv("BITTUNNEL_ADDR", gw.Addr()) // as the new one finds it in settings
 	return gw
 }
 

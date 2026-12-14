@@ -12,7 +12,7 @@ import (
 // PATH — should start this magpie by, when the running file is not that
 // path; "" when it is.
 //
-// A package's wrapper names itself in MAGPIE_EXECUTABLE: a Nix or Guix
+// A package's wrapper names itself in BITTUNNEL_EXECUTABLE: a Nix or Guix
 // wrapper sets up GTK's environment and runs the real binary, so
 // os.Executable is a file that can't start magpie by itself (#1747,
 // HoronLee's file chooser aborting with "No GSettings schemas"). A path in
@@ -24,7 +24,7 @@ func Launcher() string {
 	if err != nil {
 		return ""
 	}
-	return launcher(exe, os.Getenv("MAGPIE_EXECUTABLE"), launcherCandidates(), stores)
+	return launcher(exe, os.Getenv("BITTUNNEL_EXECUTABLE"), launcherCandidates(), stores)
 }
 
 // stores are the package stores whose paths change with every upgrade.
@@ -95,7 +95,7 @@ func launcherCandidates() []string {
 
 	var out []string
 	if runtime.GOOS == "darwin" {
-		const prog = "magpie.app/Contents/MacOS/magpie"
+		const prog = "BitTunnel.app/Contents/MacOS/bittunnel"
 		for _, r := range roots {
 			out = append(out, filepath.Join(r, "Applications", prog))
 		}
@@ -106,11 +106,11 @@ func launcherCandidates() []string {
 	}
 	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
 		if filepath.IsAbs(d) {
-			out = append(out, filepath.Join(d, "magpie"))
+			out = append(out, filepath.Join(d, "bittunnel"))
 		}
 	}
 	for _, r := range roots {
-		out = append(out, filepath.Join(r, "bin", "magpie"))
+		out = append(out, filepath.Join(r, "bin", "bittunnel"))
 	}
 	return out
 }

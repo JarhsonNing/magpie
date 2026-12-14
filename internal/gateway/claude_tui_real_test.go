@@ -158,7 +158,7 @@ func realTurn(t *testing.T, real, helper string, sideBySide bool) {
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", h.s.subscription.mcpCall)
 	back := httptest.NewServer(mux)
 	t.Cleanup(back.Close)
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(back.URL, "http://"))
+	t.Setenv("BITTUNNEL_ADDR", strings.TrimPrefix(back.URL, "http://"))
 
 	// Claude Code, as the bridge starts it, sent to the stand-in: the
 	// bridge clears ANTHROPIC_BASE_URL and the key from what it hands down

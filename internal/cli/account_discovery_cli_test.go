@@ -36,7 +36,7 @@ func discoveryOut(t *testing.T, args ...string) string {
 // back, and with no argument it says which is in effect; it leaves every
 // other setting as it was.
 func TestAccountsDiscoveryCmd(t *testing.T) {
-	t.Setenv("MAGPIE_NO_ACCOUNTS", "")
+	t.Setenv("BITTUNNEL_NO_ACCOUNTS", "")
 	if err := settings.Save(settings.Settings{Currency: "cny"}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,8 +53,8 @@ func TestAccountsDiscoveryCmd(t *testing.T) {
 	if settings.Load().NoAccountDiscovery {
 		t.Error("on left it off")
 	}
-	t.Setenv("MAGPIE_NO_ACCOUNTS", "1")
-	if out := discoveryOut(t); !strings.Contains(out, "MAGPIE_NO_ACCOUNTS") {
+	t.Setenv("BITTUNNEL_NO_ACCOUNTS", "1")
+	if out := discoveryOut(t); !strings.Contains(out, "BITTUNNEL_NO_ACCOUNTS") {
 		t.Errorf("under the variable: %q", out)
 	}
 	if err := run([]string{"accounts", "discovery", "maybe"}); err == nil {

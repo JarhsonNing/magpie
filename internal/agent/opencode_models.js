@@ -1,16 +1,16 @@
-// magpie: written by magpie; it is rewritten as magpie's models change and removed with magpie's provider
+// bittunnel: written by bittunnel; it is rewritten as bittunnel's models change and removed with bittunnel's provider
 //
-// Fills the models of magpie's provider from magpie itself as OpenCode
+// Fills the models of bittunnel's provider from bittunnel itself as OpenCode
 // starts: OpenCode 1 through its config hook, OpenCode 2 through a model
-// transform. A model in opencode.json under magpie's provider is the
-// user's: its fields win over magpie's, and one magpie doesn't list stays.
-// With magpie not answering, the list magpie had when it wrote this file.
+// transform. A model in opencode.json under bittunnel's provider is the
+// user's: its fields win over bittunnel's, and one bittunnel doesn't list stays.
+// With bittunnel not answering, the list bittunnel had when it wrote this file.
 const M = __MAGPIE__
-const ID = "magpie"
+const ID = "bittunnel"
 
 // the app that started this OpenCode, where the config is OpenChamber's
 // too: OpenChamber runs its own with OPENCODE_CLIENT=openchamber, and is
-// listed the models picked for it in magpie
+// listed the models picked for it in bittunnel
 const CLIENT = M.shared ? globalThis.process?.env?.OPENCODE_CLIENT || "opencode" : ""
 const FALLBACK = CLIENT === "openchamber" && M.chamber ? M.chamber : M
 
@@ -24,11 +24,11 @@ const merge = (base, over) => {
   return out
 }
 
-// magpie's models as [{id, entry}] in its order, null when it can't say
+// bittunnel's models as [{id, entry}] in its order, null when it can't say
 const fetchList = async (baseURL, apiKey, format) => {
   if (typeof baseURL !== "string" || !baseURL) return null
   try {
-    // the variants of the protocol magpie's provider is on
+    // the variants of the protocol bittunnel's provider is on
     const api = M.api ? "&api=" + encodeURIComponent(M.api) : ""
     const client = CLIENT ? "&client=" + encodeURIComponent(CLIENT) : ""
     const res = await fetch(baseURL.replace(/\/+$/, "") + "/models?format=" + format + api + client, {
@@ -44,7 +44,7 @@ const fetchList = async (baseURL, apiKey, format) => {
 }
 
 export default {
-  id: "magpie.models",
+  id: "bittunnel.models",
 
   // OpenCode 1: the config hook runs before OpenCode reads its providers
   server: async () => ({

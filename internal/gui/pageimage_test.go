@@ -274,7 +274,7 @@ func TestClipImageCommand(t *testing.T) {
 		t.Errorf("darwin: %s %q %v", name, args, err)
 	}
 	name, args, extra, err := clipImageCommand("windows", getenv, look, file)
-	if err != nil || name != "powershell.exe" || !strings.Contains(strings.Join(args, " "), "-STA") || len(extra) != 1 || extra[0] != "MAGPIE_CLIP_PNG="+file || strings.Contains(strings.Join(args, " "), file) {
+	if err != nil || name != "powershell.exe" || !strings.Contains(strings.Join(args, " "), "-STA") || len(extra) != 1 || extra[0] != "BITTUNNEL_CLIP_PNG="+file || strings.Contains(strings.Join(args, " "), file) {
 		t.Errorf("windows: %s %q %q %v", name, args, extra, err)
 	}
 	if _, _, _, err := clipImageCommand("linux", getenv, look, file); !errors.Is(err, errNoImageClipboard) {

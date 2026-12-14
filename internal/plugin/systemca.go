@@ -35,7 +35,7 @@ import (
 // environment sets already, 0 too, is the user's and is left as it is.
 //
 // NODE_EXTRA_CA_CERTS adds a file of the system's roots as magpie reads
-// them, as before: an older Bun the user points MAGPIE_BUN at has no
+// them, as before: an older Bun the user points BITTUNNEL_BUN at has no
 // NODE_USE_SYSTEM_CA. One the environment sets already is the user's and
 // is left as it is; Bun takes it beside the system's store. dir is where
 // Bun runs.

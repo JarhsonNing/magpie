@@ -86,7 +86,7 @@ func TestPartnersFromTheFeed(t *testing.T) {
 		{"id":"regioned","name":"Regioned","regions":[{"id":"cn","name":"China","chat":"https://cn.regioned.example/v1","website":"https://usemagpie.ai/go/regioned/site/cn","siteHost":"cn.regioned.example"}]},
 		{"id":"acme","name":"Acme twice","chat":"https://twice.example/v1"}
 	]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 
 	if got := Partners(); len(got) != 0 {
 		t.Fatalf("listed before any list was fetched: %v", partnerIDs(got))
@@ -181,7 +181,7 @@ func TestPartnersFetchedLastIsHeld(t *testing.T) {
 	// fails before the release below doesn't leave it held (#1808)
 	let := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(let)
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 
 	Partners()
 	for deadline := time.Now().Add(5 * time.Second); asked.Load() == 0; {
@@ -222,7 +222,7 @@ func TestPartnersFetchedOnStart(t *testing.T) {
 	}
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 
 	Partners()
 	// the fetch it started has ended once a fetch can be claimed
@@ -233,7 +233,7 @@ func TestPartnersFetchedOnStart(t *testing.T) {
 	}
 }
 
-// MAGPIE_PARTNERS=off lists none and asks nobody, whatever was kept.
+// BITTUNNEL_PARTNERS=off lists none and asks nobody, whatever was kept.
 func TestPartnersOff(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	resetPartners()
@@ -244,12 +244,12 @@ func TestPartnersOff(t *testing.T) {
 		_, _ = rw.Write([]byte(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"}]}`))
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 	fetchPartnersNow()
 	if _, err := os.Stat(partnerCacheFile()); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_PARTNERS", "off")
+	t.Setenv("BITTUNNEL_PARTNERS", "off")
 	resetPartners()
 	if got := Partners(); len(got) != 0 || Preset("acme") != nil {
 		t.Fatalf("off listed %s", partnerIDs(got))
@@ -285,7 +285,7 @@ func TestPartnersDoesNotWait(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	})
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 	// The site is held until the test ends, so Partners coming back at all is
 	// Partners not waiting for it (#1617). The deadline only turns a wait
 	// into a FAIL, and is short of the fetch's own 20s.
@@ -319,7 +319,7 @@ func TestPartnersNow(t *testing.T) {
 	t.Cleanup(resetPartners)
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	if ids := partnerIDs(PartnersNow(5 * time.Second)); ids != "acme" {
 		t.Fatalf("PartnersNow = %q, want acme", ids)
 	}
@@ -340,7 +340,7 @@ func TestPartnersNow(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	})
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 	// the list kept is due again
 	partnerMu.Lock()
 	loadPartners()
@@ -381,7 +381,7 @@ func TestNoticePartners(t *testing.T) {
 	t.Cleanup(resetPartners)
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme","chat":"https://a.example/v1"},{"id":"beta","name":"Beta","chat":"https://b.example/v1"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	fetchPartnersNow()
 	if PartnerNoticed("acme") || PartnerNoticed("beta") {
 		t.Fatal("noticed before shown")
@@ -417,7 +417,7 @@ func TestPartnersKeptFreshUnasked(t *testing.T) {
 		_, _ = rw.Write([]byte(body.Load().(string)))
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -468,7 +468,7 @@ func TestPartnerLogoOutlivesAProvidersSave(t *testing.T) {
 	}
 	var body atomic.Value
 	body.Store(`{"partners":[{"id":"acme","name":"Acme AI","chat":"https://api.acme.example/v1","iconUrl":"https://acme.example/logo.png"}]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	fetchPartnersNow()
 	got := Partners()
 	if len(got) != 1 || !strings.HasPrefix(got[0].Icon, iconPrefix) {
@@ -537,7 +537,7 @@ func TestPartnersKeepTheirLastTry(t *testing.T) {
 	// runs before srv.Close, which waits for a held fetch (#1808)
 	let := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(let)
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 
 	// what the file says, read as written, not through partnerCache
 	type kept struct {
@@ -625,7 +625,7 @@ func TestPartnersUnparsedFileKeptAside(t *testing.T) {
 		http.Error(rw, "down", http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_PARTNERS", srv.URL)
+	t.Setenv("BITTUNNEL_PARTNERS", srv.URL)
 	fetchPartnersNow()
 
 	aside, _ := filepath.Glob(partnerCacheFile() + ".bad-*")
@@ -655,7 +655,7 @@ func TestPluginPartners(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("DO_NOT_TRACK", "")
-	t.Setenv("MAGPIE_NO_STATS", "")
+	t.Setenv("BITTUNNEL_NO_STATS", "")
 	resetPartners()
 	t.Cleanup(resetPartners)
 	entries := []string{
@@ -677,7 +677,7 @@ func TestPluginPartners(t *testing.T) {
 	}
 	var body atomic.Value
 	body.Store(`{"partners":[` + strings.Join(entries, ",") + `]}`)
-	t.Setenv("MAGPIE_PARTNERS", partnerFeedServer(t, &body).URL)
+	t.Setenv("BITTUNNEL_PARTNERS", partnerFeedServer(t, &body).URL)
 	fetchPartnersNow()
 
 	pv, pl := Partners(), PluginPartners()

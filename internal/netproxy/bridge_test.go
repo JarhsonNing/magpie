@@ -207,9 +207,9 @@ func TestBridgeNeverCarriesToItself(t *testing.T) {
 }
 
 // Bun itself, the plugin host's runtime, fetches through the bridge: run
-// when a bun is at hand ($MAGPIE_BUN or on PATH).
+// when a bun is at hand ($BITTUNNEL_BUN or on PATH).
 func TestBunThroughBridge(t *testing.T) {
-	bun := os.Getenv("MAGPIE_BUN")
+	bun := os.Getenv("BITTUNNEL_BUN")
 	if bun == "" {
 		bun, _ = exec.LookPath("bun")
 	}

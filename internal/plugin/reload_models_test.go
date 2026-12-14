@@ -24,7 +24,7 @@ func reloadSandbox(t *testing.T) *reloadHost {
 	storeSandbox(t)
 	// a Bun is at hand, as Cached's check needs to start a listing: the
 	// replaced ask never runs it
-	t.Setenv("MAGPIE_BUN", "bun-not-really")
+	t.Setenv("BITTUNNEL_BUN", "bun-not-really")
 	writeList(t, `{"plugins":[{"spec":"dumate-auth"}]}`)
 	h := &reloadHost{asked: make(chan struct{}, 8), answer: make(chan func(uint64) error)}
 	quit := make(chan struct{})

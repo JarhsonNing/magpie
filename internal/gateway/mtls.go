@@ -92,7 +92,7 @@ func NeedsClientCert(r *http.Request) string {
 	why := "magpie asks other computers for a client certificate it issued (Settings → Network and sharing → Require a client certificate), and this request came without a good one"
 	switch {
 	case r.TLS == nil && proxied(r):
-		why += ": it came through a proxy or tunnel, which can't pass a certificate on; reach magpie directly over https://, or have the proxy check client certificates itself and set MAGPIE_TRUST_PROXY=1"
+		why += ": it came through a proxy or tunnel, which can't pass a certificate on; reach magpie directly over https://, or have the proxy check client certificates itself and set BITTUNNEL_TRUST_PROXY=1"
 	case r.TLS == nil:
 		why += ": it came over plain HTTP; call magpie at https://"
 	case len(r.TLS.PeerCertificates) > 0:

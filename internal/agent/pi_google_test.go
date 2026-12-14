@@ -15,7 +15,7 @@ import (
 // send Gemini requests to the gateway, with its key rather than the plugin's.
 func TestPiGooglePluginModels(t *testing.T) {
 	home := syncHome(t)
-	t.Setenv("MAGPIE_BUN", "")
+	t.Setenv("BITTUNNEL_BUN", "")
 	const spec = "google-plugin-test"
 	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), `{"plugins":[{"spec":"`+spec+`"}]}`)
 	writeFile(t, filepath.Join(settings.Dir(), "plugin-auth.json"), `{"google-plugin":{"type":"api","key":"plugin-secret"}}`)
@@ -23,7 +23,7 @@ func TestPiGooglePluginModels(t *testing.T) {
 		Models: []plugin.Model{{ID: "gemini-3-flash", Name: "Gemini 3 Flash", NPM: "@ai-sdk/google"}}}})
 	t.Cleanup(plugin.Settle)
 	const gw = "http://127.0.0.1:17325"
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:17325")
+	t.Setenv("BITTUNNEL_ADDR", "127.0.0.1:17325")
 	for _, a := range []*Agent{pi(home), omo(home), primeAgent(home), stepcode(home)} {
 		t.Run(a.ID, func(t *testing.T) {
 			if err := a.Field("model").Set("magpie/google-plugin/gemini-3-flash"); err != nil {

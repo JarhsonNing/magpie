@@ -8,6 +8,7 @@
 // part over the groups (routingSavedHero) when it draws them, after
 // every script ran.
 (() => {
+  if (document.documentElement.classList.contains("bt-embedded")) return;
   const PERIODS = [["7d", "Past 7 days"], ["30d", "Past 30 days"], ["all", "All time"]];
   // what Share's picture says in words, the period said in each
   const SHARE = {

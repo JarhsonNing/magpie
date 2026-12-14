@@ -28,9 +28,9 @@ type Note struct {
 }
 
 // NotesFeed is where the notes of past releases are listed: beside the
-// update feed, on magpie's site. MAGPIE_NOTES_FEED points it elsewhere.
+// update feed, on magpie's site. BITTUNNEL_NOTES_FEED points it elsewhere.
 func NotesFeed() string {
-	if f := os.Getenv("MAGPIE_NOTES_FEED"); f != "" {
+	if f := os.Getenv("BITTUNNEL_NOTES_FEED"); f != "" {
 		return f
 	}
 	return notesFeed
@@ -89,13 +89,13 @@ func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, er
 // GitHub's (githubNotes) when the site's fails on Automatic; on Settings'
 // GitHub only, GitHub's, and the site isn't asked.
 func askNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
-	if os.Getenv("MAGPIE_NOTES_FEED") == "" && Source() == settings.UpdateSourceGitHub {
+	if os.Getenv("BITTUNNEL_NOTES_FEED") == "" && Source() == settings.UpdateSourceGitHub {
 		return githubNotes(ctx, q, lang)
 	}
 	notes, err := siteNotes(ctx, q, lang)
 	// Automatic: the site's notes failing goes on to GitHub's release
 	// list, as the release itself does (fallsBack, #8225)
-	if err != nil && os.Getenv("MAGPIE_NOTES_FEED") == "" && fallsBack(ctx) {
+	if err != nil && os.Getenv("BITTUNNEL_NOTES_FEED") == "" && fallsBack(ctx) {
 		gh, gerr := githubNotes(ctx, q, lang)
 		if gerr != nil {
 			return nil, fmt.Errorf("%w; %w", err, gerr)

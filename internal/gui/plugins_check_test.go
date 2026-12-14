@@ -22,7 +22,7 @@ func TestPluginsCheckRoute(t *testing.T) {
 	t.Setenv("USERPROFILE", dir)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	mux := http.NewServeMux()
 	pluginRoutes(mux, nil)
 	rec := httptest.NewRecorder()
@@ -55,7 +55,7 @@ func TestPluginsCheckOneRoute(t *testing.T) {
 	t.Setenv("USERPROFILE", dir)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_PLUGIN_MARKET", "off")
+	t.Setenv("BITTUNNEL_PLUGIN_MARKET", "off")
 	folder := filepath.Join(dir, "my-plugin")
 	const git = "github:me/opencode-x-auth"
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {

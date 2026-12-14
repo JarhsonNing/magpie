@@ -53,7 +53,7 @@ func TestUninstallScriptLeavesExeToIt(t *testing.T) {
 	if err != nil || !strings.Contains(out, "/tmp/tmp.x/magpie-cli-linux-amd64") {
 		t.Fatalf("by hand: err %v, out %q", err, out)
 	}
-	t.Setenv("MAGPIE_UNINSTALL_SCRIPT", "1")
+	t.Setenv("BITTUNNEL_UNINSTALL_SCRIPT", "1")
 	out, err = stdoutOf(t, func() error { return uninstallCmd([]string{"--yes", "--keep-data"}) })
 	if err != nil || strings.Contains(out, "magpie-cli-linux-amd64") || strings.Contains(out, "magpie is uninstalled") {
 		t.Fatalf("under the script: err %v, out %q", err, out)

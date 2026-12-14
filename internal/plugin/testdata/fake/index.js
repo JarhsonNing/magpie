@@ -350,12 +350,12 @@ export const FakePlugin = async ({ client, magpie }) => ({
           })
         }
         // $FAKE_PIN_OFF ("<provider>/<model>"): the plugin sends the request
-        // on through magpie's gateway at $MAGPIE_ADDR, pinned to that
+        // on through magpie's gateway at $BITTUNNEL_ADDR, pinned to that
         // provider's account or key turned off, as a plugin testing an
         // account before it is turned on does (tmr11235 on X)
         if (process.env.FAKE_PIN_OFF) {
           const [pid] = process.env.FAKE_PIN_OFF.split("/")
-          const base = "http://" + process.env.MAGPIE_ADDR
+          const base = "http://" + process.env.BITTUNNEL_ADDR
           const { data } = await (await fetch(base + "/v1/magpie/accounts?provider=" + pid)).json()
           const off = data.find((a) => !a.on)
           if (!off) return new Response(JSON.stringify({ error: { message: "FakeCo: none of " + pid + " is off" } }), { status: 404, headers: { "content-type": "application/json" } })

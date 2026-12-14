@@ -48,11 +48,11 @@ func TestAutoEffortKeepsTheCache(t *testing.T) {
 }
 
 // Where an effort change goes as a configuration_update (Responses on a
-// GPT-6 model through a ChatGPT account, MAGPIE_EFFORT_UPDATES=on), the
+// GPT-6 model through a ChatGPT account, BITTUNNEL_EFFORT_UPDATES=on), the
 // easier pick isn't held back: the update carries it and the top-level
 // effort, and the cache with it, stays the thread's first.
 func TestAutoEffortGoesAsUpdate(t *testing.T) {
-	t.Setenv("MAGPIE_EFFORT_UPDATES", "on")
+	t.Setenv("BITTUNNEL_EFFORT_UPDATES", "on")
 	f := &fake{t: t, ctype: "none", reply: effortReply}
 	effortCodexAccount(t, f)
 	j := &jevUp{choice: noIntent, sure: 0.9}

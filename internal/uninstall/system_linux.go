@@ -22,10 +22,10 @@ func dataHome() string {
 // unregisterScheme takes out the desktop entry the app made for magpie://
 // links while it runs exe, or an exe that is gone, and its icon with it.
 func unregisterScheme(exe string) error {
-	_, err := removeEntry("magpie-ccswitch.desktop", exe)
-	gone, err2 := removeEntry("magpie.desktop", exe)
+	_, err := removeEntry("bittunnel-ccswitch.desktop", exe)
+	gone, err2 := removeEntry("bittunnel.desktop", exe)
 	if gone {
-		_ = os.Remove(filepath.Join(dataHome(), "icons", "hicolor", "256x256", "apps", "magpie.png"))
+		_ = os.Remove(filepath.Join(dataHome(), "icons", "hicolor", "256x256", "apps", "bittunnel.png"))
 	}
 	return errors.Join(err, err2)
 }
@@ -43,7 +43,7 @@ func removeEntry(name, exe string) (bool, error) {
 			run = strings.TrimSuffix(run, " %u")
 			if run != exe {
 				if _, err := os.Stat(run); err == nil {
-					return false, nil // another magpie's
+					return false, nil // another bittunnel's
 				}
 			}
 		}
@@ -57,5 +57,5 @@ func webData() []string {
 	if appdir.Portable() != "" {
 		return nil
 	}
-	return []string{filepath.Join(dataHome(), "magpie")}
+	return []string{filepath.Join(dataHome(), "bittunnel")}
 }

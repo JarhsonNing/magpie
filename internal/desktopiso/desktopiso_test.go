@@ -100,12 +100,12 @@ func TestAddStartsDesktopOnTheFolder(t *testing.T) {
 		t.Errorf("registered %v", *registered)
 	}
 	info, _ := os.ReadFile(filepath.Join(p, "Contents", "Info.plist"))
-	for _, want := range []string{"<string>" + BundleID + "</string>", "<string>claude-magpie</string>", "<string>Claude Magpie</string>", "<string>4.4212.0</string>"} {
+	for _, want := range []string{"<string>" + BundleID + "</string>", "<string>claude-bittunnel</string>", "<string>Claude BitTunnel</string>", "<string>4.4212.0</string>"} {
 		if !bytes.Contains(info, []byte(want)) {
 			t.Errorf("Info.plist lacks %s:\n%s", want, info)
 		}
 	}
-	icns, err := os.ReadFile(filepath.Join(p, "Contents", "Resources", "claude-magpie.icns"))
+	icns, err := os.ReadFile(filepath.Join(p, "Contents", "Resources", "claude-bittunnel.icns"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAddStartsDesktopOnTheFolder(t *testing.T) {
 		t.Errorf("badge edge %v, want white", img.At(736, 560))
 	}
 
-	cmd := exec.Command(filepath.Join(p, "Contents", "MacOS", "claude-magpie"), "claude://open")
+	cmd := exec.Command(filepath.Join(p, "Contents", "MacOS", "claude-bittunnel"), "claude://open")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
@@ -232,7 +232,7 @@ func TestScriptClaudeConfigDir(t *testing.T) {
 	}
 }
 
-// A Claude Magpie.app of the user's own is never written over or removed.
+// A Claude BitTunnel.app of the user's own is never written over or removed.
 func TestAddLeavesTheirs(t *testing.T) {
 	noRegister(t)
 	home := t.TempDir()
@@ -332,13 +332,13 @@ func TestAppRunsDesktopFromItsOwnCopy(t *testing.T) {
 	// made again (a setting changed): the copy stays, the script is new
 	marker := filepath.Join(twin, "Contents", "kept")
 	os.WriteFile(marker, nil, 0o644)
-	if _, err := Add(home, claudeApp, dir, filepath.Join(home, ".claude-magpie")); err != nil {
+	if _, err := Add(home, claudeApp, dir, filepath.Join(home, ".claude-bittunnel")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatal("making the app again took the copy away")
 	}
-	if s, _ := os.ReadFile(filepath.Join(p, "Contents", "MacOS", exeName)); !bytes.Contains(s, []byte(".claude-magpie")) {
+	if s, _ := os.ReadFile(filepath.Join(p, "Contents", "MacOS", exeName)); !bytes.Contains(s, []byte(".claude-bittunnel")) {
 		t.Fatal("the script wasn't made again")
 	}
 

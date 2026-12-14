@@ -56,7 +56,7 @@ func TestOpenCodeFindsMagpiesModels(t *testing.T) {
 			reasonCatalog(t)
 			openCodeAt(t, c.version)
 			oc := opencode(home, filepath.Join(home, ".config"))
-			if err := oc.Apply("model", "magpie/think/deep"); err != nil {
+			if err := oc.Apply("model", "bittunnel/think/deep"); err != nil {
 				t.Fatal(err)
 			}
 			raw := readFile(oc.Path)
@@ -112,7 +112,7 @@ func TestOpenCodeBeforePluginsKeepsTheList(t *testing.T) {
 			reasonCatalog(t)
 			openCodeAt(t, "2.3.2")
 			oc := opencode(home, filepath.Join(home, ".config"))
-			if err := oc.Apply("model", "magpie/think/deep"); err != nil {
+			if err := oc.Apply("model", "bittunnel/think/deep"); err != nil {
 				t.Fatal(err)
 			}
 			if pluginOf(oc.Path) == "" {
@@ -155,7 +155,7 @@ func TestOpenCodeListMovesToThePlugin(t *testing.T) {
 			}
 			openCodeAt(t, old)
 			oc := opencode(home, filepath.Join(home, ".config"))
-			if err := oc.Apply("model", "magpie/think/deep"); err != nil {
+			if err := oc.Apply("model", "bittunnel/think/deep"); err != nil {
 				t.Fatal(err)
 			}
 			// the user's own: a provider, a timeout, a variant, a reply
@@ -251,7 +251,7 @@ func TestOpenCodeUsersOwnPluginStays(t *testing.T) {
 	if err := os.WriteFile(path, []byte(own), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := oc.Apply("model", "magpie/think/deep"); err != nil {
+	if err := oc.Apply("model", "bittunnel/think/deep"); err != nil {
 		t.Fatal(err)
 	}
 	if got := pluginOf(oc.Path); got != own {

@@ -19,7 +19,7 @@ import (
 func TestPluginListSaysToolsAndPage(t *testing.T) {
 	bun := testenv.Bun(t)
 	groupsHome(t)
-	t.Setenv("MAGPIE_BUN", bun)
+	t.Setenv("BITTUNNEL_BUN", bun)
 	t.Cleanup(plugin.Settle)
 	dir := t.TempDir()
 	tools, page := filepath.Join(dir, "tools"), filepath.Join(dir, "page")

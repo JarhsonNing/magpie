@@ -1272,7 +1272,7 @@ func start(ctx context.Context) (*host, error) {
 	if crashed {
 		err = whyDied(ctx, bun, err)
 	}
-	if err == nil || !crashed || os.Getenv("MAGPIE_BUN") != "" {
+	if err == nil || !crashed || os.Getenv("BITTUNNEL_BUN") != "" {
 		// a Bun that can't be started at all isn't fallen back from: the
 		// one before is the same build for this system, and setting this
 		// one aside would mark a good version bad (#1877)
@@ -2504,19 +2504,19 @@ func netLine(env []string) string {
 	return strings.Join(parts, " ")
 }
 
-// hostAddr is the gateway's address a host is told, as MAGPIE_ADDR: the
+// hostAddr is the gateway's address a host is told, as BITTUNNEL_ADDR: the
 // variable's own value when magpie runs under one, else Settings' port on
 // loopback. A plugin with a service of its own reaches magpie's gateway
-// there: Magiczerowxy/magpie-chat's chat server asks MAGPIE_ADDR, then
+// there: Magiczerowxy/magpie-chat's chat server asks BITTUNNEL_ADDR, then
 // 3425, so with the port set in Settings (or a portable magpie's) its
 // model list was empty and every message failed, "Unable to connect"
 // (yuesh1_ on X, Magiczerowxy/magpie-chat#1). A gateway listening on
-// every interface (MAGPIE_ADDR=0.0.0.0:…) is reached on loopback, as
+// every interface (BITTUNNEL_ADDR=0.0.0.0:…) is reached on loopback, as
 // gateway.URL does.
 func hostAddr(env []string) string {
 	a := ""
 	for _, e := range env {
-		if k, v, ok := strings.Cut(e, "="); ok && strings.EqualFold(k, "MAGPIE_ADDR") && v != "" {
+		if k, v, ok := strings.Cut(e, "="); ok && strings.EqualFold(k, "BITTUNNEL_ADDR") && v != "" {
 			a = v
 		}
 	}
@@ -2529,7 +2529,7 @@ func hostAddr(env []string) string {
 	return a
 }
 
-// hostEnv is env for the host, MAGPIE_ADDR the gateway's (hostAddr), its
+// hostEnv is env for the host, BITTUNNEL_ADDR the gateway's (hostAddr), its
 // *_PROXY named MAGPIE_*_PROXY: Bun
 // reads *_PROXY once and puts every fetch through them, so a provider set
 // to "direct" couldn't go around them. host.js gives each fetch the proxy
@@ -2541,22 +2541,22 @@ func hostEnv(env []string) []string {
 		k, v, _ := strings.Cut(e, "=")
 		switch strings.ToUpper(k) {
 		case "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY":
-			out = append(out, "MAGPIE_"+k+"="+netproxy.ForBun(v))
+			out = append(out, "BITTUNNEL_"+k+"="+netproxy.ForBun(v))
 		case "NO_PROXY":
-			out = append(out, "MAGPIE_"+k+"="+v)
-		case "MAGPIE_ADDR":
+			out = append(out, "BITTUNNEL_"+k+"="+v)
+		case "BITTUNNEL_ADDR":
 			// an empty one is Settings' (hostAddr)
-		case "MAGPIE_EXE":
+		case "BITTUNNEL_EXE":
 			// this magpie's own, below
 		default:
 			out = append(out, e)
 		}
 	}
-	out = append(out, "MAGPIE_ADDR="+addr)
+	out = append(out, "BITTUNNEL_ADDR="+addr)
 	// a plugin that drives an agent's interactive mode runs
-	// `$MAGPIE_EXE tui-helper` (internal/tuihelper) for its terminal
+	// `$BITTUNNEL_EXE tui-helper` (internal/tuihelper) for its terminal
 	if exe, err := os.Executable(); err == nil {
-		out = append(out, "MAGPIE_EXE="+exe)
+		out = append(out, "BITTUNNEL_EXE="+exe)
 	}
 	return out
 }

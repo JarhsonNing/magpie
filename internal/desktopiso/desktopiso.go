@@ -1,5 +1,5 @@
 // Package desktopiso makes the app that starts Claude Desktop in a folder
-// of its own (#5671): ~/Applications/Claude Magpie.app, whose executable is
+// of its own (#5671): ~/Applications/Claude BitTunnel.app, whose executable is
 // a script that runs the user's Claude.app with --user-data-dir set to
 // desktopdir.Isolated. Desktop's 3p folder is its userData with "-3p"
 // added unless it ends so already (GY in Desktop 2.7032's and 4.4212's
@@ -56,26 +56,26 @@ import (
 )
 
 // Name is the app's name, and its bundle's without ".app".
-const Name = "Claude Magpie"
+const Name = "Claude BitTunnel"
 
 // BundleID is its CFBundleIdentifier, which says a bundle by that name is
 // magpie's: one without it is the user's and is never written over.
-const BundleID = "ai.usemagpie.claude-desktop"
+const BundleID = "cc.bittunnel.claude-desktop"
 
 // exeName is the script's name in Contents/MacOS.
-const exeName = "claude-magpie"
+const exeName = "claude-bittunnel"
 
 // mark is in every script magpie writes.
-const mark = "made by magpie (#5671)"
+const mark = "made by bittunnel (#5671)"
 
 // scriptVersion is in the script from when it runs Desktop from a copy
 // of its own: a script without it is one made before (Outdated).
-const scriptVersion = "# magpie launcher 2: Desktop runs from Contents/Helpers/Claude.app"
+const scriptVersion = "# bittunnel launcher 2: Desktop runs from Contents/Helpers/Claude.app"
 
 //go:embed magpie.png
 var badgePNG []byte
 
-// Path is where the app goes for home: ~/Applications/Claude Magpie.app.
+// Path is where the app goes for home: ~/Applications/Claude BitTunnel.app.
 func Path(home string) string {
 	return filepath.Join(home, "Applications", Name+".app")
 }
@@ -364,7 +364,7 @@ var quitCopy = func(twin string) error {
 			return err
 		}
 	}
-	return errors.New("Claude Magpie is still running")
+	return errors.New("Claude BitTunnel is still running")
 }
 
 // copyRunning says a process whose command line matches pat runs: pgrep
@@ -380,7 +380,7 @@ func copyRunning(pat string) (bool, error) {
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		return false, nil
 	}
-	return false, fmt.Errorf("can't tell whether Claude Magpie runs: %w", err)
+	return false, fmt.Errorf("can't tell whether Claude BitTunnel runs: %w", err)
 }
 
 // askTool runs a process tool with five seconds to answer.
