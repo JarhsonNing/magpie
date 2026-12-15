@@ -1,0 +1,18 @@
+.wallet .metric > button { margin-top: 8px; }
+dialog.bt-checkout { box-sizing: border-box; width: min(420px, 94vw); max-height: 90vh; overflow: auto; padding: 20px; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
+dialog.bt-checkout.wide { width: min(860px, 94vw); }
+.bt-checkout::backdrop { background: #11111b55; }
+.bt-checkout h2 { margin: 0 0 16px; font-size: 17px; }
+.bt-checkout :is(h3,p) { margin: 0; }
+.bt-checkout :is(.bt-form, label) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.bt-checkout .bt-control { padding: 9px; min-width: 0; }
+.bt-checkout .bt-actions, .bt-checkout .bt-trade-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.bt-checkout .bt-trade-row { justify-content: space-between; font-variant-numeric: tabular-nums; }
+.bt-checkout .bt-muted { color: var(--muted); }
+.bt-checkout .bt-offers { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; }
+.bt-checkout .bt-offer { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.bt-checkout .bt-selected { border-color: var(--accent); }
+.bt-checkout .bt-value { font-size: 24px; font-weight: 600; margin: 5px 0; }
+.bt-checkout button { padding: 6px 12px; }
+.bt-checkout .bt-offer button { margin-top: auto; }
+.bt-checkout button:disabled { opacity: .6; cursor: default; }

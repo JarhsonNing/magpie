@@ -249,7 +249,7 @@ func findOrCreateMagpieKey(ctx context.Context, client *http.Client, base string
 		}
 	}
 
-	// Create a new unlimited token named "magpie".
+	// Omit auto_groups so New API applies the current group permissions.
 	createReq := map[string]any{
 		"name":                 TokenName,
 		"remain_quota":         500000,
@@ -258,7 +258,7 @@ func findOrCreateMagpieKey(ctx context.Context, client *http.Client, base string
 		"model_limits_enabled": false,
 		"model_limits":         "",
 		"allow_ips":            "",
-		"group":                "",
+		"group":                "auto",
 	}
 	env, code, cerr := doPanelJSON(ctx, client, http.MethodPost, base+"/api/token/", userID, accessToken, cookieHeader, createReq)
 	if cerr != nil {

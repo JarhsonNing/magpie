@@ -182,6 +182,7 @@
       try {
         const res = await api("bittunnel/login", { username, password });
         authState = { ...res };
+        window.btWallet?.close();
         overview = null;
         renderGate();
         if (mode === "window") {
@@ -219,6 +220,7 @@
     try {
       const res = await api("bittunnel/logout", {});
       authState = { ...res };
+      window.btWallet?.close();
       overview = null;
       logsPage = { items: [], total: 0, page: 1, pageSize: 20 };
       renderGate();
@@ -288,9 +290,14 @@
         api(`bittunnel/overview?period=${encodeURIComponent(periodPick)}`),
         api(`bittunnel/logs?period=${encodeURIComponent(periodPick)}&page=${logsPage.page}&size=${logsPage.pageSize}${modelFilter ? "&model=" + encodeURIComponent(modelFilter) : ""}`),
       ]);
+      if (!authState.signedIn || ov?.account?.userID !== authState.userID) {
+        window.btWallet?.close();
+        return;
+      }
       overview = ov;
       if (planIdx >= (ov?.plans?.length || 0)) planIdx = 0;
       logsPage = lg || { items: [], total: 0, page: 1, pageSize: 20 };
+      return ov;
     } catch (err) {
       if (err?.message?.includes("重新登录") || err?.message?.includes("尚未登录")) {
         const st = await api("bittunnel/auth").catch(() => null);
@@ -377,6 +384,14 @@
     root.append(buildLogsCard());
   }
 
+  function walletActions() {
+    if (!overview || !window.btWallet) return;
+    const actions = btWallet.attach(overview, () => authState.userID, () => fetchHomeAll(false));
+    actions.redeem.className = "bt-act-link primary";
+    actions.plans.className = "bt-act-link";
+    return actions;
+  }
+
   function buildWalletCard() {
     const card = el("section", "bt-card bt-wallet-card");
     const head = el("div", "bt-card-head");
@@ -415,7 +430,7 @@
     const toAgents = el("button", "bt-act-link", t("Configure agents ›"));
     toAgents.type = "button";
     toAgents.onclick = () => show("agents");
-    actions.append(topup, toAgents);
+    actions.append(walletActions()?.redeem || topup, toAgents);
 
     card.append(head, hero, mini, actions);
     return card;
@@ -462,7 +477,7 @@
       const browse = el("button", "bt-act-link", t("Browse plans ↗"));
       browse.type = "button";
       browse.onclick = () => api("open", { url: base }).catch(() => {});
-      actions.append(browse);
+      actions.append(walletActions()?.plans || browse);
       card.append(empty, actions);
       return card;
     }
@@ -505,6 +520,8 @@
     }
 
     card.append(nameRow, meter);
+    const purchase = walletActions()?.plans;
+    if (purchase) card.append(purchase);
     return card;
   }
 

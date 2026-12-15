@@ -18,11 +18,13 @@ import (
 // Overview holds the aggregated wallet, active plans, and usage breakdown for
 // the BitTunnel Home dashboard.
 type Overview struct {
-	Account AccountInfo  `json:"account"`
-	Site    SiteInfo     `json:"site"`
-	Wallet  WalletInfo   `json:"wallet"`
-	Plans   []PlanCard   `json:"plans"`
-	Usage   UsageSummary `json:"usage"`
+	Preference string       `json:"billing_preference,omitempty"`
+	PlansStale bool         `json:"plans_stale,omitempty"`
+	Account    AccountInfo  `json:"account"`
+	Site       SiteInfo     `json:"site"`
+	Wallet     WalletInfo   `json:"wallet"`
+	Plans      []PlanCard   `json:"plans"`
+	Usage      UsageSummary `json:"usage"`
 }
 
 type AccountInfo struct {
@@ -35,13 +37,15 @@ type AccountInfo struct {
 }
 
 type SiteInfo struct {
-	SystemName        string  `json:"systemName,omitempty"`
-	QuotaPerUnit      float64 `json:"quotaPerUnit"`
-	DisplayInCurrency bool    `json:"displayInCurrency"`
-	USDExchangeRate   float64 `json:"usdExchangeRate"`
+	Display           *QuotaDisplay `json:"quota_display,omitempty"`
+	SystemName        string        `json:"systemName,omitempty"`
+	QuotaPerUnit      float64       `json:"quotaPerUnit"`
+	DisplayInCurrency bool          `json:"displayInCurrency"`
+	USDExchangeRate   float64       `json:"usdExchangeRate"`
 }
 
 type WalletInfo struct {
+	QuotaRaw      string  `json:"quota_raw"`
 	BalanceUSD    float64 `json:"balanceUSD"`
 	UsedUSD       float64 `json:"usedUSD"`
 	AffBalanceUSD float64 `json:"affBalanceUSD"`
@@ -171,6 +175,10 @@ func fetchSiteInfo(ctx context.Context, client *http.Client, base string) SiteIn
 			USDExchangeRate   float64 `json:"usd_exchange_rate"`
 		}
 		if json.Unmarshal(env.Data, &raw) == nil {
+			var display QuotaDisplay
+			if json.Unmarshal(env.Data, &display) == nil && raw.QuotaPerUnit > 0 && display.Type != "" {
+				info.Display = &display
+			}
 			info.SystemName = strings.TrimSpace(raw.SystemName)
 			if raw.QuotaPerUnit > 0 {
 				info.QuotaPerUnit = raw.QuotaPerUnit
@@ -267,12 +275,14 @@ func readOverview(ctx context.Context, sess Session, period string) (Overview, e
 	normPeriod, startTS, endTS, days := periodBounds(period, time.Now())
 
 	var (
-		wg       sync.WaitGroup
-		selfData userSelfData
-		selfErr  error
-		plans    []PlanCard
-		dataRows []newAPIDataRow
-		statData newAPILogStat
+		wg         sync.WaitGroup
+		selfData   userSelfData
+		selfErr    error
+		plans      []PlanCard
+		preference string
+		stale      bool
+		dataRows   []newAPIDataRow
+		statData   newAPILogStat
 	)
 
 	wg.Add(4)
@@ -282,7 +292,7 @@ func readOverview(ctx context.Context, sess Session, period string) (Overview, e
 	}()
 	go func() {
 		defer wg.Done()
-		plans = fetchPlans(ctx, client, base, sess.UserID, sess.AccessToken, sess.Cookie, site.QuotaPerUnit)
+		plans, preference, stale = fetchPlans(ctx, client, base, sess.UserID, sess.AccessToken, sess.Cookie, site.QuotaPerUnit)
 	}()
 	go func() {
 		defer wg.Done()
@@ -321,6 +331,7 @@ func readOverview(ctx context.Context, sess Session, period string) (Overview, e
 	}
 
 	wallet := WalletInfo{
+		QuotaRaw:      strconv.FormatInt(selfData.Quota, 10),
 		BalanceUSD:    quotaToUSD(float64(selfData.Quota), site.QuotaPerUnit),
 		UsedUSD:       quotaToUSD(float64(selfData.UsedQuota), site.QuotaPerUnit),
 		AffBalanceUSD: quotaToUSD(float64(selfData.AffQuota), site.QuotaPerUnit),
@@ -332,22 +343,28 @@ func readOverview(ctx context.Context, sess Session, period string) (Overview, e
 	usage := buildUsageSummary(normPeriod, startTS, days, dataRows, statData, site.QuotaPerUnit)
 
 	return Overview{
-		Account: acct,
-		Site:    site,
-		Wallet:  wallet,
-		Plans:   plans,
-		Usage:   usage,
+		Account:    acct,
+		Preference: preference,
+		PlansStale: stale,
+		Site:       site,
+		Wallet:     wallet,
+		Plans:      plans,
+		Usage:      usage,
 	}, nil
 }
 
 // fetchPlans queries New API's /api/subscription/self endpoint and normalizes
 // active user subscription plans. Servers without subscriptions return an empty slice.
-func fetchPlans(ctx context.Context, client *http.Client, base string, userID int, accessToken, cookieHeader string, unit float64) []PlanCard {
+func fetchPlans(ctx context.Context, client *http.Client, base string, userID int, accessToken, cookieHeader string, unit float64) ([]PlanCard, string, bool) {
 	env, code, err := doPanelJSON(ctx, client, http.MethodGet, base+"/api/subscription/self", userID, accessToken, cookieHeader, nil)
 	if err != nil || code >= 400 || !env.Success || len(env.Data) == 0 || string(env.Data) == "null" {
-		return []PlanCard{}
+		return []PlanCard{}, "", true
 	}
 
+	var settings struct {
+		Preference string `json:"billing_preference"`
+	}
+	_ = json.Unmarshal(env.Data, &settings)
 	rawItems := extractObjectSlice(env.Data, "subscriptions", "items", "plans", "data")
 	now := time.Now().Unix()
 	out := make([]PlanCard, 0, len(rawItems))
@@ -366,7 +383,7 @@ func fetchPlans(ctx context.Context, client *http.Client, base string, userID in
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	return out
+	return out, settings.Preference, false
 }
 
 func extractObjectSlice(raw json.RawMessage, keys ...string) []map[string]any {
@@ -453,7 +470,8 @@ func parsePlanMap(m map[string]any, unit float64, now int64) (PlanCard, bool) {
 		usedUSD = quotaToUSD(usedRaw, unit)
 	}
 
-	unlimited := asBool(m["unlimited"]) || asBool(planMeta["unlimited"]) || asBool(m["unlimited_quota"])
+	limit, hasLimit := pickNum("amount_total", "total_amount")
+	unlimited := (hasLimit && limit == 0) || asBool(m["unlimited"]) || asBool(planMeta["unlimited"]) || asBool(m["unlimited_quota"])
 	remUSD := math.Max(0, totalUSD-usedUSD)
 	pctLeft := 100.0
 	if !unlimited && totalUSD > 0 {

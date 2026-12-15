@@ -373,3 +373,21 @@ func TestBitTunnelGUILoginOverviewLogsAndLogout(t *testing.T) {
 		call("POST", "bittunnel/login", `{"username":"bob","useSaved":true,"remember":true}`, 400)
 	}
 }
+
+func TestBitTunnelWalletIsDesktopOnly(t *testing.T) {
+	for _, desktop := range []bool{false, true} {
+		mux := http.NewServeMux()
+		bittunnelRoutes(mux, desktop)
+		for _, path := range []string{"/api/bittunnel/wallet/redeem", "/api/bittunnel/subscription/purchase"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"user_id":42,"key":"private-code","price":0}`))
+			mux.ServeHTTP(rec, req)
+			if !desktop && rec.Code != 404 {
+				t.Errorf("%s exposed to web client", path)
+			}
+			if desktop && (rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), "private-code")) {
+				t.Errorf("unexpected invalid payload handling for %s", path)
+			}
+		}
+	}
+}

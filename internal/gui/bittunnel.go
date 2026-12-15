@@ -80,6 +80,9 @@ func dashboardFailure(rw http.ResponseWriter, err error) {
 }
 
 func bittunnelRoutes(mux *http.ServeMux, desktop bool) {
+	if desktop {
+		walletRoutes(mux)
+	}
 	if desktop && canRemember {
 		mux.HandleFunc("GET /api/bittunnel/remember", func(rw http.ResponseWriter, r *http.Request) {
 			rw.Header().Set("Cache-Control", "no-store")

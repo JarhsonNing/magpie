@@ -279,6 +279,17 @@ var cliForRoute = map[string]string{
 }
 
 var notYet = map[string]string{
+	"GET /api/bittunnel/groups":                  W, // BitTunnel desktop controls
+	"GET /api/bittunnel/models":                  W, // BitTunnel desktop controls
+	"GET /api/bittunnel/remember":                W, // BitTunnel desktop controls
+	"GET /api/bittunnel/sources":                 W, // BitTunnel desktop controls
+	"POST /api/bittunnel/forget":                 W, // BitTunnel desktop controls
+	"POST /api/bittunnel/groups/{action}":        W, // BitTunnel desktop controls
+	"POST /api/bittunnel/models/{action}":        W, // BitTunnel desktop controls
+	"POST /api/bittunnel/sources":                W, // BitTunnel desktop controls
+	"GET /api/bittunnel/subscription/plans":      W, // desktop wallet
+	"POST /api/bittunnel/wallet/redeem":          W, // desktop wallet
+	"POST /api/bittunnel/subscription/purchase":  W, // desktop wallet
 	"GET /api/bittunnel/overview":                W, // bittunnel.go: Home dashboard wallet, plans and usage summary
 	"GET /api/bittunnel/logs":                    W, // bittunnel.go: Home dashboard paginated request logs
 	"POST /api/agent-fast":                       "magpie <agent> fast: an agent id is no top-level command",

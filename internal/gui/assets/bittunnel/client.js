@@ -325,6 +325,7 @@ function login() {
 }
 
 function showSession(state) {
+  window.btWallet?.close();
   stopTunnel?.();
   stopTunnel = null;
   revision++;
@@ -364,7 +365,12 @@ async function load(target) {
     const data = await api('bittunnel/overview?period=' + period);
     if (current !== revision) return;
     message.textContent = '';
+    if (data.account.userID !== session?.userID) {
+      await checkSession();
+      return;
+    }
     overview(data);
+    return data;
   } catch (error) {
     if (current === revision) message.replaceChildren(t(error.message.trim()), button('Retry', () => load(target)));
   }
@@ -499,7 +505,9 @@ function historySection(models) {
   fetchPage(1);
 }
 
-function overview({ account, wallet, plans, usage }) {
+function overview(data) {
+  const { account, wallet, plans, usage, site } = data;
+  const actions = window.btWallet?.attach(data, () => session?.userID, () => load('Account'));
   const identity = [account.username, account.email, account.group && `${t('Group')}: ${account.group}`, `ID: ${account.userID}`];
   const ranges = element('div', 'ranges');
   for (const [key, label] of [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days']]) {
@@ -508,8 +516,9 @@ function overview({ account, wallet, plans, usage }) {
   const name = account.displayName || account.username || 'BitTunnel';
   const profile = element('div', 'profile', element('span', 'avatar', Array.from(name)[0].toUpperCase()),
     element('div', '', element('strong', '', name), element('p', '', identity.filter(item => item && item !== name).join('  ·  '))));
-  const walletRow = element('div', 'grid wallet', metric('Balance', money(wallet.balanceUSD)),
+  const walletRow = element('div', 'grid wallet', metric('Balance', actions && site?.quota_display ? btWallet.format(wallet.quota_raw, site.quota_display) : money(wallet.balanceUSD)),
     metric('Total spent', money(wallet.usedUSD)), metric('Lifetime requests', count(wallet.requestCount)));
+  if (actions) walletRow.firstChild.append(actions.redeem);
   if (wallet.affBalanceUSD) profile.append(metric('Referral balance', money(wallet.affBalanceUSD)));
   const subscriptions = element('div', 'group');
   for (const plan of plans || []) subscriptions.append(planRow(plan));
@@ -519,7 +528,7 @@ function overview({ account, wallet, plans, usage }) {
   view.replaceChildren(
     element('div', 'line', element('h1', '', t('Account')), button('Refresh', () => load('Account'))),
     element('div', 'group', profile, walletRow),
-    element('h2', '', t('Plans')), subscriptions,
+    element('div', 'line', element('h2', '', t('Plans')), actions?.plans || ''), subscriptions,
     element('div', 'line', element('h2', '', t('Usage')), ranges),
     element('div', 'group usage', totals, trends(usage)));
   historySection(usage.models);

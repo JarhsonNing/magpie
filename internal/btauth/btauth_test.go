@@ -102,6 +102,9 @@ func (f *fakeNewAPI) handler(t *testing.T) *httptest.Server {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/token/":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
+			if _, explicit := in["auto_groups"]; in["group"] != "auto" || explicit {
+				t.Error("new token must inherit the server's Auto groups")
+			}
 			f.mu.Lock()
 			f.created++
 			tok := newAPIToken{
@@ -426,5 +429,157 @@ func TestCorruptedAuthFileFailsClosedAndBacksUpOnReLogin(t *testing.T) {
 	}
 	if _, err := os.Stat(Path() + ".corrupt"); err != nil {
 		t.Fatalf("expected corrupted file to be backed up aside: %v", err)
+	}
+}
+
+func TestWalletCheckout(t *testing.T) {
+	var mode atomic.Value
+	mode.Store("normal")
+	var posts atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		state := mode.Load().(string)
+		if r.URL.Path != "/api/status" && r.Header.Get("Authorization") != "Bearer dashboard" {
+			t.Error("missing account session")
+		}
+		var data any
+		switch r.URL.Path {
+		case "/api/user/self":
+			balance := 1235
+			if state == "low" {
+				balance = 0
+			}
+			data = map[string]int{"id": 7, "quota": balance}
+		case "/api/status":
+			units := 1000
+			if state == "bad units" {
+				units = 0
+			}
+			data = map[string]any{"quota_display_type": "CNY", "quota_per_unit": units, "usd_exchange_rate": 7.3}
+		case "/api/subscription/self":
+			all := []any{}
+			if state == "limited" {
+				all = append(all, map[string]any{"subscription": map[string]any{"plan_id": 9, "status": "expired"}})
+			}
+			data = map[string]any{"all_subscriptions": all}
+		case "/api/subscription/plans":
+			plan := map[string]any{"id": 9, "title": "Pro", "price_amount": 1.234001, "enabled": true, "total_amount": 100, "duration_unit": "month", "duration_value": 1, "max_purchase_per_user": 1}
+			switch state {
+			case "price":
+				plan["price_amount"] = 1.234002
+			case "terms":
+				plan["total_amount"] = 99
+			case "removed":
+				plan["allow_balance_pay"] = false
+			}
+			data = []any{map[string]any{"plan": plan}, map[string]any{"plan": map[string]any{"id": 10, "title": "Trial", "enabled": true, "total_amount": 0, "price_amount": 0, "duration_unit": "day", "duration_value": 1}}, map[string]any{"plan": map[string]any{"id": 11, "enabled": true, "allow_balance_pay": false}}}
+		case "/api/subscription/balance/pay", "/api/user/topup":
+			posts.Add(1)
+			var body map[string]any
+			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 {
+				t.Error("invalid checkout payload")
+			}
+			if r.URL.Path == "/api/user/topup" {
+				if body["key"] != "FiXture" {
+					t.Error("incorrect redemption code")
+				}
+				data = 2500
+			} else if body["plan_id"] != float64(9) && body["plan_id"] != float64(10) {
+				t.Error("incorrect plan")
+			}
+			switch state {
+			case "blocked":
+				close(started)
+				<-release
+			case "lost":
+				return
+			case "rejected":
+				w.Write([]byte(`{"success":false,"message":"FiXture"}`))
+				return
+			case "timeout":
+				w.WriteHeader(504)
+				return
+			case "expired":
+				w.WriteHeader(401)
+				return
+			}
+		default:
+			t.Errorf("unexpected route: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})
+	}))
+	defer server.Close()
+	freshTestHome(t)
+	if err := SaveSession(Session{UserID: 7, Username: "fixture", BaseURL: server.URL, AccessToken: "dashboard", APIKey: "model-only"}); err != nil {
+		t.Fatal(err)
+	}
+	errorCode := func(err error) string {
+		var problem *WalletError
+		if errors.As(err, &problem) {
+			return problem.Code
+		}
+		if errors.Is(err, ErrAuthRequired) {
+			return "AUTH_REQUIRED"
+		}
+		return ""
+	}
+	ctx := t.Context()
+	catalog, err := ListSubscriptionPlans(ctx)
+	if err != nil || len(catalog.Plans) != 2 || catalog.Plans[0].Cost != "1235" || catalog.Plans[1].Cost != "0" {
+		t.Fatal(catalog, err)
+	}
+	p, free := catalog.Plans[0], catalog.Plans[1]
+	for _, tc := range []struct {
+		state string
+		user  int
+		want  string
+	}{{"normal", 8, "ACCOUNT_CHANGED"}, {"price", 7, "PLAN_CHANGED"}, {"terms", 7, "PLAN_CHANGED"}, {"removed", 7, "PLAN_CHANGED"}, {"limited", 7, "PLAN_LIMIT"}, {"bad units", 7, "DISPLAY_UNAVAILABLE"}, {"low", 7, "BALANCE_LOW"}} {
+		mode.Store(tc.state)
+		if got := errorCode(PurchaseSubscription(ctx, tc.user, p.ID, p.Snapshot)); got != tc.want {
+			t.Fatalf("%s: %s", tc.state, got)
+		}
+	}
+	if posts.Load() != 0 {
+		t.Fatal("failed checks sent a payment")
+	}
+	if err = PurchaseSubscription(ctx, 7, free.ID, free.Snapshot); err != nil {
+		t.Fatal(err)
+	}
+	mode.Store("normal")
+	amount, err := RedeemBalance(ctx, 7, " FiXture ")
+	if err != nil || amount != "2500" {
+		t.Fatal(amount, err)
+	}
+	mode.Store("rejected")
+	if _, err = RedeemBalance(ctx, 7, "FiXture"); errorCode(err) != "PAYMENT_REJECTED" {
+		t.Fatal(err)
+	}
+	mode.Store("blocked")
+	result := make(chan error, 1)
+	go func() { result <- PurchaseSubscription(ctx, 7, p.ID, p.Snapshot) }()
+	select {
+	case <-started:
+	case err := <-result:
+		t.Fatal(err)
+	}
+	duplicate := PurchaseSubscription(ctx, 7, p.ID, p.Snapshot)
+	close(release)
+	if err = <-result; err != nil || errorCode(duplicate) != "PAYMENT_BUSY" {
+		t.Fatal(err, duplicate)
+	}
+	for _, state := range []string{"lost", "timeout", "expired"} {
+		mode.Store(state)
+		want := "PAYMENT_UNKNOWN"
+		if state == "expired" {
+			want = "AUTH_REQUIRED"
+		}
+		if got := errorCode(PurchaseSubscription(ctx, 7, p.ID, p.Snapshot)); got != want {
+			t.Fatalf("%s: %s", state, got)
+		}
+	}
+	if posts.Load() != 7 {
+		t.Fatal("unexpected retry", posts.Load())
 	}
 }

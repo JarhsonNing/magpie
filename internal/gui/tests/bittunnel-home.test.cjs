@@ -9,8 +9,11 @@ const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
 
-function makeServer(lang) {
-  let signedIn = false;
+function makeServer(lang, shell = false) {
+  let signedIn = shell;
+  const transactions = [];
+  let balance = 12500000;
+  const display = { quota_display_type: "USD", quota_per_unit: 500000 };
   const logQueries = [];
   const authObj = () => ({
     required: true,
@@ -90,14 +93,28 @@ function makeServer(lang) {
       signedIn = false;
       return json(authObj());
     }
+    if (url.pathname === "/api/bittunnel/subscription/plans") return json({ user_id: 42, quota_display: display, balance_raw: String(balance), plans: [
+      { id: 9, title: "Monthly", duration_unit: "month", duration_value: 1, amount_raw: "0", cost_raw: "15000000", quota_reset_period: "daily", snapshot: "a".repeat(64) },
+      { id: 10, title: "Trial", duration_unit: "custom", custom_seconds: 3600, amount_raw: "500000", cost_raw: "0", max_purchase_per_user: 1, purchased: 1 },
+    ] });
+    if (url.pathname === "/api/bittunnel/wallet/redeem") {
+      transactions.push(req.postDataJSON());
+      balance += 5000000;
+      return json({ amount_raw: "5000000" });
+    }
+    if (url.pathname === "/api/bittunnel/subscription/purchase") {
+      transactions.push(req.postDataJSON());
+      balance -= 15000000;
+      return route.fulfill({ status: 204 });
+    }
     if (url.pathname === "/api/bittunnel/overview") {
       if (!signedIn) return json({ error: "unauthorized" }, 401);
       const period = url.searchParams.get("period") || "7d";
       return json({
         account: { userID: 42, username: "alice", displayName: "Alice Chen", group: "vip", baseURL: "https://model.bittunnel.cc" },
-        site: { systemName: "BitTunnel", quotaPerUnit: 500000, displayInCurrency: true, usdExchangeRate: 7.2 },
-        wallet: { balanceUSD: 25.0, usedUSD: 7.5, affBalanceUSD: 2.0, rawQuota: 12500000, rawUsedQuota: 3750000, requestCount: 128 },
-        plans: [
+        site: { quota_display: display, systemName: "BitTunnel", quotaPerUnit: 500000, displayInCurrency: true, usdExchangeRate: 7.2 },
+        wallet: { quota_raw: String(balance), balanceUSD: balance / 500000, usedUSD: 7.5, affBalanceUSD: 2.0, rawQuota: 12500000, rawUsedQuota: 3750000, requestCount: 128 },
+        plans: shell && transactions.length < 2 ? [] : [
           {
             id: 7,
             name: "Pro 编程月卡",
@@ -152,12 +169,12 @@ function makeServer(lang) {
     if (url.pathname === "/api/window/fit") return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/")) return json({});
 
-    const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
+    const file = path.join(assets, url.pathname === "/" ? (shell ? "bittunnel/shell.html" : "index.html") : url.pathname);
     const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];
     await route.fulfill({ body: await fs.readFile(file), contentType });
   };
 
-  return { handler, logQueries };
+  return { handler, logQueries, transactions };
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -207,6 +224,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.match(await page.locator(".bt-plan-card .bt-plan-name").textContent(), /Pro 编程月卡/);
       assert.match(await page.locator(".bt-plan-card .bt-meter-pct").textContent(), /80\.0%/);
 
+      await page.locator(".bt-plan-card button.bt-act-link").click();
+      await page.locator("dialog.bt-checkout").getByText("Monthly").waitFor();
+      await page.keyboard.press("Escape");
+
       // 6. Verify Model Breakdown click filters Request Detail Logs below
       assert.equal(await page.locator(".bt-logs-card tbody tr.bt-log-row").count(), 2);
       await page.locator(".bt-models-card .bt-model-row").first().click();
@@ -234,3 +255,35 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     });
   }
 }
+
+test("BitTunnel desktop wallet redeems the shortfall and buys the selected plan", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 960, height: 780 } });
+  page.setDefaultTimeout(5000);
+  const srv = makeServer("zh", true);
+  await page.route("**/*", srv.handler);
+  await page.goto("http://magpie.test/");
+  const dialog = page.locator("dialog.bt-checkout");
+  const action = name => dialog.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: "浏览套餐" }).click();
+  await dialog.getByText("$5", { exact: true }).waitFor();
+  assert.ok(await action("已达限购次数").isDisabled());
+  if (process.env.ARTIFACT_DIR) await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, "wallet.png") });
+  await dialog.locator(".bt-offer").filter({ hasText: "Monthly" }).getByText("兑换余额").click();
+  await dialog.getByLabel("兑换码").fill("  Test-Code  ");
+  await action("确认兑换").click();
+  await dialog.getByText("兑换成功").waitFor();
+  await dialog.getByText("$35", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 420, height: 660 });
+  await action("购买套餐").click();
+  await action("使用余额购买").click();
+  assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth));
+  await dialog.getByText("$5", { exact: true }).waitFor();
+  await action("确认支付").click();
+  await dialog.getByText("套餐已开通").waitFor();
+  await action("完成").click();
+  await page.locator(".wallet").getByText("$5", { exact: true }).waitFor();
+  await page.getByText("Pro 编程月卡").waitFor();
+  assert.deepEqual(srv.transactions, [{ user_id: 42, key: "Test-Code" }, { user_id: 42, plan_id: 9, snapshot: "a".repeat(64) }]);
+});
