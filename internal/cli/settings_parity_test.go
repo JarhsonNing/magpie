@@ -281,11 +281,14 @@ var cliForRoute = map[string]string{
 var notYet = map[string]string{
 	"GET /api/bittunnel/groups":                  W, // BitTunnel desktop controls
 	"GET /api/bittunnel/models":                  W, // BitTunnel desktop controls
+	"GET /api/bittunnel/register/config":         W, // BitTunnel desktop controls
 	"GET /api/bittunnel/remember":                W, // BitTunnel desktop controls
 	"GET /api/bittunnel/sources":                 W, // BitTunnel desktop controls
 	"POST /api/bittunnel/forget":                 W, // BitTunnel desktop controls
 	"POST /api/bittunnel/groups/{action}":        W, // BitTunnel desktop controls
 	"POST /api/bittunnel/models/{action}":        W, // BitTunnel desktop controls
+	"POST /api/bittunnel/register":               W, // BitTunnel desktop controls
+	"POST /api/bittunnel/register/code":          W, // BitTunnel desktop controls
 	"POST /api/bittunnel/sources":                W, // BitTunnel desktop controls
 	"GET /api/bittunnel/subscription/plans":      W, // desktop wallet
 	"POST /api/bittunnel/wallet/redeem":          W, // desktop wallet

@@ -20,9 +20,9 @@ function openModels(current, active = 'Model list') {
     tabs.append(control);
   }
   view.replaceChildren(tabs);
-  if (active === 'Local subscriptions') view.append(localSources(current));
+  if (active === 'Local subscriptions') { hideEmbedded(); view.append(localSources(current)); }
   else if (active === 'Routing groups') openEmbedded('groups', active);
-  else modelList(current);
+  else { hideEmbedded(); modelList(current); }
 }
 
 function localSources(current) {
@@ -135,17 +135,21 @@ function modelList(current) {
   search.type = 'search';
   search.placeholder = t('Search models');
   search.setAttribute('aria-label', search.placeholder);
-  const vendor = element('select', '');
-  vendor.setAttribute('aria-label', t('All vendors'));
-  const status = element('small', '');
+  const searchWrap = element('div', 'model-search');
+  searchWrap.insertAdjacentHTML('afterbegin', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>');
+  searchWrap.append(search);
+  const vendor = selectBox(t('All vendors'), [{ value: '', label: t('All vendors') }]);
+  const status = element('span', 'meta-badge');
   const notice = element('p', 'model-notice');
   notice.setAttribute('role', 'status');
   const refresh = button('Refresh models', () => change('refresh', {}));
   const batch = button('Test visible models', () => test(visible));
-  const toolbar = element('div', 'model-tools', search, vendor, batch);
-  const section = element('section', 'model-page',
-    element('div', 'line model-service', element('div', '', element('h2', '', t('BitTunnel models')), status), refresh),
-    toolbar, tabs, notice, list);
+  const head = element('div', 'card-head model-head',
+    element('div', 'model-title', element('h2', '', t('BitTunnel models')), status),
+    element('div', 'model-actions', batch, refresh));
+  const toolbar = element('div', 'model-tools', searchWrap, vendor, tabs);
+  const panel = element('div', 'group model-panel', head, toolbar);
+  const section = element('section', 'model-page', panel, notice, list);
   view.append(section);
   search.oninput = vendor.onchange = render;
   change('load');
@@ -153,8 +157,8 @@ function modelList(current) {
   function update() {
     const previous = vendor.value;
     const vendors = [...new Set(models.map(model => modelVendor(model.source)))].sort();
-    vendor.replaceChildren(new Option(t('All vendors'), ''), ...vendors.map(name => new Option(name, name)));
-    if (vendors.includes(previous)) vendor.value = previous;
+    vendor.setOptions([{ value: '', label: t('All vendors') }, ...vendors.map(name => ({ value: name, label: name }))]);
+    vendor.value = vendors.includes(previous) ? previous : '';
     render();
   }
 
@@ -180,7 +184,7 @@ function modelList(current) {
         if (current !== revision) break;
         notice.textContent = `${t('Testing…')} ${model.id}`;
         const result = await api('bittunnel/models/test', { id: model.id });
-        results.set(model.source, result.ok ? `${result.ms} ms` : t('Failed'));
+        results.set(model.source, { ok: !!result.ok, text: result.ok ? `${result.ms} ms` : t('Failed') });
         render();
       }
       notice.textContent = '';
@@ -209,23 +213,30 @@ function modelList(current) {
 
   function modelRow(model) {
     const starred = favorites.has(model.source);
-    const star = button(starred ? '★' : '☆', () => {
+    const star = button('', () => {
       if (starred) favorites.delete(model.source); else favorites.add(model.source);
       try { localStorage.setItem(key, JSON.stringify([...favorites])); } catch (error) { notice.textContent = error.message; }
       render();
     }, 'model-star');
+    star.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="${starred ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
     star.setAttribute('aria-label', `${t('Favorite')} ${model.id}`);
     star.setAttribute('aria-pressed', starred);
     const toggle = button('', () => change('toggle', { id: model.id, enabled: !model.enabled }), 'model-switch');
     toggle.setAttribute('role', 'switch');
     toggle.setAttribute('aria-checked', model.enabled);
     toggle.setAttribute('aria-label', model.id);
-    const details = [model.id !== model.source && `→ ${model.source}`, model.context && `${t('Context')} ${count(model.context)}`,
-      model.vision && t('Vision'), model.reasoning && t('Reasoning')].filter(Boolean);
     const title = element('div', 'model-name', element('strong', '', model.id));
-    if (details.length) title.append(element('small', '', details.join(' · ')));
-    const row = element('div', 'model-row', star, title, button('Map ID', () => edit(model, row)),
-      button(results.get(model.source) || 'Test', () => test([model])), toggle);
+    const meta = element('div', 'model-meta');
+    if (model.id !== model.source) meta.append(element('span', 'model-alias', `→ ${model.source}`));
+    if (model.context) meta.append(element('span', 'model-tag', `${t('Context')} ${count(model.context)}`));
+    if (model.vision) meta.append(element('span', 'model-tag', t('Vision')));
+    if (model.reasoning) meta.append(element('span', 'model-tag', t('Reasoning')));
+    if (meta.childElementCount) title.append(meta);
+    const tested = results.get(model.source);
+    const testBtn = button(tested ? tested.text : 'Test', () => test([model]),
+      'model-act' + (tested ? (tested.ok ? ' result-ok' : ' result-err') : ''));
+    const row = element('div', 'model-row' + (model.enabled ? '' : ' is-off'), star, title,
+      button('Map ID', () => edit(model, row), 'model-act'), testBtn, toggle);
     return row;
   }
 
@@ -249,7 +260,11 @@ function modelList(current) {
       groups.get(name).append(modelRow(model));
     }
     list.replaceChildren();
-    for (const [name, rows] of groups) list.append(element('h3', '', name, element('small', '', `  ${rows.childElementCount}`)), rows);
-    if (!visible.length) list.append(element('p', '', t('No matching models')));
+    for (const [name, rows] of groups) {
+      list.append(
+        element('div', 'vendor-head', element('h3', '', name), element('span', 'vendor-count', String(rows.childElementCount))),
+        rows);
+    }
+    if (!visible.length) list.append(element('div', 'group', element('p', 'empty', t('No matching models'))));
   }
 }

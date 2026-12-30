@@ -2835,7 +2835,9 @@ async function loadInstalls() {
   if (mode === "panel") return;
   // the plugins' agents come from the market, which may be fetched: the
   // commands aren't held for them
-  api("plugins/agents").then((r) => { pluginAgents = Array.isArray(r) ? r : []; paintInstalls(); }, () => {});
+  if (!document.documentElement.classList.contains("bt-embedded")) {
+    api("plugins/agents").then((r) => { pluginAgents = Array.isArray(r) ? r : []; paintInstalls(); }, () => {});
+  }
   let r;
   try { r = await api("agents/install"); } catch { return; } // it just isn't shown
   installInfo = Array.isArray(r.agents) ? r.agents : [];
@@ -2869,7 +2871,8 @@ function paintInstalls() {
   // one listed above by its settings alone, its CLI gone (#843), is
   // offered again too
   const items = installInfo.filter((x) => x.missing || !here.has(x.id));
-  if (!items.length && !pluginAgents.length) { box?.remove(); return; }
+  const extraPlugins = document.documentElement.classList.contains("bt-embedded") ? [] : pluginAgents;
+  if (!items.length && !extraPlugins.length) { box?.remove(); return; }
   if (!box) {
     box = el("section", "ag-install");
     box.id = "agentsInstall";
@@ -2915,7 +2918,7 @@ function paintInstalls() {
   }
   // the agents plugins add, installed from Plugins as every plugin is: in
   // sight with the commands folded (the owner: not folded away with them)
-  if (pluginAgents.length) parts.push(pluginAgentsRow());
+  if (extraPlugins.length) parts.push(pluginAgentsRow());
   box.replaceChildren(...parts);
 }
 
@@ -8880,7 +8883,7 @@ const IOS_EASE = "cubic-bezier(.32, .72, 0, 1)";
 // the system's Reduce Motion, or Settings' (#3813)
 function calm() { return document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches; }
 // Settings' Loading bird turned off: no bird on a skeleton or a README
-function birdOff() { return document.documentElement.dataset.bird === "off"; }
+function birdOff() { return document.documentElement.dataset.bird === "off" || document.documentElement.classList.contains("bt-embedded"); }
 // magpie's bird in parts, its wing and tail free to move (the header's logo
 // holds the shapes)
 const BIRD = `<svg viewBox="0 0 44 44"><use href="#bird" clip-path="url(#bird-body)"/><g class="tail"><use href="#bird" clip-path="url(#bird-tail)"/></g><g class="wing"><use href="#bird" clip-path="url(#bird-wing)"/></g></svg>`;
@@ -22401,7 +22404,12 @@ addEventListener("scroll", () => import("./scrollends.js"), { capture: true, pas
 
 let settingsLoad = Promise.resolve(); // show()'s read of Settings, for openSettingsAt
 async function show(v) {
-  if (embeddedView && (v !== embeddedView || v === "agents")) return v === embeddedView;
+  if (embeddedView && (v !== embeddedView || v === "agents")) {
+    if (v !== embeddedView && parent !== window && (v === "agents" || v === "groups" || v === "usage" || v === "providers")) {
+      parent.postMessage({ type: "bittunnel:nav", target: v }, "*");
+    }
+    return v === embeddedView;
+  }
   const jump = jumpNext;
   jumpNext = false;
   // a built-in page a plugin's page replaces (magpie.page.replaces) opens that

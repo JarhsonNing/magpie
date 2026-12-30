@@ -117,9 +117,92 @@ func bittunnelRoutes(mux *http.ServeMux, desktop bool) {
 	}
 	mux.HandleFunc("GET /agents.html", embeddedPage)
 	mux.HandleFunc("GET /usage.html", embeddedPage)
- mux.HandleFunc("GET /groups.html", embeddedPage)
+	mux.HandleFunc("GET /groups.html", embeddedPage)
 
 	mux.HandleFunc("GET /api/bittunnel/auth", func(rw http.ResponseWriter, r *http.Request) {
+		writeJSON(rw, btauth.CurrentState())
+	})
+
+	mux.HandleFunc("GET /api/bittunnel/register/config", func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Cache-Control", "no-store")
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		cfg, err := btauth.FetchRegisterConfig(ctx)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, cfg)
+	})
+
+	mux.HandleFunc("POST /api/bittunnel/register/code", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Email string `json:"email"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		if err := btauth.SendVerificationCode(ctx, in.Email, r.Header.Get("Accept-Language")); err != nil {
+			fail(rw, err)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	})
+
+	mux.HandleFunc("POST /api/bittunnel/register", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Username         string `json:"username"`
+			Password         string `json:"password"`
+			Email            string `json:"email"`
+			VerificationCode string `json:"verificationCode"`
+			AffCode          string `json:"affCode"`
+			Remember         bool   `json:"remember"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+		defer cancel()
+		btProviderMu.Lock()
+		defer btProviderMu.Unlock()
+		in.Username = strings.TrimSpace(in.Username)
+		if err := btauth.Register(ctx, btauth.RegisterInput{
+			Username:         in.Username,
+			Password:         in.Password,
+			Email:            in.Email,
+			VerificationCode: in.VerificationCode,
+			AffCode:          in.AffCode,
+		}, r.Header.Get("Accept-Language")); err != nil {
+			fail(rw, err)
+			return
+		}
+		if _, err := btauth.SignIn(ctx, in.Username, in.Password); err != nil {
+			type registerFallback struct {
+				btauth.State
+				Registered  bool   `json:"registered"`
+				SignInError string `json:"signInError,omitempty"`
+			}
+			writeJSON(rw, registerFallback{
+				State:       btauth.CurrentState(),
+				Registered:  true,
+				SignInError: err.Error(),
+			})
+			return
+		}
+		if desktop && canRemember && in.Remember {
+			if err := rememberLogin(in.Username, in.Password); err != nil {
+				state := btauth.CurrentState()
+				state.FileError = "无法更新本机保存的密码"
+				writeJSON(rw, state)
+				return
+			}
+		}
+		btauth.RefreshModelsAsync()
+		agent.SyncCatalogSoon()
 		writeJSON(rw, btauth.CurrentState())
 	})
 

@@ -391,3 +391,107 @@ func TestBitTunnelWalletIsDesktopOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestBitTunnelRegisterConfigCodeAndAutoSignIn(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, ".cache"))
+	t.Setenv("BITTUNNEL_AUTH_REQUIRED", "1")
+
+	registered := false
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"system_name":               "BitTunnel",
+					"register_enabled":          true,
+					"password_register_enabled": true,
+					"email_verification":        true,
+					"turnstile_check":           false,
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/verification":
+			if r.URL.Query().Get("email") != "carol@example.com" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "bad email"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": ""})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/user/register":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["verification_code"] != "654321" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "验证码错误"})
+				return
+			}
+			registered = true
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": ""})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/user/login":
+			if !registered {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "not registered"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"id":           18,
+					"username":     "carol",
+					"display_name": "carol",
+					"email":        "carol@example.com",
+					"group":        "default",
+					"access_token": "tok-carol",
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/token/":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": []map[string]any{
+					{"id": 7, "name": "bittunnel", "key": "carol_auto_key", "status": 1, "unlimited_quota": true, "expired_time": -1},
+				},
+			})
+		case r.URL.Path == "/v1/models":
+			_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": []any{}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer upstream.Close()
+	t.Setenv("BITTUNNEL_API_BASE", upstream.URL)
+
+	h := Handler(nil, nil)
+
+	// 1. Register config is public before login.
+	cfgRec := httptest.NewRecorder()
+	h.ServeHTTP(cfgRec, httptest.NewRequest(http.MethodGet, "/api/bittunnel/register/config", nil))
+	if cfgRec.Code != http.StatusOK || !strings.Contains(cfgRec.Body.String(), `"emailVerification":true`) {
+		t.Fatalf("GET /api/bittunnel/register/config: %d %s", cfgRec.Code, cfgRec.Body)
+	}
+
+	// 2. Send verification code.
+	codeRec := httptest.NewRecorder()
+	h.ServeHTTP(codeRec, httptest.NewRequest(http.MethodPost, "/api/bittunnel/register/code", strings.NewReader(`{"email":"carol@example.com"}`)))
+	if codeRec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/bittunnel/register/code: %d %s", codeRec.Code, codeRec.Body)
+	}
+
+	// 3. Wrong code is rejected.
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, httptest.NewRequest(http.MethodPost, "/api/bittunnel/register", strings.NewReader(`{"username":"carol","password":"password123","email":"carol@example.com","verificationCode":"000000"}`)))
+	if badRec.Code == http.StatusOK || !strings.Contains(badRec.Body.String(), "验证码错误") {
+		t.Fatalf("expected verification error, got %d %s", badRec.Code, badRec.Body)
+	}
+
+	// 4. Valid registration creates account and signs in automatically.
+	okRec := httptest.NewRecorder()
+	h.ServeHTTP(okRec, httptest.NewRequest(http.MethodPost, "/api/bittunnel/register", strings.NewReader(`{"username":"carol","password":"password123","email":"carol@example.com","verificationCode":"654321"}`)))
+	if okRec.Code != http.StatusOK || !strings.Contains(okRec.Body.String(), `"signedIn":true`) {
+		t.Fatalf("POST /api/bittunnel/register: %d %s", okRec.Code, okRec.Body)
+	}
+	if p, err := provider.Find("bittunnel"); err != nil || p.Key != "sk-carol_auto_key" {
+		t.Fatalf("expected bittunnel provider after registration, got %+v (%v)", p, err)
+	}
+}
