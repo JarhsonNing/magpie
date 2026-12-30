@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -112,10 +113,14 @@ var runs struct {
 
 // runsFor says whether t's agent is given servers through the gateway at
 // base: Codex on this machine, on magpie, reaching the gateway as this
-// machine does.
+// machine does (with the local key while one is asked here, runVia), and
+// not through a proxy its MCP client would send that address to
+// (hubBridged): each server is its own command then, as off magpie.
 func runsFor(t *Target, base string) bool {
+	k := agent.KeyAt(base)
 	return runOn && t.MCP != nil && t.MCP.Format == fmtCodex && !t.MCP.WSL && t.Agent != nil &&
-		t.Agent.WSL == "" && agent.KeyAt(base) == gateway.Token && runWired(t.Agent)
+		t.Agent.WSL == "" && (k == gateway.Token || k == gateway.LocalKeyMade()) && runWired(t.Agent) &&
+		!hubBridged(t, base)
 }
 
 // runWired says the agent is on magpie, which it is given servers through
@@ -166,6 +171,16 @@ func runVia(s *Server, base string) (*Server, runSpec, bool) {
 	c := *s
 	c.Transport, c.Command, c.Args, c.Env = "http", "", nil, nil
 	c.URL = strings.TrimRight(base, "/") + RunPath + url.PathEscape(s.Name)
+	// with the key, while one is asked of this computer's apps too
+	// (gateway.KeyHere)
+	if k := agent.KeyAt(base); k != gateway.Token {
+		h := maps.Clone(c.Headers)
+		if h == nil {
+			h = map[string]string{}
+		}
+		h["Authorization"] = "Bearer " + k
+		c.Headers = h
+	}
 	return &c, spec, true
 }
 
@@ -532,9 +547,11 @@ func runStart(s *runSession, spec runSpec, init json.RawMessage) (*runChild, jso
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
 			}
-			// a line that isn't JSON-RPC is a server logging to the
-			// wrong stream; agents pass over it too
-			if json.Unmarshal(sc.Bytes(), &m) != nil {
+			if p, ok := rpcPartsOf(sc.Bytes()); ok {
+				m.ID, m.Method = bytes.Clone(p.id), p.method
+			} else if json.Unmarshal(sc.Bytes(), &m) != nil {
+				// a line that isn't JSON-RPC is a server logging to the
+				// wrong stream; agents pass over it too
 				continue
 			}
 			line := slices.Clone(sc.Bytes())
@@ -567,7 +584,7 @@ func runStart(s *runSession, spec runSpec, init json.RawMessage) (*runChild, jso
 		select {
 		case reply, ok := <-ch:
 			var m rpcMsg
-			if ok && json.Unmarshal(reply, &m) == nil {
+			if ok && m.view(reply) == nil {
 				return &m, nil
 			}
 			h := failed("exited", "")
@@ -726,6 +743,9 @@ func (c *runChild) runModern(ctx context.Context, s *runSession, id json.RawMess
 // initialize asked for, each under an id of magpie's, and is the answers
 // by the server's keys.
 func (c *runChild) askClient(ctx context.Context, s *runSession, r *inputRequired) (map[string]json.RawMessage, error) {
+	if err := r.tooMany(); err != nil {
+		return nil, err
+	}
 	keys := make([]string, 0, len(r.InputRequests))
 	for k := range r.InputRequests {
 		keys = append(keys, k)
@@ -890,6 +910,18 @@ func ServeRun(w http.ResponseWriter, r *http.Request, name string) {
 	if !ok {
 		http.Error(w, "magpie gives Codex no server called "+name, http.StatusNotFound)
 		return
+	}
+	// magpie's own server asks the gateway as this computer's own,
+	// whatever key this request came with
+	if ownRoute(&Server{Args: spec.Args}) == gateway.VisionMCPPath {
+		if why := gateway.HeldFromVideo(r, body); why != "" {
+			if len(m.ID) == 0 {
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			runReply(w, rpcError(m.ID, -32602, why))
+			return
+		}
 	}
 	if m.Method == "initialize" {
 		m.Params = namedIfNone(m.Params, gateway.RunClient(r))

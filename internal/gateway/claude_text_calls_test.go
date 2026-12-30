@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The report's lines (Zhenzhen on Discord, Claude Desktop 3.1623.0 on
@@ -38,7 +39,7 @@ func textCallTurn(id string, chunks ...string) []string {
 // through the run's MCP helper, as Claude Code tells it.
 var realCallTurn = []string{
 	`{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_real","model":"claude-fable-5-1","usage":{"input_tokens":3,"output_tokens":1}}}}`,
-	`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01RealCall","name":"mcp__magpie__mcp__ccd_turn__update_plan","input":{}}}}`,
+	`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01RealCall","name":"mcp__tools__mcp__ccd_turn__update_plan","input":{}}}}`,
 	`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"advance\":true}"}}}`,
 	`{"type":"stream_event","event":{"type":"content_block_stop","index":0}}`,
 	`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":20}}}`,
@@ -185,6 +186,28 @@ func TestClaudeTextCallsHoldsOnlyTheLine(t *testing.T) {
 	}
 }
 
+// A line of blanks is held only as far as a call may be indented: each byte
+// of one read it all again, and four million took minutes.
+func TestClaudeTextCallsHoldNoLongLine(t *testing.T) {
+	blanks := strings.Repeat(" ", 4<<10)
+	began := time.Now()
+	var c textCalls
+	shown := 0
+	for range 1 << 10 {
+		shown += len(c.push(blanks))
+		if time.Since(began) > 20*time.Second {
+			t.Fatalf("%d bytes of blanks were read in 20s", shown+len(c.line))
+		}
+	}
+	if held, seen := c.end(); seen || shown+len(held) != 4<<20 || len(held) > 1<<10 {
+		t.Errorf("shown %d bytes, held %d (%v)", shown, len(held), seen)
+	}
+	// and a call after a line that long is held back
+	if out := c.push("\n  " + reportedPlanCall); out != "\n" {
+		t.Errorf("the call is shown: %.80q", out)
+	}
+}
+
 // A conversation told as text says its "[tool call …]" lines are a
 // record, and that writing one calls nothing: for a run started anew and
 // for a turn told with the client's own calls. One with no calls is told
@@ -210,7 +233,7 @@ func TestClaudePromptSaysPastCallsAreARecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := all(blocks); !strings.HasSuffix(got, pastCallsNote+"\n\n</current_turn>") || !strings.Contains(got, "[tool call mcp__magpie__Bash id=toolu_01") {
+	if got := all(blocks); !strings.HasSuffix(got, pastCallsNote+"\n\n</current_turn>") || !strings.Contains(got, "[tool call mcp__tools__Bash id=toolu_01") {
 		t.Fatalf("started anew:\n%s", got)
 	}
 	if got := all(renderClaudeTurn(msgs[1:3], tools)); !strings.HasSuffix(got, "\n\n"+pastCallsNote) {

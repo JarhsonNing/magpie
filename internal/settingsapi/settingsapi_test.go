@@ -172,6 +172,16 @@ func TestVideoGenCheckedAndKept(t *testing.T) {
 	if got := settings.Load().VideoGen; got != "" {
 		t.Fatalf("Automatic left videoGen %q", got)
 	}
+	// Off, as Image generation has (amuwall on X), kept by another row's save
+	if _, _, err := Apply([]byte(`{"videoGen":"off"}`), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Apply([]byte(`{"theme":"light"}`), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings.Load().VideoGen; got != "off" {
+		t.Fatalf("videoGen %q after Off", got)
+	}
 }
 
 func minus(a, b []string) []string {
@@ -243,6 +253,7 @@ func TestRefusedValueWritesNothing(t *testing.T) {
 		"usageAlert":     `101`,
 		"updateChannel":  `"nightly"`,
 		"updateSource":   `"cloudflare"`,
+		"whatsNew":       `"always"`,
 	} {
 		cur := settings.Load()
 		body, err := Body(cur, key, json.RawMessage(value))
@@ -552,6 +563,22 @@ func TestCardHideKeptUnlessSent(t *testing.T) {
 	}
 }
 
+// The Usage cards' columns (VIDDsys39 on X): a save that doesn't send
+// cardColumns keeps the number, and one that sends 0 is Automatic again.
+func TestCardColumnsKeptUnlessSent(t *testing.T) {
+	cur := settings.Defaults()
+	cur.CardColumns = 3
+	for body, want := range map[string]int{`{"theme":"dark"}`: 3, `{"theme":"dark","cardColumns":0}`: 0, `{"theme":"dark","cardColumns":2}`: 2} {
+		in, err := Merge([]byte(body), cur, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.CardColumns != want {
+			t.Errorf("%s: %d columns, want %d", body, in.CardColumns, want)
+		}
+	}
+}
+
 // Settings › Models › Speech (Hank on Discord) takes a model of its own
 // API, "off" or Automatic, and turns away one magpie can't find, as
 // Images does: a transcription model isn't one to read text aloud with.
@@ -614,5 +641,117 @@ func TestKeepHeldAfterKeptUnlessSent(t *testing.T) {
 	}
 	if in.KeepHeldAfter == nil || *in.KeepHeldAfter != -1 {
 		t.Errorf("keepHeldAfter sent -1 saved %v", in.KeepHeldAfter)
+	}
+}
+
+// When to show what's new (humorce on Discord) and the switch it took the
+// place of, which a magpie from before it reads: whichever a save changes
+// decides, and the other follows it, from the window as from the CLI
+// (Body, which sends the rest as it is). A value outside its three is
+// refused in TestRefusedValueWritesNothing.
+func TestWhatsNewAndTheOldSwitchFollowEachOther(t *testing.T) {
+	type pair struct {
+		when string
+		off  bool
+	}
+	for _, c := range []struct {
+		name string
+		cur  pair
+		body string
+		want pair
+	}{
+		{"window picks Off", pair{}, `{"whatsNew":"off","noWhatsNew":false}`, pair{"off", true}},
+		{"window picks After over the old switch off", pair{"", true}, `{"whatsNew":"after","noWhatsNew":true}`, pair{"after", false}},
+		{"window picks Before from Off", pair{"off", true}, `{"whatsNew":"before","noWhatsNew":true}`, pair{"before", false}},
+		{"another row's save keeps both", pair{"after", false}, `{"whatsNew":"after","noWhatsNew":false,"theme":"dark"}`, pair{"after", false}},
+		{"another row's save keeps the old switch off", pair{"", true}, `{"noWhatsNew":true,"theme":"dark"}`, pair{"", true}},
+		{"a page from before it turns the switch off", pair{"after", false}, `{"noWhatsNew":true}`, pair{"off", true}},
+		{"a page from before it turns the switch on", pair{"off", true}, `{"noWhatsNew":false}`, pair{"", false}},
+		{"a page from before it turns it on over After", pair{"after", false}, `{"noWhatsNew":false}`, pair{"after", false}},
+		{"neither sent", pair{"after", false}, `{"theme":"dark"}`, pair{"after", false}},
+	} {
+		cur := settings.Defaults()
+		cur.WhatsNew, cur.NoWhatsNew = c.cur.when, c.cur.off
+		got, err := Merge([]byte(c.body), cur, false)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (pair{got.WhatsNew, got.NoWhatsNew}) != c.want {
+			t.Errorf("%s: whatsNew %q noWhatsNew %v, want %+v", c.name, got.WhatsNew, got.NoWhatsNew, c.want)
+		}
+	}
+	// the CLI: magpie settings set, whose body is the rest as it is
+	for _, c := range []struct {
+		cur        pair
+		key, value string
+		want       pair
+	}{
+		{pair{"after", false}, "noWhatsNew", "true", pair{"off", true}},
+		{pair{"off", true}, "noWhatsNew", "false", pair{"", false}},
+		{pair{"", true}, "whatsNew", `"after"`, pair{"after", false}},
+		{pair{"after", false}, "whatsNew", `"off"`, pair{"off", true}},
+		{pair{"off", true}, "whatsNew", `""`, pair{"", false}},
+	} {
+		cur := settings.Defaults()
+		cur.WhatsNew, cur.NoWhatsNew = c.cur.when, c.cur.off
+		body, err := Body(cur, c.key, json.RawMessage(c.value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Merge(body, cur, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (pair{got.WhatsNew, got.NoWhatsNew}) != c.want {
+			t.Errorf("set %s %s over %+v: whatsNew %q noWhatsNew %v, want %+v", c.key, c.value, c.cur, got.WhatsNew, got.NoWhatsNew, c.want)
+		}
+	}
+}
+
+// The check-in alert turned off (join_xin on X) stays off when a save
+// doesn't send it, and is on until turned off.
+func TestCheckinAlertOffKeptUnlessSent(t *testing.T) {
+	cur := settings.Defaults()
+	if cur.CheckinAlertOff {
+		t.Error("off by default")
+	}
+	cur.CheckinAlertOff = true
+	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.CheckinAlertOff {
+		t.Error("a save that didn't send checkinAlertOff turned the alert back on")
+	}
+	if in, err = Merge([]byte(`{"checkinAlertOff":false}`), cur, false); err != nil {
+		t.Fatal(err)
+	}
+	if in.CheckinAlertOff {
+		t.Error("checkinAlertOff sent false left the alert off")
+	}
+}
+
+// The skill check turned off (gandli on X) is the user's own choice: a
+// save that doesn't send skillCheckOff (the tray panel, a page from
+// before it) leaves it off, and one that sends false turns it back on.
+func TestSkillCheckOffKeptUnlessSent(t *testing.T) {
+	cur := settings.Defaults()
+	cur.SkillCheckOff = true
+	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.SkillCheckOff {
+		t.Error("a save that didn't send skillCheckOff turned the check back on")
+	}
+	in, err = Merge([]byte(`{"theme":"dark","skillCheckOff":false}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.SkillCheckOff {
+		t.Error("skillCheckOff sent false left the check off")
+	}
+	if settings.Defaults().SkillCheckOff {
+		t.Error("off by default")
 	}
 }

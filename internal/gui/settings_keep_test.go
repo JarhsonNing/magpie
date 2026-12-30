@@ -22,10 +22,12 @@ func TestSettingsSaveKeepsCorruptFile(t *testing.T) {
 		{"/api/settings/quota-left", `{"on":true}`},
 		{"/api/settings/panel-art", `{"hidden":true}`},
 		{"/api/settings/savings", `{"on":false}`},
+		{"/api/settings/claude-code-download", `{"on":false}`},
 		{"/api/plugin-pages/fold", `{"folded":true}`},
 		{"/api/nav/fold", `{"group":"models","folded":true}`},
 		{"/api/providers/groups", `{"groups":[{"id":"g1","name":"Relays","members":["relay"]}]}`},
 		{"/api/providers/groups/fold", `{"id":"g1","folded":true}`},
+		{"/api/settings/gateway-key-usage", `{"hidden":true}`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			h := t.TempDir()
@@ -87,6 +89,24 @@ func TestSettingsSaveKeepsModelChoices(t *testing.T) {
 	}
 }
 
+// Settings offers the languages settings.Save takes, in its order: one
+// the window offers and the save refuses can't be picked.
+func TestLocalesAreLangs(t *testing.T) {
+	js, err := os.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(js), "\nconst LOCALES = [")
+	list, _, _ = strings.Cut(list, "];\n")
+	var got []string
+	for _, m := range regexp.MustCompile(`\["([\w-]+)", "[^"]+"\]`).FindAllStringSubmatch(list, -1) {
+		got = append(got, m[1])
+	}
+	if !reflect.DeepEqual(got, settings.Langs) {
+		t.Fatalf("app.js LOCALES: %v\nsettings.Langs: %v", got, settings.Langs)
+	}
+}
+
 // Everything in settings the Settings page doesn't send — the models hidden
 // from an agent one by one among it — outlives a save of that page: each
 // field prefsKeep leaves out is set here, and must be as it was after a
@@ -123,6 +143,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		PickedModels:            map[string][]string{"opencode": {"p/m"}},
 		OwnModelsHidden:         []string{"dsh"},
 		OwnModelsShown:          []string{"codex"},
+		PickerTiersHidden:       []string{"claude"},
 		PicksJoin:               []string{"opencode"},
 		OrderedModels:           map[string][]string{"codex": {"group/g", "p/n"}},
 		FastPicks:               map[string][]string{"codex": {"p/n"}},
@@ -155,6 +176,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		ModelKinds:              map[string]string{"p/m": "video"},
 		ModelHeaders:            map[string]map[string]string{"p/m": {"X-Endpoint": "ep-1"}},
 		ModelSystemPrompts:      map[string]string{"p/m": "Answer in Chinese."},
+		ModelNotes:              map[string]string{"p/m": "For long refactors"},
 		ModelTiers:              map[string]string{"p/m": "ultrafast"},
 		ModelUpstreams:          map[string]string{"p/m": "deepinfra/fp4"},
 		ModelProxies:            map[string]string{"p/m": "direct"},
@@ -199,16 +221,21 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		IDNames:                 true,
 		ProviderFirst:           true,
 		AgentSuffix:             map[string]string{"pi": "off"},
+		AgentRedact:             map[string]string{"pi": "on"},
+		RedactNewGroups:         true,
 		BareModelIDs:            true,
 		CodexAgentsV1:           true,
 		CodexTitles:             "off",
 		CodexDescriptions:       "fake/m1",
 		CodexPredictions:        "off",
 		CodexSuggestions:        "fake/m1",
+		CodexSmallModel:         "fake/m1",
 		CodexAutoReview:         "fake/m1",
+		CodexImages:             "session",
 		CodexSubagentModel:      "codex/gpt-6-astra",
 		CodexServiceTier:        "priority",
 		CodexClient:             "desktop",
+		CodexDaybreak:           "on",
 		CodexOpen:               "terminal",
 		DesktopSubagentModel:    "fake/m2",
 		AgySubagentModel:        "fake/m2",
@@ -226,7 +253,11 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		CodexNoCredits:          []string{"me@example.com"},
 		CodexCreditsLast:        []string{"two@example.com"},
 		CodexCreditsFirst:       []string{"three@example.com"},
+		PluginSpendsWallet:      []string{"opendesign:me@example.com"},
 		CodexWarmAtOf:           map[string]string{"me@example.com": "09:00"},
+		ClaudeWarmAtOf:          map[string]string{"me@example.com": "11:00"},
+		CodexWarmQuiet:          "01:00-06:00",
+		ClaudeWarmQuiet:         "23:00-07:00",
 		TextSize:                125,
 		UpdateSkip:              "0.1.500",
 		UpdateMirror:            "https://mirror.example/",
@@ -239,6 +270,11 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		DesktopIsolated:         true,
 		GuideHidden:             true,
 		PanelArtHidden:          true,
+		UseFor:                  []string{"own", "route"},
+		UseForChosen:            true,
+		UseForShown:             []string{"usage"},
+		UseForLeft:              []string{"masking"},
+		UseForHintOff:           true,
 		GatewayMode:             "off",
 		QuotaReads:              "asked",
 		SearchAll:               true,
@@ -281,17 +317,28 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.MTLS = true                                   // Network and sharing's settings/mtls
 	was.Wallpaper = 1700000000000                     // Settings > General's Background image, appearance/wallpaper
 	was.WallpaperShow = 28                            // and how much of it shows, the same route
+	was.WallpaperDir = "/tmp/wallpapers"              // local folder for random wallpaper, the same route
+	was.WallpaperFile = "pic.png"                     // last picked file in that folder, the same route
+	was.WallpaperOrder = settings.WallpaperByName     // and the order its pictures come in, appearance/folder
+	was.WallpaperOff = true                           // muted wallpaper toggle, the same route
 	was.Contrast = settings.ContrastMore              // Settings > General's Increase contrast, sent by its own row alone
 	was.HTTPS = true                                  // Network and sharing's settings/https
 	was.OnTop = true                                  // the title bar's pin, window/ontop
+	was.Skydive = true                                // the Skydive page's own switch
+	was.SkydivePrefs.Speed = "fast"                   // and its choices, skydive/prefs
 	was.ImageResolution = "4K"                        // Settings > Images' Resolution row, sent by that row alone
 	was.Translate = "p/m"                             // Settings > Models' Advanced › Translation, sent by that row alone
 	was.GroupDraft = "p/d"                            // Settings > Models' Advanced › Group drafting and Smart create's "Drafted by", sent by those alone
+	was.GroupDraftEffort = "high"                     // the Thinking beside Group drafting's model and Smart create's drafter, sent by those alone
+	was.MaskingOff = true                             // masking's one switch, saved by its own control (hgk0x on X)
 	was.RedactModelDir = "/Volumes/models"            // Privacy's Advanced › models folder, moved by its own route
 	was.RedactModelDevice = "1"                       // Privacy's Advanced › the GPU the model runs on, set by its own route
+	was.ImageReaderSystem = true                      // Privacy's Advanced › Read images with a local model turned off, image-reader
 	was.Name = "Tokyo box"                            // Network and sharing's Advanced › Name, sent by its own row alone
 	was.Tunnels = true                                // Network and sharing's Advanced › Answer tunnels on this computer, settings/tunnels
+	was.LocalKey = true                               // Network and sharing's Advanced › Require a key on this computer, settings/localkey
 	was.TimeZone = "Asia/Tokyo"                       // Settings > Usage's Advanced › Time zone, sent by its own row alone
+	was.ClaudeReads = "asked"                         // Settings > Usage's Advanced › Claude allowance, settings/quota-reads
 	was.QuotaEvery = 15                               // Settings > Usage's Advanced › Background refresh, settings/quota-every
 	// Privacy's Advanced › how long and how much recorded gateway
 	// conversations are kept, each sent by its own row alone (wangdepan on X)
@@ -304,11 +351,12 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	// routes (plugins#1346); a theme save sends the browser's zone and
 	// changes neither time
 	was.ClockZones = map[string]string{settings.ClockBarkDaily: "Asia/Tokyo", settings.ClockCodexWarmOf("me@example.com"): "America/New_York"}
-	// and Telegram, Discord, Pushover, DingTalk and ServerChan theirs
+	// and Telegram, Discord, Pushover, DingTalk, ServerChan and ntfy theirs
 	// (settings/alert-channels)
 	was.TelegramToken, was.TelegramChat, was.DiscordWebhook = "1:kept", "12345", "https://discord.com/api/webhooks/1/kept"
 	was.PushoverToken, was.PushoverUser = "aKeptPushoverTokenForTests0001", "uKeptPushoverUserKeyForTest001"
 	was.DingTalkWebhook, was.DingTalkSecret, was.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=kept", "SECkept", "SCT1TkeptSendKey"
+	was.NtfyServer, was.NtfyTopic, was.NtfyToken = "https://ntfy.example.com", "keptNtfyTopic", "tk_keptNtfyToken"
 	was.TelegramAPI = "https://tg.example.com/bot-api"
 	// and the update webhook a container calls, its own (settings/update-hook)
 	was.UpdateHook, was.UpdateHookToken = "http://watchtower:8080/v1/update?key=kept", "kept-watchtower-token"
@@ -320,7 +368,14 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.NoGroupSavings = true // a group's saving line's Hide this line, settings/savings
 	was.NoGroupTokens = true  // a group's Tokens row's Hide this line, settings/group-tokens
 	was.OpenInTray = true     // General's Advanced Show window when magpie opens, settings/open-window
+	was.NoNameLinks = true    // General's Advanced Names open their settings, settings/name-links
 	was.TranslateOK = true    // the listings' Translate, and Translation's Automatic, each sent alone (freefcw on X)
+	// the installed skills' question, sent alone (GoldenLoaf12h on X)
+	was.TranslateSkills = map[string]string{"relay": settings.SkillsTranslated}
+	// the Gateway page's Hide usage, settings/gateway-key-usage
+	was.GatewayKeysUsageHidden = true
+	// the Claude subscription's Advanced › Download Claude Code automatically, settings/claude-code-download
+	was.ClaudeCodeNoDownload = true
 	if err := settings.Save(was); err != nil {
 		t.Fatal(err)
 	}
@@ -426,5 +481,48 @@ func TestPanelArtHidden(t *testing.T) {
 	}
 	if s := settings.Load(); s.PanelArtHidden || s.Theme != "dark" {
 		t.Fatalf("shown again: hidden %v theme %q", s.PanelArtHidden, s.Theme)
+	}
+}
+
+// The Gateway page's Hide usage is kept in settings.json, so it holds over
+// an update and a Docker image pulled again on the same /config, and in
+// every browser (chen on Discord): the keys' list says it, a save of the
+// Settings page leaves it, and Show usage takes it off.
+func TestGatewayKeysUsageHidden(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	t.Setenv("USERPROFILE", h)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
+	call := func(method, path, body string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		Handler(nil, nil).ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	if body := call("GET", "/api/caller-keys", ""); !strings.Contains(body, `"usageHidden":false`) {
+		t.Fatalf("hidden before anyone hid it: %s", body)
+	}
+	if body := call("POST", "/api/settings/gateway-key-usage", `{"hidden":true}`); !strings.Contains(body, `"usageHidden":true`) {
+		t.Fatalf("the answer doesn't say it is hidden: %s", body)
+	}
+	call("POST", "/api/settings", `{"theme":"dark"}`)
+	if s := settings.Load(); !s.GatewayKeysUsageHidden || s.Theme != "dark" {
+		t.Fatalf("after a save of the Settings page: hidden %v theme %q", s.GatewayKeysUsageHidden, s.Theme)
+	}
+	if body := call("GET", "/api/caller-keys", ""); !strings.Contains(body, `"usageHidden":true`) {
+		t.Fatalf("the keys' list doesn't say it: %s", body)
+	}
+	call("POST", "/api/settings/gateway-key-usage", `{"hidden":false}`)
+	if settings.Load().GatewayKeysUsageHidden {
+		t.Fatal("still hidden after Show usage")
+	}
+	rec := httptest.NewRecorder()
+	Handler(nil, nil).ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings/gateway-key-usage", strings.NewReader(`{}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("no hidden: %d %s", rec.Code, rec.Body)
 	}
 }

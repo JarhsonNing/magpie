@@ -54,3 +54,37 @@ window.fetchSaid = function fetchSaid(r, picks) {
   if (p) seeModels([p]);
   return listChangeSaid(r.change, p ? freshModels(p, picks || p.chosen || []).map((m) => m.name || m.id) : []);
 };
+
+// refetchModels is the editor's Fetch models (again) of p, its button
+// refresh: the list asked with the key and options typed, merged as
+// Refetch merges, what changed said and the editor drawn again
+window.refetchModels = async function refetchModels(p, refresh) {
+  refresh.classList.add("busy");
+  try {
+    // and a plugin's options as the form has them, saved or not
+    // (withtee on X: "Free models only" turned off still listed the
+    // free models alone until a Save)
+    const r = await api("provider/models", { ...asTyped(), ...(draft?.pluginOptions ? { pluginOptions: draft.pluginOptions } : {}), id: p.id });
+    // picks the vendor dropped leave this editor's draft too, or Save put them back
+    if (r.dropped?.length && editing === p.id && draft) draft.chosen = draft.chosen.filter((x) => !r.dropped.includes(x));
+    // its only picks dropped: the editor waits for them, as reopened it would (awayText)
+    if (!draft?.chosen[0] && p.chosen?.[0] && r.provider?.picksAway?.[0] && editing === p.id) Object.assign(draft, { away: r.provider.picksAway, picking: true });
+    // and how it differs from the list before, a second longer to read it (chen on Discord),
+    // with the models in it new to the user and not picked (canlee886 on X)
+    // and the keys whose lists weren't read, which keep the models they had (#9997)
+    const said = [t("{p}: {n} models", { p: p.name, n: r.count }), ...fetchSaid(r, editing === p.id && draft?.chosen),
+      ...(r.unread ? [t("{n} of {m} keys not read", { n: r.unread, m: r.keys })] : [])].join(" · ");
+    status(said, r.unread ? "warn" : "ok", statusShown(said, 3500) + 1000);
+    // the redraw keeps the draft and its picks (#464)
+    await loadProviders();
+  } catch (e) { statusErr(e); refresh.classList.remove("busy"); }
+};
+
+// forgetModels is the editor's Forget of p, its button forget: the list
+// fetched from the vendor dropped, the models.dev one used till the next
+// fetch; the picks stay in the draft, as on a Fetch models
+window.forgetModels = async function forgetModels(p, forget) {
+  forget.classList.add("busy");
+  try { await api("provider/unfetch", { id: p.id }); await loadProviders(); }
+  catch (e) { statusErr(e); forget.classList.remove("busy"); }
+};

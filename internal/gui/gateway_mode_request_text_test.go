@@ -22,7 +22,7 @@ import (
 // TuChuan9527 on X: a gateway shared with other people kept what each of
 // their requests said for whoever opens its page, with the switch that
 // stops it on by default. In gateway mode request content is off until the
-// admin turns it on in Settings › Privacy: no route of the page gives a
+// admin turns it on in Settings › Privacy & Security: no route of the page gives a
 // request's text, its reply, the request as masking sent it, the text
 // around a masked value or the value itself, and what was kept before
 // gateway mode is let go of at the next read. The calls themselves (model,
@@ -149,6 +149,19 @@ func TestGatewayModeKeepsRequestContentFromThePage(t *testing.T) {
 		t.Fatalf("gateway mode: the masking record keeps the text: %+v %q", rs[0], sent)
 	}
 	shows("gateway mode", now, false)
+	// and the page is told why, so it says so and not that magpie
+	// restarted, and that this run holds the record, so what its answer
+	// put back is known (rigentei on X, in Docker)
+	record := func(what string, hidden bool) {
+		t.Helper()
+		rs, _ := maskrec.List(0, 1, maskrec.Filter{})
+		_, b := do("GET", "/api/masking/record?key="+strconv.FormatInt(rs[0].Key, 10), "")
+		var r struct{ Held, Hidden bool }
+		if err := json.Unmarshal([]byte(b), &r); err != nil || !r.Held || r.Hidden != hidden {
+			t.Errorf("%s: record %+v (%v), want held, hidden %v: %.300s", what, r, err, hidden, b)
+		}
+	}
+	record("gateway mode", true)
 	var calls []gateway.Call
 	for _, c := range s.Recent() {
 		if c.Route == now {
@@ -159,7 +172,7 @@ func TestGatewayModeKeepsRequestContentFromThePage(t *testing.T) {
 		t.Fatalf("gateway mode: the call, without its bodies: %+v", calls)
 	}
 
-	// the admin turns it on in Settings › Privacy: shown from then on,
+	// the admin turns it on in Settings › Privacy & Security: shown from then on,
 	// and kept on through a save that doesn't send it
 	if code, b := do("POST", "/api/settings", `{"hideRequestText":false,"showRequestText":true}`); code != http.StatusOK {
 		t.Fatalf("turn on: %d %s", code, b)
@@ -171,6 +184,7 @@ func TestGatewayModeKeepsRequestContentFromThePage(t *testing.T) {
 		t.Fatal("turned on: request content hidden")
 	}
 	shows("turned on in gateway mode", ask("the third secret question"), true)
+	record("turned on in gateway mode", false)
 
 	// and off again
 	if code, b := do("POST", "/api/settings", `{"hideRequestText":true,"showRequestText":false}`); code != http.StatusOK {

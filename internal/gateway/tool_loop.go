@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -55,18 +56,18 @@ const toolLoopWho = "Tool loop stopped"
 
 // toolResultMarks are what each API's tool result is written with, for a
 // body with fewer than toolLoopRepeats of them to be let by unparsed.
-var toolResultMarks = map[provider.Protocol][][]byte{
-	provider.Responses: {[]byte(`_output"`)}, // function_call_output, custom_tool_call_output, …
-	provider.Chat:      {[]byte(`"tool_call_id"`)},
-	provider.Anthropic: {[]byte(`"tool_result"`)},
-	provider.Gemini:    {[]byte(`"functionResponse"`), []byte(`"function_response"`)},
+var toolResultMarks = map[provider.Protocol][]string{
+	provider.Responses: {`_output"`}, // function_call_output, custom_tool_call_output, …
+	provider.Chat:      {`"tool_call_id"`},
+	provider.Anthropic: {`"tool_result"`},
+	provider.Gemini:    {`"functionResponse"`, `"function_response"`},
 }
 
 // toolLoopGuard is body as r goes on, with the model told of the tool
 // loop its conversation is in, or stopped true when r was answered here,
 // its loop having gone on after the model was told.
 func (s *Server) toolLoopGuard(w http.ResponseWriter, r *http.Request, from provider.Protocol, body []byte) (_ []byte, stopped bool) {
-	if settings.Shared().NoLoopGuard || !mayLoop(from, body) {
+	if settings.Ref().NoLoopGuard || !mayLoop(from, body) {
 		return body, false
 	}
 	req, loop, ok := loopIn(from, body)
@@ -82,6 +83,7 @@ func (s *Server) toolLoopGuard(w http.ResponseWriter, r *http.Request, from prov
 		// model was told first
 	}
 	why := loop.why()
+	req.startAlone = readsStartAlone(r)
 	s.answeredHere(r, from, body, toolLoopWho, why, func() {
 		writeLocalText(w, from, req, loop.notice(conversationLang(from, body)))
 	})
@@ -118,7 +120,7 @@ func loopIn(from provider.Protocol, body []byte) (_ *Request, _ toolLoop, ok boo
 func mayLoop(from provider.Protocol, body []byte) bool {
 	n := 0
 	for _, m := range toolResultMarks[from] {
-		n += bytes.Count(body, m)
+		n += bodyCount(body, m, toolLoopRepeats-n)
 	}
 	return n >= toolLoopRepeats
 }
@@ -200,6 +202,28 @@ func tailOfIn(from provider.Protocol, body []byte, keep int, bare bool) (_ []byt
 	if !list.IsArray() || list.Index <= 0 {
 		return body, true
 	}
+	head, rest := body[:list.Index], body[list.Index+len(list.Raw):]
+	if bare {
+		head, rest = append(append([]byte(`{"`), conversationKey[from]...), `":`...), []byte("}")
+	}
+	talk := body[list.Index : list.Index+len(list.Raw)]
+	if ends, ok := talkEndsOf(talk); ok {
+		n := ends.len()
+		if n <= keep {
+			return body, true
+		}
+		out := make([]byte, 0, len(head)+len(talk)-ends.at(n-keep-1)+2+len(rest))
+		out = append(append(out, head...), '[')
+		ends.each(talk, n-keep, func(el []byte) bool {
+			if out[len(out)-1] != '[' {
+				out = append(out, ',')
+			}
+			out = append(out, el...)
+			return true
+		})
+		out = append(out, ']')
+		return append(out, rest...), false
+	}
 	// the newest tailItems items, in a ring: a list of every item was
 	// some 90 KB a 1,000-item Codex input, made on every agent turn
 	type item struct {
@@ -218,10 +242,6 @@ func tailOfIn(from provider.Protocol, body []byte, keep int, bare bool) (_ []byt
 	}
 	first, last := ring[n%keep], ring[(n-1)%keep]
 	items := last.index + len(last.raw) - first.index + 2
-	head, rest := body[:list.Index], body[list.Index+len(list.Raw):]
-	if bare {
-		head, rest = append(append([]byte(`{"`), conversationKey[from]...), `":`...), []byte("}")
-	}
 	// a slice made to its size, not a bytes.Buffer: under -race the
 	// Buffer's Grow allocates its slice twice
 	out := make([]byte, 0, len(head)+items+len(rest))
@@ -240,8 +260,9 @@ func tailOfIn(from provider.Protocol, body []byte, keep int, bare bool) (_ []byt
 // toolLoop is a conversation's newest exchange and how many turns in a row
 // it was made.
 type toolLoop struct {
-	calls []Part // the turn's calls, for the notice to name
-	turns int
+	calls   []Part // the turn's calls, for the notice to name
+	turns   int
+	refusal string
 }
 
 // toolLoopOf is the loop msgs end in, when their last toolLoopRepeats
@@ -257,7 +278,40 @@ func toolLoopOf(msgs []Message) (toolLoop, bool) {
 	if n < toolLoopRepeats {
 		return toolLoop{}, false
 	}
-	return toolLoop{calls: last.calls, turns: n}, true
+	return toolLoop{calls: last.calls, turns: n, refusal: toolRefusal(last.calls, runs[len(runs)-1].parts)}, true
+}
+
+var customToolName = lazyre.New(`^[a-zA-Z0-9_-]+$`)
+
+// Codex can refuse a custom tool in plain text, without an error flag
+// (#7099). Only after finding a loop, recognize the complete diagnostic
+// for a call in its newest turn. Never quote a snippet of arbitrary
+// output in the log or in a reply the agent can send on its next turn.
+func toolRefusal(calls, said []Part) string {
+	const prefix = "unsupported custom tool call: "
+	type call struct{ id, name string }
+	var made map[call]bool
+	for _, p := range said {
+		if p.Kind != ToolResult || p.CallID == "" || len(p.Images) != 0 || len(p.Audio) != 0 {
+			continue
+		}
+		name, ok := strings.CutPrefix(p.Text, prefix)
+		if !ok || name == "" || len(name) > 64 || !customToolName.MatchString(name) {
+			continue
+		}
+		if made == nil {
+			made = make(map[call]bool, len(calls))
+			for _, c := range calls {
+				made[call{c.ID, c.Name}] = true
+			}
+		}
+		// A function call to exec_command can carry the refusal
+		// of exec too, as in the original #7099 regression test.
+		if made[call{p.CallID, name}] || name == "exec" && made[call{p.CallID, "exec_command"}] {
+			return prefix + name
+		}
+	}
+	return ""
 }
 
 // mayRepeat is false when msgs, a conversation's newest items, end in two
@@ -441,48 +495,40 @@ func exchangeOf(asked, said []Part) (exchange, bool) {
 	// each call with its results, in the order they came; then the
 	// results of no call here, grouped by the id they answer
 	keys := make([]uint64, 0, len(calls)+1)
-	answered := make([]bool, len(said))
+	// each id's first result, and each result's next one of its id, as
+	// places in said counted from 1: a look through every result for each
+	// call took 12 s of a core for forty thousand of each
+	results := map[string]int{}
+	next := make([]int, len(said))
+	for j := len(said) - 1; j >= 0; j-- {
+		if p := &said[j]; p.Kind == ToolResult {
+			next[j], results[p.CallID] = results[p.CallID], j+1
+		}
+	}
+	sum := func(id string) {
+		first := results[id]
+		for j := first; j != 0; j = next[j-1] {
+			if j != first {
+				h.WriteByte(1)
+			}
+			writeResultSum(&h, said[j-1])
+		}
+		delete(results, id)
+	}
 	for _, c := range calls {
 		h.Reset()
 		h.WriteString(c.Name)
 		h.WriteByte(0)
 		h.WriteString(steadyArgs(c.Args))
 		h.WriteByte(0)
-		first := true
-		for j, p := range said {
-			if p.Kind != ToolResult || p.CallID != c.ID || answered[j] {
-				continue
-			}
-			answered[j] = true
-			if !first {
-				h.WriteByte(1)
-			}
-			first = false
-			writeResultSum(&h, p)
-		}
+		sum(c.ID)
 		keys = append(keys, h.Sum64())
 	}
-	var orphans []string // the ids of results of no call, as they came
-	for j, p := range said {
-		if p.Kind == ToolResult && !answered[j] && !slices.Contains(orphans, p.CallID) {
-			orphans = append(orphans, p.CallID)
-		}
-	}
-	for _, id := range orphans {
+	for id := range results { // of no call here
 		h.Reset()
 		h.WriteByte(0)
 		h.WriteByte(0)
-		first := true
-		for j, p := range said {
-			if p.Kind != ToolResult || answered[j] || p.CallID != id {
-				continue
-			}
-			if !first {
-				h.WriteByte(1)
-			}
-			first = false
-			writeResultSum(&h, p)
-		}
+		sum(id)
 		keys = append(keys, h.Sum64())
 	}
 	slices.Sort(keys)
@@ -560,30 +606,65 @@ var runNoise = []struct {
 	{`"duration_seconds"`, lazyre.New(`("duration_seconds"\s*:\s*)[0-9.eE+-]+`), "${1}#"},
 }
 
+// benchLine and benchOk are what go test -bench writes of the run itself
+// rather than of what it found, which differs every time the same
+// benchmark runs: the iteration count and every number-with-unit column of
+// a result line, and the package summary's elapsed seconds. The
+// benchmark's name, its status (ok, FAIL) and the package stay, so a
+// benchmark whose code changed is still a different result.
+var (
+	// benchLine is a result line's jittered numbers: "BenchmarkParse-8
+	// 1000 123.4 ns/op 5.1 MB/s 320 B/op 2 allocs/op", a custom metric
+	// (MB/req, B/op-saved) among them. Only a number with a unit Go's
+	// testing writes is taken, so "ns/operations" and prose after the
+	// numbers are left alone.
+	benchLine = lazyre.New(`(?m)^(Benchmark\S*)[ \t]+[0-9]+(?:[ \t]+[0-9.]+ [A-Za-zµ]+/(?:op(?:-[A-Za-z0-9]+)*|s|sec|req|iter|ns|ms|µs))+(\r?)$`)
+	// benchOk is a summary line's elapsed time: Go's cmd/go prints "ok  \t"
+	// (two spaces, a tab) before the package, FAIL a plain tab.
+	benchOk = lazyre.New(`(?m)^(ok|FAIL)([ \t]*\t)([^\t\n]+)[ \t]+[0-9.]+s([ \r]*)$`)
+)
+
 func steadyResult(s string) string {
 	for _, n := range runNoise {
 		if strings.Contains(s, n.mark) {
 			s = n.re.ReplaceAllString(s, n.with)
 		}
 	}
+	// benchmark noise only where the result really is a benchmark's: a
+	// plain TSV whose rows start with ok, or source that mentions ns/op,
+	// is left as it is
+	if strings.Contains(s, "ns/op") && benchLine.MatchString(s) {
+		s = benchLine.ReplaceAllString(s, "${1} #${2}")
+		s = benchOk.ReplaceAllString(s, "${1}${2}${3}\t#${4}")
+	}
 	return s
 }
 
+// callsNamed is how many of a turn's calls the notice names.
+const callsNamed = 10
+
 // called is a turn's calls as the notice names them, each cut short.
 func (l toolLoop) called() string {
-	names := make([]string, 0, len(l.calls))
-	for _, c := range l.calls {
+	names := make([]string, 0, min(len(l.calls), callsNamed+1))
+	for i, c := range l.calls {
+		if i == callsNamed {
+			names = append(names, "…")
+			break
+		}
 		args := steadyArgs(c.Args)
 		if r := []rune(args); len(r) > 120 {
 			args = string(r[:120]) + "…"
 		}
-		names = append(names, c.Name+" "+args)
+		names = append(names, budget.Name(c.Name)+" "+args)
 	}
 	return strings.Join(names, "; ")
 }
 
 // why is what the Routing, Usage and Sessions views say of the turn.
 func (l toolLoop) why() string {
+	if l.refusal != "" {
+		return fmt.Sprintf("tool loop: the client refused the call %d turns in a row (%s; %s); answered by magpie, sent nowhere", l.turns, l.refusal, l.called())
+	}
 	return fmt.Sprintf("tool loop: the same tool call got the same result %d turns in a row (%s); answered by magpie, sent nowhere", l.turns, l.called())
 }
 
@@ -593,11 +674,22 @@ func (l toolLoop) why() string {
 // named as the GUI in that language names it (Korean, which the GUI
 // hasn't, as English does).
 func (l toolLoop) notice(lang string) string {
-	f, ok := toolLoopNotices[lang]
-	if !ok {
-		f = toolLoopNotices[langEN]
+	if _, ok := toolLoopNotices[lang]; !ok {
+		lang = langEN
 	}
-	return fmt.Sprintf(f, l.turns, l.called())
+	if l.refusal != "" {
+		return fmt.Sprintf(toolRefusalNotices[lang], l.turns, l.refusal, l.called())
+	}
+	return fmt.Sprintf(toolLoopNotices[lang], l.turns, l.called())
+}
+
+var toolRefusalNotices = map[string]string{
+	langEN:   "This turn was stopped before it reached the model. The client refused the same tool call %d times in a row: %s (%s). Ask the agent to use a tool the client supports.",
+	langZH:   "这一轮在发给模型之前已被停止。客户端拒绝了同一个工具调用，连续 %d 次返回同一错误：%s（%s）。请让 Agent 改用客户端支持的工具。",
+	langZHTW: "這一輪在送給模型之前已被停止。用戶端拒絕了同一個工具呼叫，連續 %d 次傳回相同的錯誤：%s（%s）。請讓 Agent 改用用戶端支援的工具。",
+	langJA:   "このターンはモデルに送る前に止めました。クライアントが同じツール呼び出しを %d 回続けて拒否しました：%s（%s）。クライアントが対応するツールを使うようエージェントに伝えてください。",
+	langKO:   "이 turn은 모델에 보내기 전에 중단했어요. 클라이언트가 같은 툴콜을 %d번 연속으로 거부했어요: %s (%s). 에이전트에게 클라이언트가 지원하는 툴을 사용해 달라고 해 주세요.",
+	langDE:   "Dieser Zug wurde angehalten, bevor er das Modell erreichte. Der Client hat denselben Tool-Aufruf %d-mal hintereinander abgelehnt: %s (%s). Bitte den Agenten, ein vom Client unterstütztes Tool zu verwenden.",
 }
 
 // toolLoopNotices are the notice in each language, given the turns and
@@ -607,7 +699,7 @@ var toolLoopNotices = map[string]string{
 	langZH:   "这一轮在发给模型之前已被停止：Agent 连续 %d 次调用了同一个工具，每次得到的结果都一样（%s）。模型陷入了重复，再继续每一轮都只是多一次请求而没有进展，所以这一轮没有发出。告诉 Agent 接下来怎么做，对话就会继续；在 设置 › 模型 › 回复 › 停止循环的回复 中可以关闭这项检查。",
 	langZHTW: "這一輪在送給模型之前已被停止：Agent 連續 %d 次呼叫了同一個工具，每次得到的結果都一樣（%s）。模型陷入了重複，再繼續每一輪都只是多一次請求而沒有進展，所以這一輪沒有送出。告訴 Agent 接下來怎麼做，對話就會繼續；在 設定 › 模型 › 回覆 › 停止循環的回覆 中可以關閉這項檢查。",
 	langJA:   "このターンはモデルに送る前に止めました：エージェントが同じツール呼び出しを %d 回続けて実行し、毎回同じ結果を受け取りました（%s）。モデルが同じことを繰り返しており、続けても進展のないリクエストが増えるだけなので、このターンはどこにも送っていません。次にどうするかをエージェントに伝えれば会話は続きます。設定 › モデル › 応答 › ループする応答を止める でこのチェックをオフにできます。",
-	langKO:   "이 턴은 모델에 보내기 전에 중단되었습니다: 에이전트가 같은 도구 호출을 %d번 연속으로 실행했고 매번 같은 결과를 받았습니다(%s). 모델이 같은 일을 반복하고 있어 계속해도 진전 없이 요청만 늘어나므로, 이 턴은 어디에도 보내지 않았습니다. 에이전트에게 어떻게 진행할지 알려 주면 대화가 이어집니다. Settings › Models › Replies › Stop looping replies 에서 이 검사를 끌 수 있습니다.",
+	langKO:   "이 turn은 모델에 보내기 전에 중단했어요. 에이전트가 같은 툴콜을 %d번 연속으로 실행했고 매번 같은 결과를 받았어요(%s). 모델이 같은 동작을 반복하고 있어서, 계속하면 turn마다 진전 없는 request만 하나씩 늘어나요. 그래서 이 turn은 어디에도 보내지 않았어요. 에이전트에게 어떻게 진행할지 알려 주면 대화가 이어져요. 설정 › 모델 › 답변 › 반복되는 답변 중단에서 이 검사를 끌 수 있어요.",
 	langDE:   "Dieser Zug wurde angehalten, bevor er das Modell erreichte: Der Agent hat denselben Tool-Aufruf %d-mal hintereinander ausgeführt und jedes Mal dasselbe Ergebnis erhalten (%s). Das Modell wiederholt sich, und jeder weitere Zug wäre eine weitere Anfrage ohne Fortschritt, daher wurde dieser Zug nirgendwohin gesendet. Sag dem Agenten, wie es weitergeht, und das Gespräch läuft weiter; Einstellungen › Modelle › Antworten › Schleifende Antworten beenden schaltet diese Prüfung aus.",
 }
 

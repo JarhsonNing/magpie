@@ -28,11 +28,7 @@ const answerToolDescription = "Use this tool to give your final answer, as its i
 // answerTool is the tool a request with a schema is answered through, named
 // apart from the client's tools.
 func answerTool(tools []Tool, schema json.RawMessage) Tool {
-	name := answerToolName
-	for n := 2; slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }); n++ {
-		name = fmt.Sprintf("%s%d", answerToolName, n)
-	}
-	return Tool{Name: name, Description: answerToolDescription, Schema: cliSchema(schema)}
+	return Tool{Name: freeToolName(tools, answerToolName, ""), Description: answerToolDescription, Schema: cliSchema(schema)}
 }
 
 // answerAsk asks a turn that ended without the answer tool for its call.
@@ -59,7 +55,7 @@ func compileAnswerSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft7)
 	c.UseLoader(noSchemaLoads{})
-	const loc = "magpie:answer.json"
+	const loc = "urn:answer.json"
 	if err := c.AddResource(loc, doc); err != nil {
 		return nil, fmt.Errorf("the JSON schema can't be used: %v", err)
 	}

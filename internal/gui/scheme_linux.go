@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/deskentry"
 	"github.com/yetone/magpie/internal/proc"
 )
 
@@ -54,18 +55,8 @@ func registerScheme() error {
 	iconErr := installIcon(data)
 	dir := filepath.Join(data, "applications")
 	path := filepath.Join(dir, "bittunnel.desktop")
-	entry := `[Desktop Entry]
-Type=Application
-Name=bittunnel
-Comment=Every agent's model. One place.
-Exec=` + exe + ` %u
-Icon=bittunnel
-StartupWMClass=` + programName + `
-Categories=Development;Utility;
-MimeType=x-scheme-handler/bittunnel;
-Terminal=false
-`
-	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), "Exec="+exe+" %u") && strings.Contains(string(old), "x-scheme-handler/bittunnel") &&
+	run, entry := schemeEntry(exe)
+	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), run) && strings.Contains(string(old), "x-scheme-handler/bittunnel") &&
 		strings.Contains(string(old), "\nStartupWMClass="+programName+"\n") {
 		return iconErr
 	}
@@ -77,6 +68,22 @@ Terminal=false
 	}
 	_ = proc.Command("update-desktop-database", dir).Run()
 	return errors.Join(iconErr, proc.Command("xdg-mime", "default", "bittunnel.desktop", "x-scheme-handler/bittunnel").Run())
+}
+
+// schemeEntry is the desktop entry that starts exe, and its Exec line.
+func schemeEntry(exe string) (run, entry string) {
+	run = "Exec=" + deskentry.Word(exe) + " %u"
+	return run, `[Desktop Entry]
+Type=Application
+Name=bittunnel
+Comment=Every agent's model. One place.
+` + run + `
+Icon=bittunnel
+StartupWMClass=` + programName + `
+Categories=Development;Utility;
+MimeType=x-scheme-handler/bittunnel;
+Terminal=false
+`
 }
 
 // installIcon puts magpie's icon where the entry's Icon=magpie is looked

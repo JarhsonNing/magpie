@@ -61,6 +61,10 @@ func TestPortMovesEveryAgent(t *testing.T) {
 	os.WriteFile(filepath.Join(home, ".astrbot", "data", "cmd_config.json"), []byte(astrbotConfig), 0o644)
 	// QwenPaw, once it has written its agents' settings
 	qwenpawFixture(t, home)
+	// Open DeepTutor, once it has made its model catalog
+	deeptutorFixture(t, home)
+	// Pi Roam, once it has started a Pi
+	piRoamAdd(t, home, "default", "")
 	setPort(t, 3591)
 	if gateway.URL() != "http://127.0.0.1:3591" {
 		t.Fatalf("Settings' port isn't the gateway's: %s", gateway.URL())

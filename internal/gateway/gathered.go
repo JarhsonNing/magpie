@@ -89,7 +89,9 @@ func (g *gathered) Write(b []byte) (int, error) { return g.buf.Write(b) }
 // finish writes the reply to w: the response of the stream's
 // response.completed (or response.incomplete), its output filled from the
 // stream's items, or else its text, when the event left it empty.
-// A reply that came whole goes as it came. A stream that failed, or ended
+// A reply that came whole goes as it came. A plugin's or a ChatGPT
+// account's stream that failed is told as the translation tells it
+// (toldWhole, #9902). Another stream that failed, or one that ended
 // before saying its reply had, is a 502, as a translated one is
 // (TestNonStreamEndedShort), never an empty 200 — unless a short probe's
 // reply stopped at its own small limit (endsAtProbeCap): its response as
@@ -153,7 +155,7 @@ func (g *gathered) finish(w http.ResponseWriter, p provider.Provider, sse bool, 
 	if len(resp) == 0 || resp[0] != '{' {
 		msg := failed
 		switch {
-		case streamErr != "" && chatGPTAccount(p):
+		case streamErr != "" && (p.IsPlugin() || chatGPTAccount(p)):
 			return toldWhole(w, p, failData)
 		case streamErr != "":
 			msg = nameOnce(p, streamErr)
@@ -237,10 +239,10 @@ func withStreamedOutput(resp json.RawMessage, items map[int]json.RawMessage) jso
 	return resp
 }
 
-// toldWhole tells a client answered whole the failure a ChatGPT
-// account's stream (chatGPTAccount) ended with (data, its response.failed
-// or error event) as the translation of the same request told it before
-// these were gathered (translate): a request the backend refused as its own fault
+// toldWhole tells a client answered whole the failure a plugin's or a
+// ChatGPT account's stream (chatGPTAccount) ended with (data, its
+// response.failed or error event) as the translation of the same request
+// told it before these were gathered (translate): a request the backend refused as its own fault
 // (requestRefused: an access program the workspace hasn't got) is a 400
 // with its code and param, asked nowhere else; its safety filter's
 // refusal (filterRefused: cyber_policy, #3274) is a refusal, the next
@@ -250,25 +252,47 @@ func withStreamedOutput(resp json.RawMessage, items map[int]json.RawMessage) jso
 // every account but the last.
 func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, string) {
 	var ev struct {
-		Message string `json:"message"`
-		Error   *struct {
-			Message string `json:"message"`
-		} `json:"error"`
+		Message  json.RawMessage `json:"message"`
+		Error    json.RawMessage `json:"error"`
 		Response struct {
-			Error *struct {
-				Message string `json:"message"`
-			} `json:"error"`
+			Error json.RawMessage `json:"error"`
 		} `json:"response"`
 	}
 	json.Unmarshal([]byte(data), &ev)
-	msg := ev.Message
-	if ev.Error != nil {
-		msg = cmp.Or(ev.Error.Message, msg)
+	// A plugin or upstream may carry error / response.error as a JSON string
+	// rather than an object (#10849). Decode both as raw JSON so a string
+	// error is never discarded in favor of scanning the full event (which
+	// can contain the caller's instructions).
+	msg := ""
+	for _, raw := range []json.RawMessage{ev.Response.Error, ev.Error} {
+		if !carries(raw) {
+			continue
+		}
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			if str = strings.TrimSpace(str); str != "" {
+				msg = str
+				break
+			}
+			continue
+		}
+		var e struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(raw, &e) == nil {
+			if m := strings.TrimSpace(e.Message); m != "" {
+				msg = m
+				break
+			}
+		}
 	}
-	if ev.Response.Error != nil {
-		msg = cmp.Or(ev.Response.Error.Message, msg)
+	if msg == "" {
+		var str string
+		if json.Unmarshal(ev.Message, &str) == nil {
+			msg = strings.TrimSpace(str)
+		}
 	}
-	msg = cmp.Or(msg, streamErrorText(data))
+	msg = provider.SaidTyped(cmp.Or(msg, streamErrorText(data, ev.Response.Error, ev.Error)), []byte(data))
 	status, said := requestRefused(data)
 	code, fs, fsaid := filterRefused(data)
 	if status == 0 {
@@ -287,6 +311,7 @@ func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, st
 	if v := streamErrorCode(data, code); v != "" && !topGet(said, "error").Get("code").Exists() {
 		said, _ = json.Marshal(map[string]any{"error": map[string]string{"code": v}})
 	}
+	msg, _ = noteStreamRefusal(w, p, topGet(said, "error").Get("code").String(), msg)
 	return writeVendorError(w, provider.Responses, cmp.Or(status, streamStatus(msg)), nameOnce(p, msg), said), msg
 }
 

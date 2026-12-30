@@ -13,7 +13,6 @@ package cli
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -24,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/termsafe"
+	fmt "github.com/yetone/magpie/internal/termsafe/termfmt"
 )
 
 const statuslineUsage = `usage: magpie statusline [<provider|account>…]
@@ -86,7 +86,7 @@ func statusline(stdin io.Reader, only []string, base string, now time.Time) stri
 			_ = json.NewDecoder(io.LimitReader(stdin, 1<<20)).Decode(&in)
 		}
 	}
-	client := &http.Client{Timeout: statuslineWait}
+	client := gateway.SelfClient(statuslineWait)
 	var quotas struct {
 		Data []provider.Quota `json:"data"`
 	}

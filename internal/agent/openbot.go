@@ -134,7 +134,7 @@ func openBot(home, cfg string) *Agent {
 		// its picker lists the models picked for it (#1508)
 		ListsModels: true,
 		Fields: []Field{{
-			Key: "provider", Label: "provider",
+			Key: "provider", Label: "provider", Wire: true,
 			Get: func() string {
 				if openBotWired(path) {
 					return magpieID
@@ -253,7 +253,7 @@ func openBotEntry(gw string) openBotProvider {
 			break
 		}
 	}
-	return openBotProvider{ID: magpieID, Name: "magpie", BaseURL: gateway.AgentURL(gw, "openbot") + "/v1", Models: ms, Secret: json.RawMessage("null")}
+	return openBotProvider{ID: magpieID, Name: "magpie", BaseURL: keyedAgentURL(gw, "openbot") + "/v1", Models: ms, Secret: json.RawMessage("null")}
 }
 
 // openBotEfforts are the levels of in that OpenBot offers, in its order,

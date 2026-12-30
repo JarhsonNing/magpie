@@ -28,6 +28,10 @@ func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".astrbot", "data", "cmd_config.json"), astrbotConfig)
 	// QwenPaw, once it has written its agents' settings
 	qwenpawFixture(t, home)
+	// Open DeepTutor, once it has made its model catalog
+	deeptutorFixture(t, home)
+	// Pi Roam, once it has started a Pi
+	piRoamAdd(t, home, "default", "")
 	setPort(t, 3591)
 	for _, a := range All() {
 		// Alma and Shelley are told through their running apps, and Cursor's local

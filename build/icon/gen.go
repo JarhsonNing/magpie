@@ -3,7 +3,7 @@
 // BitTunnel icon generator.
 // Draws BitTunnel's "Quantum Portal & Bit-Stream" mark across every platform
 // surface from magpie.svg (64px+) and magpie-small.svg (<64px & menu bar):
-//   - tray / tray-flap: monochrome template silhouette + click animation frames
+//   - tray / tray-flap / tray-loop: monochrome template silhouette + animation frames
 //   - app / win / win-ico: full-color obsidian-indigo squircle with glowing
 //     indigo-to-cyan perspective tunnel arches and an ice-white bit-spearhead
 //   - pwa: high-contrast monochrome mark on white for dynamic PWA accent tinting
@@ -45,6 +45,12 @@ func main() {
 	case len(os.Args) == 4 && os.Args[1] == "tray-flap":
 		n, _ := strconv.Atoi(os.Args[3])
 		if err := trayFlap(os.Args[2], n); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	case len(os.Args) == 3 && os.Args[1] == "tray-loop":
+		if err := trayFrames(os.Args[2], "loop", 44, loopFrames, 0, loopWing, loopTail, loopBob); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -125,18 +131,26 @@ var (
 	wingKeys              = []key{{0, 0}, {.12, 10}, {.26, -3}, {.40, 8}, {.56, -2}, {.72, 3}, {1, 0}}
 	tailKeys              = []key{{0, 0}, {.18, 16}, {.36, -7}, {.54, 9}, {.72, -3}, {.86, 2}, {1, 0}}
 	bobKeys               = []key{{0, 0}, {.18, -4}, {.40, 2}, {.62, -1}, {1, 0}}
+	loopWing              = []key{{0, 0}, {.32, 18}, {.68, -6}, {1, 0}}
+	loopTail              = []key{{0, 0}, {.38, 10}, {.74, -4}, {1, 0}}
+	loopBob               = []key{{0, 0}, {.32, -3}, {.72, 1}, {1, 0}}
 	wingAt, tailAt, bobAt = [2]float64{30, 19.8}, [2]float64{14, 22}, [2]float64{26, 38}
 )
 
+const loopFrames = 12
+
 func trayFlap(dir string, S int) error {
+	return trayFrames(dir, "flap", S, int(math.Round(flapSecs/flapEvery)), 1, wingKeys, tailKeys, bobKeys)
+}
+
+func trayFrames(dir, name string, S, n, from int, wingK, tailK, bobK []key) error {
 	mark := parse(smallSVG)
 	body, tail, wing := parse(` d="`+clipBody+`"`), parse(` d="`+clipTail+`"`), parse(` d="`+clipWing+`"`)
-	n := int(math.Round(flapSecs / flapEvery))
 	const ss = 8
 	k := float64(S) / 44
-	for f := 1; f < n; f++ {
+	for f := from; f < n; f++ {
 		t := float64(f) / float64(n)
-		bob, tl, wg := keyed(bobKeys, t), keyed(tailKeys, t), keyed(wingKeys, t)
+		bob, tl, wg := keyed(bobK, t), keyed(tailK, t), keyed(wingK, t)
 		m := func(rings [][][2]float64, at [2]float64, deg float64) []bool {
 			moved := make([][][2]float64, len(rings))
 			for i, r := range rings {
@@ -172,7 +186,7 @@ func trayFlap(dir string, S int) error {
 				img.SetNRGBA(px, py, color.NRGBA{0, 0, 0, uint8(float64(hit)/(ss*ss)*255 + 0.5)})
 			}
 		}
-		out, err := os.Create(fmt.Sprintf("%s/flap-%02d.png", dir, f))
+		out, err := os.Create(fmt.Sprintf("%s/%s-%02d.png", dir, name, f))
 		if err != nil {
 			return err
 		}

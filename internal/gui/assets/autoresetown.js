@@ -11,6 +11,10 @@
 // Avalon on Discord: it was only on the accounts' cards, not in the
 // window's Settings. The row shows while a Codex account is there
 // (codexUsers): one removed has no row, its switch still saved or not.
+
+// each account's rows folded under their count over eight (acctfind.js)
+import "./acctfind.js";
+
 // nextWarmTime: the time a daily warm-up's + adds, 5 hours after the last
 window.nextWarmTime = function (ats) {
   const [h, m] = (ats[ats.length - 1] || "06:00").split(":").map(Number);
@@ -64,11 +68,44 @@ window.renderWarmAt = function (box, sub, ats, onReset, via, save) {
   box.append(segs([["off", t("Off")], ["on", t("On")]], ats.length ? "on" : "off", (v) => save(v === "on" ? (ats.length ? ats : ["06:00"]) : [])));
 };
 
+// renderWarmQuiet draws, under a warm-up on reset that is on, the hours it
+// starts nothing in (fysly on X: a five-hour window started at three in the
+// morning is over by eight): Off, or from when to when, On at 01:00 to 06:00
+window.renderWarmQuiet = function (s) {
+  for (const [id, key, on] of [["warmQuiet", "codexWarmQuiet", s.codexWarmup], ["claudeWarmQuiet", "claudeWarmQuiet", s.claudeWarmup]]) {
+    const row = $(`#${id}Row`), box = row.lastElementChild;
+    const span = s[key] || "", ends = span ? span.split("-") : [];
+    const save = (v) => savePrefs({}, { [key]: v });
+    row.hidden = !on;
+    box.replaceChildren();
+    box.classList.toggle("times", !!span);
+    if (span) {
+      const list = el("span", "warm-times"), pair = el("span", "warm-time span");
+      ends.forEach((at, n) => {
+        const i = input(at, at, "time");
+        i.className = "at";
+        i.setAttribute("aria-label", t(n ? "to" : "from"));
+        blurOnEnter(i);
+        i.onchange = () => {
+          // the hours can't end when they begin: the field goes back
+          if (!i.value || i.value === ends[1 - n]) i.value = at;
+          else if (i.value !== at) save((n ? [ends[0], i.value] : [i.value, ends[1]]).join("-"));
+        };
+        if (n) pair.append(el("span", "to", "–"));
+        pair.append(i);
+      });
+      list.append(pair);
+      box.append(list);
+    }
+    box.append(segs([["off", t("Off")], ["on", t("On")]], span ? "on" : "off", (v) => save(v === "on" ? span || "01:00-06:00" : "")));
+  }
+};
+
 window.autoResetOwnPaint = function (s) {
   warmAtOwnPaint(s);
   const head = $("#codexAutoResetRow");
   const list = head.parentElement;
-  list.querySelectorAll(".ar-own").forEach((r) => r.remove());
+  list.querySelectorAll(".ar-own, .acct-fold").forEach((r) => r.remove());
   const on = s.codexAutoReset || [];
   // the accounts there are, not the ones a switch was saved for: an
   // account removed before its switch went with it (provider's
@@ -78,7 +115,7 @@ window.autoResetOwnPaint = function (s) {
   // each account's resets, read as the providers' editor reads them,
   // with Use beside them (husky_bobo on X looked for it here)
   const held = users.length ? loginUsageOf("codex") : null;
-  if (users.length && !held) loginUsage.codex?.loading?.then(() => { if (!head.hidden && loginUsage.codex?.data) autoResetOwnPaint(prefs || s); });
+  if (users.some((user) => !Object.keys(held || {}).some((u) => u.toLowerCase() === user.toLowerCase()))) loginUsage.codex?.loading?.then(() => { if (!head.hidden && loginUsage.codex?.data) autoResetOwnPaint(prefs || s); });
   let after = head;
   for (const user of users) {
     const r = el("div", "row pref ar-own");
@@ -127,6 +164,7 @@ window.autoResetOwnPaint = function (s) {
     after.after(r);
     after = r;
   }
+  acctFoldRows([...list.querySelectorAll(".ar-own")], "codexReset");
   renderResetLead(s, head.hidden);
   renderResetDays(s, head.hidden);
   renderResetWait(s, head.hidden);
@@ -308,18 +346,27 @@ function resetLeadOwn(b, cur, set) {
 }
 
 // warmAtOwnPaint: each ChatGPT account's own daily time (#957,
-// codexWarmAtOf), shown with two accounts or one with its own; only the
-// accounts there are (codexUsers), never one removed whose time is
-// still saved (visamzh on X)
+// codexWarmAtOf), and each Claude account's (claudeWarmAtOf; DD on
+// Discord, several setup-token accounts to start one after another),
+// shown with two accounts or one with its own; only the accounts there
+// are (codexUsers, claudeUsers), never one removed whose time is still
+// saved (visamzh on X)
 function warmAtOwnPaint(s) {
-  const list = $("#codexWarmList");
-  list.querySelectorAll(".warm-own").forEach((r) => r.remove());
-  const own = s.codexWarmAtOf || {};
-  const users = [...(s.codexUsers || [])];
+  warmAtOwnFor(s, "codex", "#codexWarmList", "#warmNowRow");
+  warmAtOwnFor(s, "claude", "#claudeWarmList", "#claudeWarmNowRow");
+}
+
+function warmAtOwnFor(s, agent, listSel, lastSel) {
+  const list = $(listSel), last = $(lastSel);
+  if (!list || !last) return;
+  list.querySelectorAll(".warm-own, .acct-fold").forEach((r) => r.remove());
+  const own = s[agent + "WarmAtOf"] || {};
+  const users = [...(s[agent + "Users"] || [])];
+  const allAt = s[agent + "WarmAt"], allAts = s[agent + "WarmAts"];
   if (users.length < 2 && !users.some((u) => Object.hasOwn(own, u.toLowerCase()))) return;
   const save = async (user, at) => {
     try {
-      prefs = await writingPrefs(api("settings/codex-warm-at", { user, at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+      prefs = await writingPrefs(api(`settings/${agent}-warm-at`, { user, at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
       if (state) state.settings = prefs;
       renderSettings();
     } catch (e) {
@@ -333,11 +380,11 @@ function warmAtOwnPaint(s) {
     const r = el("div", "row pref warm-own");
     r.dataset.user = user;
     const who = el("div", "who");
-    const shown = shownOf(provOfAgent("codex"), user), name = shownEl("div", "name", shown);
+    const shown = shownOf(provOfAgent(agent), user), name = shownEl("div", "name", shown);
     name.title = user;
     const sub = el("div", "sub", mode === "own" ? t("Its own time each day")
       : mode === "off" ? t("Not started at a time of day")
-      : s.codexWarmAt ? t("Same as above, {at}", { at: warmTimes(s.codexWarmAts, s.codexWarmAt).join(", ") }) : t("Same as above, off"));
+      : allAt ? t("Same as above, {at}", { at: warmTimes(allAts, allAt).join(", ") }) : t("Same as above, off"));
     sub.title = t("Give accounts different times and one window starts as another runs out.");
     who.append(name, sub);
     const box = el("div", "warm-at");
@@ -350,8 +397,9 @@ function warmAtOwnPaint(s) {
       box.append(i);
     }
     box.append(segs([["off", t("Off")], ["same", t("Same")], ["own", t("Own")]], mode, (v) =>
-      save(user, v === "same" ? "" : v === "off" ? "off" : s.codexWarmAt || "06:00")));
+      save(user, v === "same" ? "" : v === "off" ? "off" : allAt || "06:00")));
     r.append(who, box);
-    $("#warmNowRow").before(r); // Warm up now stays last
+    last.before(r); // Warm up now stays last
   }
+  acctFoldRows([...list.querySelectorAll(".warm-own")], agent + "Warm");
 }

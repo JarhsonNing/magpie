@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/settings"
+	fmt "github.com/yetone/magpie/internal/termsafe/termfmt"
 	"github.com/yetone/magpie/internal/update"
 )
 
@@ -28,6 +28,7 @@ var (
 	// updateReplaceBinary is update.ReplaceBinary; a test downloads
 	// without putting the test binary's replacement in
 	updateReplaceBinary = update.ReplaceBinary
+	updateLatest        = update.Latest
 )
 
 // updateEveries are the intervals magpie update auto takes, by their
@@ -242,13 +243,16 @@ func updateCmd(args []string) error {
 	ctx := update.WithMirror(update.WithProxy(context.Background(), proxy), mirror)
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	rel, err := update.Latest(cctx)
+	rel, err := updateLatest(cctx)
 	if err != nil {
 		return err
 	}
 	if !update.Newer(rel.Version, version) {
 		if update.Released(version) {
-			if ch := update.Channel(); ch != "" && update.Newer(version, rel.Version) {
+			if h := rel.Held; h != nil {
+				// a newer one is out whose app this Mac's macOS is too old for
+				fmt.Println(green.Render("✓"), "magpie", version, muted.Render("is the latest for macOS "+h.Have+" ("+h.Version+" needs macOS "+h.Needs+" or newer)"))
+			} else if ch := update.Channel(); ch != "" && update.Newer(version, rel.Version) {
 				// newer than the channel's: nothing is installed until the
 				// channel passes it (realfxw on X), which "up to date" hid
 				fmt.Println("magpie", version, "is newer than the "+ch+" channel's "+rel.Version+muted.Render("; it updates once "+ch+" passes it, or now with `magpie update channel every`"))
@@ -348,7 +352,7 @@ var restartRunning = func(base, version string) string { return restartAsk(base,
 // that has to wait is bounded by the magpie itself (gateway.RestartReply
 // Drain), so the old version never runs on for good (ljlwlcz on X).
 func restartAsk(base, version string, force bool) string {
-	c := &http.Client{Timeout: 10 * time.Second}
+	c := gateway.SelfClient(10 * time.Second)
 	res, err := c.Post(base+gateway.RestartPath, "application/json", strings.NewReader(`{"version":`+strconv.Quote(version)+`,"force":`+strconv.FormatBool(force)+`}`))
 	if err != nil {
 		return "magpie isn't running; it starts as " + version + " next time"

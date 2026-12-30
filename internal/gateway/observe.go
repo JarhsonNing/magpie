@@ -2,8 +2,8 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
@@ -35,7 +35,8 @@ func observeRequest(r *http.Request, kind string, body []byte) (*http.Request, *
 	agent := callerOf(r).agent
 	who := access.Caller(r.Context())
 	q := usage.Request{Header: r.Header, Agent: agent, Session: observedSession(r.Header), Kind: observedKind(claudeCodeAs(r, agent), kind, body),
-		Plain: local(r) && who.KeyID == "" && callerOf(r).via == ""}
+		Conversation: func() string { return observedConversation(r.Header, agent, kind, body) },
+		Plain:        local(r) && who.KeyID == "" && callerOf(r).via == ""}
 	o := &observed{keyName: who.KeyName}
 	for _, ob := range observers {
 		if w := ob.Begin(q); w != nil {
@@ -54,6 +55,34 @@ func observedSession(h http.Header) string {
 		return id
 	}
 	return sessionOf(h)
+}
+
+// observedConversation is the id a request's trace is grouped into a session
+// by: the session it names, else, for an agent's own turn, how its
+// conversation opens (conversationID), which each later turn repeats: agy
+// sends no session, so its traces stood alone (LingJingMaster on X). A
+// helper's call of a kind of its own and an SDK's or an app's one-off call
+// open a new conversation each time, so without a session they have none.
+func observedConversation(h http.Header, agent, kind string, body []byte) string {
+	if id := observedSession(h); id != "" {
+		return id
+	}
+	if kind != "" || agent == "magpie" || usage.IsLibrary(agent) || !usage.IsAgent(agent) || !conversationOpens(body) {
+		return ""
+	}
+	return conversationID(h, body)
+}
+
+// conversationOpens says body holds turns a conversation can be told by. A
+// body without any (an image's, an embedding's) is hashed whole by
+// conversationID, a new id for each call.
+func conversationOpens(body []byte) bool {
+	var m struct {
+		Messages json.RawMessage `json:"messages"`
+		Input    json.RawMessage `json:"input"`
+		Contents json.RawMessage `json:"contents"`
+	}
+	return decodeJSONView(body, &m) == nil && (hasElements(m.Messages) || hasElements(m.Input) || hasElements(m.Contents))
 }
 
 // claudeCodeAs is agent, or "claude" for Claude Code an app runs under its
@@ -105,19 +134,7 @@ func agentSummaryAsk(body []byte) bool {
 		return false
 	}
 	req, err := parseAnthropic(body)
-	if err != nil || len(req.Messages) == 0 {
-		return false
-	}
-	last := req.Messages[len(req.Messages)-1]
-	if last.Role != "user" || len(last.Parts) == 0 {
-		return false
-	}
-	p := last.Parts[len(last.Parts)-1]
-	if p.Kind != Text {
-		return false
-	}
-	ask := strings.TrimSpace(p.Text)
-	return strings.HasPrefix(ask, "Describe your ") && strings.Contains(ask, " in 3-5 words")
+	return err == nil && agentSummaryReq(req)
 }
 
 func (o *observed) end(call Call, millis int64) {

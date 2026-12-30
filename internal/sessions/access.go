@@ -191,7 +191,7 @@ func setReads(all *bool, agents map[string]bool, every bool) error {
 			}
 			r.Agents[a] = on
 			// an agent turned off on its own (all not sent: Keep off,
-			// Settings › Privacy) is kept off and not asked about again;
+			// Settings › Privacy & Security) is kept off and not asked about again;
 			// one left off in the first choice's list is (Kept)
 			switch {
 			case on:
@@ -236,9 +236,16 @@ func allowed(fs []file) []file {
 	return out
 }
 
+// Unread are the agents with a session store on this computer (Found) magpie
+// may not read.
+func Unread() []string {
+	return slices.DeleteFunc(Found(), Reads)
+}
+
 // Found is the agents with a session store on this computer, by a look at
 // their folders only (nothing in them is read): those the consent lists.
-// WSL distros are not looked into; allow all covers them.
+// After them those found only in a WSL distro, as its last listing has them
+// (uk.jent on Discord: OpenCode installed in WSL alone had no switch).
 func Found() []string {
 	// gateway mode reads none of them, so it asks about none (OwnOff)
 	if ownOff() {
@@ -309,6 +316,7 @@ func Found() []string {
 	add("catpaw", catpawDB())
 	add("dim", dimDB())
 	add("liveagent", liveagentSessions())
+	add("kirocrew", kiroCrewSessions())
 	add("minimax-code", minimaxSessions())
 	kimi := []string{kimiSessions()}
 	for _, sh := range kimiWorkShares() {
@@ -327,5 +335,10 @@ func Found() []string {
 		devin = append(devin, filepath.Join(d, "sessions.db"), filepath.Join(d, "sessions"))
 	}
 	add("devin", devin...)
+	for _, a := range wslFound() {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
 	return out
 }

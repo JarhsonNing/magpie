@@ -32,6 +32,9 @@ func TestTrayMenuLabels(t *testing.T) {
 		{"de", enSys, "de"},
 		{"system", func() string { return "de-DE" }, "de"},
 		{"", func() string { return "de_AT.UTF-8" }, "de"},
+		{"ko", enSys, "ko"},
+		{"system", func() string { return "ko-KR" }, "ko"},
+		{"", func() string { return "ko_KR.UTF-8" }, "ko"},
 		{"zh-TW", enSys, "zh-TW"},
 		{"system", func() string { return "zh-Hant-TW" }, "zh-TW"},
 		{"system", func() string { return "zh-TW" }, "zh-TW"},
@@ -47,33 +50,36 @@ func TestTrayMenuLabels(t *testing.T) {
 		}
 	}
 	de := trayMenuLabels("de", "0.1.500", "0.1.501", false)
-	if de != (trayLabels{"BitTunnel öffnen", "Zugangspunkt pausieren", "Version 0.1.500", "Zum Aktualisieren auf 0.1.501 neu starten", "BitTunnel beenden"}) {
+	if de != (trayLabels{"BitTunnel öffnen", "Ressourcensparmodus", "Zugangspunkt pausieren", "Version 0.1.500", "Zum Aktualisieren auf 0.1.501 neu starten", "BitTunnel beenden"}) {
 		t.Errorf("de: %+v", de)
 	}
-	for lang, want := range map[string]string{"de": "en", "en": "en", "zh": "zh", "zh-TW": "zh"} {
+	for lang, want := range map[string]string{"de": "en", "ko": "en", "en": "en", "zh": "zh", "zh-TW": "zh"} {
 		if got := notesLang(lang); got != want {
 			t.Errorf("notesLang(%q) = %q, want %q", lang, got, want)
 		}
 	}
 	zh := trayMenuLabels("zh", "0.1.500", "", false)
-	if zh != (trayLabels{"打开 BitTunnel", "暂停网关", "版本 0.1.500", "重启 BitTunnel", "退出 BitTunnel"}) {
+	if zh != (trayLabels{"打开 BitTunnel", "轻量模式", "暂停网关", "版本 0.1.500", "重启 BitTunnel", "退出 BitTunnel"}) {
 		t.Errorf("zh: %+v", zh)
 	}
-	if tw := trayMenuLabels("zh-TW", "0.1.500", "0.1.501", false); tw != (trayLabels{"開啟 BitTunnel", "暫停閘道", "版本 0.1.500", "重新啟動以更新到 0.1.501", "結束 BitTunnel"}) {
+	if tw := trayMenuLabels("zh-TW", "0.1.500", "0.1.501", false); tw != (trayLabels{"開啟 BitTunnel", "輕量模式", "暫停閘道", "版本 0.1.500", "重新啟動以更新到 0.1.501", "結束 BitTunnel"}) {
 		t.Errorf("zh-TW: %+v", tw)
 	}
-	if ja := trayMenuLabels("ja", "0.1.500", "", false); ja != (trayLabels{"BitTunnel を開く", "ゲートウェイを一時停止", "バージョン 0.1.500", "BitTunnel を再起動", "BitTunnel を終了"}) {
+	if ja := trayMenuLabels("ja", "0.1.500", "", false); ja != (trayLabels{"BitTunnel を開く", "軽量モード", "ゲートウェイを一時停止", "バージョン 0.1.500", "BitTunnel を再起動", "BitTunnel を終了"}) {
 		t.Errorf("ja: %+v", ja)
+	}
+	if ko := trayMenuLabels("ko", "0.1.500", "0.1.501", false); ko != (trayLabels{"BitTunnel 열기", "경량 모드", "게이트웨이 일시 중지", "버전 0.1.500", "재시작하여 0.1.501 버전으로 업데이트", "BitTunnel 종료"}) {
+		t.Errorf("ko: %+v", ko)
 	}
 	if l := trayMenuLabels("zh", "0.1.500", "0.1.501", false); l.restart != "重启以更新到 0.1.501" {
 		t.Errorf("zh restart: %q", l.restart)
 	}
 	en := trayMenuLabels("en", "0.1.500", "0.1.501", false)
-	if en != (trayLabels{"Open BitTunnel", "Pause Gateway", "Version 0.1.500", "Restart to Update to 0.1.501", "Quit BitTunnel"}) {
+	if en != (trayLabels{"Open BitTunnel", "Lightweight mode", "Pause Gateway", "Version 0.1.500", "Restart to Update to 0.1.501", "Quit BitTunnel"}) {
 		t.Errorf("en: %+v", en)
 	}
 	// paused, the menu's line resumes the gateway (me2seeks on X)
-	for lang, want := range map[string]string{"en": "Resume Gateway", "zh": "恢复网关", "zh-TW": "恢復閘道", "ja": "ゲートウェイを再開", "de": "Zugangspunkt fortsetzen"} {
+	for lang, want := range map[string]string{"en": "Resume Gateway", "zh": "恢复网关", "zh-TW": "恢復閘道", "ja": "ゲートウェイを再開", "de": "Zugangspunkt fortsetzen", "ko": "게이트웨이 재개"} {
 		if l := trayMenuLabels(lang, "0.1.500", "", true); l.pause != want {
 			t.Errorf("%s paused: %q, want %q", lang, l.pause, want)
 		}

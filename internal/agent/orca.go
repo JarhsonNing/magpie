@@ -236,7 +236,7 @@ func orca(home, cfg string) *Agent {
 			return strings.Join(notes, " ")
 		},
 		Fields: []Field{{
-			Key: "provider", Label: "provider",
+			Key: "provider", Label: "provider", Wire: true,
 			Get: func() string {
 				if on() {
 					return magpieID
@@ -314,6 +314,7 @@ var orcaCodexAsTUIField = Field{
 			"zh-TW": "以 Codex TUI 身分傳送 Codex 請求",
 			"ja":    "Codex のリクエストを Codex TUI として送信",
 			"de":    "Codex-Anfragen als Codex TUI senden",
+			"ko":    "Codex request를 Codex TUI로 보내기",
 		},
 	},
 	Get: func() string {

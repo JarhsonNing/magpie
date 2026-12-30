@@ -165,6 +165,10 @@ export const FakePlugin = async ({ client, magpie }) => ({
     // Google AI Studio plugin gives them all (@ai-sdk/google), so it has
     // no OpenAI-compatible model
     if (process.env.FAKE_GOOGLE) cfg.provider[ID].npm = "@ai-sdk/google"
+    // $FAKE_GEMINI_BASE: a Gemini 3 model on Gemini's API, which the
+    // loader says goes to that base, as the GCP AI plugin's goes to the
+    // project's Vertex AI endpoint (its fetch sends it on to $FAKE_BASE)
+    if (process.env.FAKE_GEMINI_BASE) cfg.provider[ID].models["gemini-3.8-flash"] = { name: "Gemini 3.8 Flash", provider: { npm: "@ai-sdk/google" }, limit: { context: 3000, output: 300 } }
     // $FAKE_VIDEO: a video model, as a Gemini plugin lists Veo: it says it
     // gives video, nothing else
     if (process.env.FAKE_VIDEO) cfg.provider[ID].models["veo-3.1-generate-preview"] = { name: "Veo 3.1", modalities: { input: ["text", "image"], output: ["video"] }, limit: { context: 1000, output: 100 } }
@@ -234,6 +238,9 @@ export const FakePlugin = async ({ client, magpie }) => ({
     // tools in place, as Anthropic's API does (#7350)
     if (process.env.FAKE_DEFERRED) cfg.provider[ID].deferredTools = true
     // $FAKE_PASSTHROUGH: the provider wants the agent's request as sent
+    if (process.env.FAKE_COMPACTION) cfg.provider[ID].compaction = true
+    // $FAKE_SEALS: its upstream seals Codex's subagent tasks (#10456)
+    if (process.env.FAKE_SEALS) cfg.provider[ID].seals = true
     if (process.env.FAKE_PASSTHROUGH) cfg.provider[ID].passthrough = true
     // $FAKE_DECIDE: the provider serves a decision API too (#1514), asked
     // at its base /systemone through the loader's fetch: fake-clef is a
@@ -243,6 +250,14 @@ export const FakePlugin = async ({ client, magpie }) => ({
       if (process.env.FAKE_DECIDE !== "models") cfg.provider[ID].decide = true
       cfg.provider[ID].models["fake-clef"] = { name: "Fake Clef", decides: true, limit: { context: 1000, output: 0 } }
       cfg.provider[ID].models["jev-9"] = { name: "Jev 9", limit: { context: 1000, output: 0 } }
+    }
+    // $FAKE_SERVES: models the provider says serve another API in place of
+    // a conversation (#10417), under ids that don't show it: vec-9 embeds,
+    // sort-9 reranks. talk-9 names an API magpie doesn't know.
+    if (process.env.FAKE_SERVES) {
+      cfg.provider[ID].models["vec-9"] = { name: "Vec 9", serves: "embedding", limit: { context: 1000, output: 0 } }
+      cfg.provider[ID].models["sort-9"] = { name: "Sort 9", serves: "Rerank", limit: { context: 1000, output: 0 } }
+      cfg.provider[ID].models["talk-9"] = { name: "Talk 9", serves: "poems", limit: { context: 1000, output: 100 } }
     }
     // $FAKE_OFF: a model that stops thinking at none and one that can't,
     // as Factory's plugin has Kimi K3 and GLM-5.3 (#899)
@@ -274,6 +289,8 @@ export const FakePlugin = async ({ client, magpie }) => ({
   },
   auth: {
     provider: ID,
+    // FAKE_KEYSURL: the page its keys are made on (keysUrl, magpie's own)
+    keysUrl: process.env.FAKE_KEYSURL,
     single: process.env.FAKE_KEYLESS === "1",
     // FAKE_USAGE_CMD_ONLY: the usage hook takes usageCmdOnly, as agy-cli's
     // declares it (#9577)
@@ -294,7 +311,13 @@ export const FakePlugin = async ({ client, magpie }) => ({
         // and Kiro's plugins sign in
         // $FAKE_SIGNIN: the sign-in asks the vendor there, as a device
         // sign-in asks for its code and trades it for the tokens (#1663)
-        authorize: async (inputs) => process.env.FAKE_LOOPBACK ? loopbackSignIn(inputs) : (process.env.FAKE_SIGNIN && (await fetch(process.env.FAKE_SIGNIN + "/device").catch(() => {})), {
+        // team "keep": a sign-in again that changes one field of the
+        // account's saved sign-in (magpie's ctx.account) and keeps the rest
+        authorize: async (inputs, ctx) => inputs?.team === "keep" ? {
+          url: "",
+          method: "auto",
+          callback: async () => (ctx?.account ? { ...ctx.account, type: "success", web: "fresh-web" } : { type: "failed", error: "no account to keep" }),
+        } : process.env.FAKE_LOOPBACK ? loopbackSignIn(inputs) : (process.env.FAKE_SIGNIN && (await fetch(process.env.FAKE_SIGNIN + "/device").catch(() => {})), {
           url: "https://fake.invalid/auth?where=" + inputs.where,
           instructions: "Paste the code",
           method: "code",
@@ -316,8 +339,9 @@ export const FakePlugin = async ({ client, magpie }) => ({
       if (process.env.FAKE_LOAD_WAIT) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_LOAD_WAIT)))
       return {
       apiKey: "dummy",
-      baseURL: process.env.FAKE_SPLIT ? "" : process.env.FAKE_BASE,
+      baseURL: process.env.FAKE_SPLIT ? "" : process.env.FAKE_GEMINI_BASE || process.env.FAKE_BASE,
       async fetch(url, init) {
+        if (process.env.FAKE_GEMINI_BASE) url = String(url).replace(process.env.FAKE_GEMINI_BASE, process.env.FAKE_BASE)
         let a = await getAuth()
         // "r-revoked": the vendor turned the refresh away, said as Zed's says it
         if (a.type === "oauth" && a.refresh === "r-revoked") throw Object.assign(new Error("FakeCo turned the sign-in away"), { signIn: "expired" })
@@ -336,7 +360,7 @@ export const FakePlugin = async ({ client, magpie }) => ({
         // where magpie said the agent works, as the plugin read it; its own
         // headers go on too, as a plugin that sends on what it got sends
         // them, for the host to take off
-        for (const k of ["x-magpie-work-dir", "x-magpie-work-git", "x-magpie-fallback", "x-magpie-session", "x-magpie-subagent", "x-magpie-parent-subagent", "x-magpie-effort", "x-magpie-caller-agent", "x-magpie-caller-name", "x-magpie-caller-via"]) if (h.has(k)) h.set("x-saw-" + k.slice(9), h.get(k))
+        for (const k of ["x-magpie-work-dir", "x-magpie-work-git", "x-magpie-fallback", "x-magpie-session", "x-magpie-subagent", "x-magpie-parent-subagent", "x-magpie-effort", "x-magpie-caller-agent", "x-magpie-caller-name", "x-magpie-caller-via", "x-magpie-caller-elsewhere", "x-magpie-caller-api"]) if (h.has(k)) h.set("x-saw-" + k.slice(9), h.get(k))
         // $FAKE_QUEUE: that model is queued at the vendor, as Qoder's free
         // models are: waited out (here until magpie gives up) unless magpie
         // said it needn't be, then said at once with the queue's 503
@@ -366,6 +390,16 @@ export const FakePlugin = async ({ client, magpie }) => ({
             body: JSON.stringify({ ...JSON.parse(init.body), model: process.env.FAKE_PIN_OFF }),
           })
         }
+        // $FAKE_PROXY_OF: what magpie.proxy says of each address there
+        // (space-separated; "-" asks with none), whole and redacted
+        if (process.env.FAKE_PROXY_OF) {
+          const of = async (u) => {
+            const at = u === "-" ? undefined : u
+            return [u, await magpie.proxy(at), await magpie.proxy(at, { redact: true })].join(" ")
+          }
+          const said = await Promise.all(process.env.FAKE_PROXY_OF.split(" ").map((u) => of(u).catch((e) => `${u} ${e.message}`)))
+          return new Response(said.join("\n"))
+        }
         // $FAKE_H2: the request goes on node:http2 to that origin, as
         // Cursor's plugin runs its chats
         if (process.env.FAKE_H2) return h2(process.env.FAKE_H2, new URL(url).pathname)
@@ -385,6 +419,7 @@ export const FakePlugin = async ({ client, magpie }) => ({
         if (options?.printOnly === true) u.searchParams.set("printOnly", a.accountId ?? "")
         if (options?.asked === true) u.searchParams.set("asked", a.accountId ?? "")
         if (options?.usageCmdOnly === true) u.searchParams.set("usageCmdOnly", a.accountId ?? "")
+        if (options?.timed === true) u.searchParams.set("timed", a.accountId ?? "")
         const r = await fetch(u)
         // a 401 there: the vendor refused the sign-in
         if (r.status === 401) return { error: "the FakeCo sign-in has expired — sign in again" }
@@ -443,15 +478,17 @@ export const FakePlugin = async ({ client, magpie }) => ({
               { id: "fifth", label: "Fifth" },
             ]
           : undefined,
-        resets: full ? { count: 3, byWindow: true, fiveHour: 2, weekly: 1, team: true, each: [{ window: "weekly" }, { until: "2031-01-02T00:00:00Z", window: "fiveHour" }, { until: 1924992000, window: "fiveHour" }] } : undefined,
+        resets: full ? { count: 3, byWindow: true, fiveHour: 2, weekly: 1, team: true, each: [{ id: " " + "x".repeat(201) + " ", window: "weekly" }, { id: "  card-later  ", until: "2031-01-02T00:00:00Z", window: "fiveHour" }, { id: "card-soon", until: 1924992000, window: "fiveHour" }] } : undefined,
         windows: [
           { name: "5 hours", used: full ? 100 : 25, resetsAt: born + 3600e3, span: 5 * 3600, models: ["fake-claude"] },
           // 80 of its credits are lost in two days, after it resets (#2265)
           { name: "Week", used: 10, resetsAt: Math.floor(born / 1000) + 86400, span: 7 * 86400, amount: 120, limit: 1200, unit: "credits",
-            runsOutAt: Math.floor(born / 1000) + 2 * 86400, runsOut: 80 },
+            runsOutAt: Math.floor(born / 1000) + 2 * 86400, runsOut: 80,
+            // begun as the vendor says, not a span before its reset
+            startsAt: Math.floor(born / 1000) - 3 * 86400 },
           // a run-out the host can't read is not told; what outlasts the
           // reset is passed on (plugins#1731), and that it was given free
-          { name: "Extra", used: 250, display: "$2.50", aside: true, runsOutAt: "not a date", runsOut: "12", outlasts: 7, free: true },
+          { name: "Extra", used: 250, display: "$2.50", aside: true, startsAt: "not a date", runsOutAt: "not a date", runsOut: "12", outlasts: 7, free: true },
         ],
       }
     },
@@ -672,6 +709,13 @@ export const FakePlugin = async ({ client, magpie }) => ({
       // $FAKE_DECIDE: one more decision model, marked on the list the hook
       // gives, as a plugin that reads its vendor's list marks one
       if (process.env.FAKE_DECIDE) p.models["fake-judge"] = { ...p.models["fake-1"], id: "fake-judge", name: "Fake Judge", api: { ...p.models["fake-1"].api, id: "fake-judge" }, free: false, decides: true }
+      // and fake-kev as magpie-bohr 0.3.3's models hook lists its vendor's
+      // dp-kev (#10344): a "/systemone" url, no text out, no limit
+      if (process.env.FAKE_DECIDE) p.models["fake-kev"] = { id: "fake-kev", name: "Fake Kev", api: { id: "fake-kev", url: "/systemone", npm: "@ai-sdk/openai-compatible" },
+        capabilities: { reasoning: false, toolcall: false, input: { text: true }, output: { text: false } }, decides: true }
+      // $FAKE_SERVES: one more embedding model, marked on the list the hook
+      // gives, as a plugin that reads its vendor's list marks one
+      if (process.env.FAKE_SERVES) p.models["listed-vec"] = { ...p.models["fake-1"], id: "listed-vec", name: "Listed Vec", api: { ...p.models["fake-1"].api, id: "listed-vec" }, free: false, serves: "embedding" }
       // $FAKE_FAST=tier: as Cursor's plugin 0.2.x lists a model, once per
       // context size, and from 0.2.2 says fast on the sizes Cursor has a
       // fast variant at (Opus 5.5's 300k, not its 1m); no -fast model

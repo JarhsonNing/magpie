@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/wslrun"
 )
@@ -196,16 +195,7 @@ func WSLKey() string {
 		return ""
 	}
 	k := wslKeyPrefix + hex.EncodeToString(buf)
-	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
-		return ""
-	}
-	// made 0600 first, so the write keeps that mode
-	if f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
-		f.Close()
-	} else if !errors.Is(err, os.ErrExist) {
-		return ""
-	}
-	if err := edit.WriteAtomic(path, []byte(k+"\n")); err != nil {
+	if writeKeyFile(path, k) != nil {
 		return ""
 	}
 	wslKey.v, wslKey.at = k, path
@@ -233,8 +223,9 @@ func wslKeyHeld() string {
 }
 
 // wslToken is what v, a key a caller sent, stands for when it is the WSL
-// key: the gateway's token, with the agent's id after it when the key has
-// one (WSLKey()+"-codex" is Token+"-codex", TokenFor). "" when it isn't.
+// key k, or the local key (localKeyed): the gateway's token, with the
+// agent's id after it when the key has one (WSLKey()+"-codex" is
+// Token+"-codex", TokenFor). "" when it isn't.
 func wslToken(v, k string) string {
 	v = strings.TrimSpace(v)
 	if k == "" || len(v) < len(k) {
@@ -348,23 +339,58 @@ func wslKeyOnLoopback(r *http.Request) *http.Request {
 	return r2
 }
 
+// wslKeyHere says r, on this computer's loopback, carries this computer's
+// WSL key (in any place a key is read): a key only magpie hands out, as
+// the local key is, so it gets in while a key is asked here too
+// (KeyHere). Claude Desktop on Windows holds one form of its key for its
+// own chats here and its Code tab's WSL sessions alike (agent.desktopKey),
+// and only the WSL key's form passes in WSL: given the local key's, those
+// sessions were refused from WSL (#10253).
+func wslKeyHere(r *http.Request) bool {
+	if !slices.ContainsFunc(callerKeys(r), func(v string) bool { return strings.HasPrefix(v, wslKeyPrefix) }) {
+		return false
+	}
+	k := wslKeyHeld()
+	return k != "" && slices.ContainsFunc(callerKeys(r), func(v string) bool { return wslToken(v, k) != "" })
+}
+
 // wslKeysAsTokens puts the token each WSL key r carries stands for
 // (wslToken) in its place, in every place a key is read. r is a clone of
 // the caller's own.
-func wslKeysAsTokens(r *http.Request) {
-	k := wslKeyHeld()
+func wslKeysAsTokens(r *http.Request) { keysAsTokens(r, wslKeyHeld()) }
+
+// keyAsToken is a copy of r with k, a key of magpie's own a caller sent
+// (the local key), put back as the gateway's token wherever it was sent,
+// so the rest of the gateway judges, counts and routes it as the token's.
+func keyAsToken(r *http.Request, k string) *http.Request {
+	r2 := r.Clone(r.Context())
+	keysAsTokens(r2, k)
+	return r2
+}
+
+// keysAsTokens puts the token each key of k's form r carries stands for
+// (wslToken: with the agent's id after it when the key had one) in its
+// place, in every place a key is read. r is a clone of the caller's own.
+func keysAsTokens(r *http.Request, k string) {
+	swapKeys(r, func(v string) string { return wslToken(v, k) })
+}
+
+// swapKeys puts token(v) in the place of each key v r carries, in every
+// place a key is read, where it is one ("" when not). r is a clone of the
+// caller's own.
+func swapKeys(r *http.Request, token func(string) string) {
 	if a := strings.TrimSpace(r.Header.Get("Authorization")); len(a) >= 7 && strings.EqualFold(a[:7], "Bearer ") {
-		if t := wslToken(a[7:], k); t != "" {
+		if t := token(a[7:]); t != "" {
 			r.Header.Set("Authorization", "Bearer "+t)
 		}
 	}
 	for _, h := range []string{"x-api-key", "x-goog-api-key"} {
-		if t := wslToken(r.Header.Get(h), k); t != "" {
+		if t := token(r.Header.Get(h)); t != "" {
 			r.Header.Set(h, t)
 		}
 	}
 	if q := r.URL.Query(); q.Has("key") {
-		if t := wslToken(q.Get("key"), k); t != "" {
+		if t := token(q.Get("key")); t != "" {
 			q.Set("key", t)
 			r.URL.RawQuery = q.Encode()
 		}

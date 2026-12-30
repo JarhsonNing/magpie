@@ -67,6 +67,115 @@ var almaClient = &http.Client{Timeout: 1500 * time.Millisecond, Transport: liveT
 // errAlmaDown is Alma not answering.
 var errAlmaDown = errors.New("Alma isn't running — open Alma and try again")
 
+// almaSide is one Alma magpie manages: this computer's (almaHere), or one
+// in a WSL distro (almaIn), whose API Windows reaches at its own
+// localhost too (WSL's localhost forwarding, or mirrored networking's
+// shared loopback), as Alma listens on 127.0.0.1 alone.
+type almaSide struct {
+	id   string            // its agent's id: its stash keys and what magpie applied go under it
+	api  func(bool) string // where its API answers (recent allows cached health/port); "" when it doesn't
+	down error             // what not answering says
+	v1   func() string     // the gateway's /v1 as this Alma reaches it
+	key  func() string     // the key its magpie provider is given
+	// installed: still there with Alma not answering (almaSet)
+	installed func() bool
+	// ours: a provider named magpie at base is this magpie's, not the
+	// user's own magpie on another machine
+	ours func(base string) bool
+}
+
+// almaHere is this computer's Alma.
+var almaHere = &almaSide{id: "alma", api: almaHereAPI, down: errAlmaDown, v1: gatewayV1,
+	key:       func() string { return agentKey("alma") },
+	installed: func() bool { return almaInstalled() },
+	ours:      func(base string) bool { return !onAnotherMachine(base) }}
+
+// skey is a stash key of this computer's Alma ("alma.takeout") as this
+// side's.
+func (s *almaSide) skey(k string) string {
+	if s.id == "alma" {
+		return k
+	}
+	_, rest, _ := strings.Cut(k, ".")
+	return s.id + "." + rest
+}
+
+// almaHereAPI is almaAPI, but on Windows not an Alma in a WSL distro
+// answering there through WSL's localhost (almaWSLVet): that one is its
+// own agent (almaIn), which reaches the gateway at another address, and
+// this computer's was wired to it with 127.0.0.1, which a distro under
+// NAT doesn't reach Windows at (Oxidane1 on X). When a WSL Alma took
+// almaAPI's port first, Windows' own Alma moves to the next free port in
+// almaWSLAPIs, where it answers with no uid.
+func almaHereAPI(recent bool) string {
+	if almaAPI == "" || !almaWSLVet {
+		return almaAPI
+	}
+	if h, ok := almaHealthAt(almaAPI, recent); ok && h.UID != nil {
+		for _, base := range almaWSLAPIs() {
+			if base == almaAPI {
+				continue
+			}
+			if oh, ook := almaHealthAt(base, recent); ook && oh.UID == nil {
+				return base
+			}
+		}
+		return "" // a POSIX Alma: Windows' own has no uid (Alma's /api/health)
+	}
+	return almaAPI
+}
+
+// almaWSLVet is whether an Alma answering at almaAPI may be a WSL
+// distro's: on Windows. A test says so.
+var almaWSLVet = runtime.GOOS == "windows" && !testing.Testing()
+
+// almaHealth is what Alma's /api/health says of itself (electron/server.ts,
+// server-go's internal/health): deviceId is the id kept in its data
+// folder's device-id file (Alma 0.4.1427 on; made at the first ask), uid
+// its user's on a POSIX system, none on Windows.
+type almaHealth struct {
+	Status   string `json:"status"`
+	DeviceID string `json:"deviceId"`
+	UID      *int   `json:"uid"`
+}
+
+// almaHealthRead is what each address's /api/health last said, for
+// almaReadFor.
+var almaHealthRead struct {
+	sync.Mutex
+	at map[string]time.Time
+	h  map[string]almaHealth
+	ok map[string]bool
+}
+
+// almaHealthAt asks base's /api/health; ok is false when nothing answered
+// it as Alma. When recent is false (explicit writes/syncs), a cached result
+// is re-checked so a freshly started Alma is reached at once.
+func almaHealthAt(base string, recent bool) (almaHealth, bool) {
+	if recent {
+		almaHealthRead.Lock()
+		if at, seen := almaHealthRead.at[base]; seen && time.Since(at) < almaReadFor {
+			h, ok := almaHealthRead.h[base], almaHealthRead.ok[base]
+			almaHealthRead.Unlock()
+			return h, ok
+		}
+		almaHealthRead.Unlock()
+	}
+	var h almaHealth
+	ok := false
+	if resp, err := almaClient.Get(strings.TrimRight(base, "/") + "/api/health"); err == nil {
+		ok = resp.StatusCode == http.StatusOK && json.Unmarshal(almaBody(resp), &h) == nil && h.Status != ""
+		resp.Body.Close()
+	}
+	almaHealthRead.Lock()
+	if almaHealthRead.at == nil {
+		almaHealthRead.at, almaHealthRead.h, almaHealthRead.ok = map[string]time.Time{}, map[string]almaHealth{}, map[string]bool{}
+	}
+	almaHealthRead.at[base], almaHealthRead.h[base], almaHealthRead.ok[base] = time.Now(), h, ok
+	almaHealthRead.Unlock()
+	return h, ok
+}
+
 // almaApp is Alma's desktop app as its packages install it
 // (electron-builder.yml and desktop-native/PACKAGING.md in Alma's repo):
 // Alma.app (com.yetone.alma) on a Mac; Alma\Alma.exe under
@@ -144,9 +253,14 @@ func (ids *almaModelIDs) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// almaDo sends one request to Alma's API and decodes its reply into out.
-func almaDo(method, path string, body, out any) error {
-	return almaAsk(method, path, body, out, false)
+// almaDo sends one request to this computer's Alma's API and decodes its
+// reply into out.
+func almaDo(method, path string, body, out any) error { return almaHere.do(method, path, body, out) }
+
+// do sends one request to the side's Alma's API and decodes its reply into
+// out.
+func (s *almaSide) do(method, path string, body, out any) error {
+	return s.ask(method, path, body, out, false)
 }
 
 // almaLook is a GET that may be answered with what Alma said a moment ago,
@@ -154,15 +268,12 @@ func almaDo(method, path string, body, out any) error {
 // take most of a second, and one look at the Agents page asks for them
 // several times over. What is changed goes by almaDo's own GETs, never
 // by these.
-func almaLook(path string, out any) error {
-	return almaAsk("GET", path, nil, out, true)
+func (s *almaSide) look(path string, out any) error {
+	return s.ask("GET", path, nil, out, true)
 }
 
-func almaAsk(method, path string, body, out any, recent bool) error {
-	if almaAPI == "" {
-		return errAlmaDown
-	}
-	b, err := almaSend(method, path, body, recent)
+func (s *almaSide) ask(method, path string, body, out any, recent bool) error {
+	b, err := s.send(method, path, body, recent)
 	if err != nil {
 		return err
 	}
@@ -191,7 +302,19 @@ var almaReadFor = func() time.Duration {
 }()
 
 func almaSend(method, path string, body any, recent bool) ([]byte, error) {
-	key := almaAPI + path
+	return almaHere.send(method, path, body, recent)
+}
+
+// send is one request to the side's Alma, its reply's body; s.down when
+// it doesn't answer.
+func (s *almaSide) send(method, path string, body any, recent bool) ([]byte, error) {
+	api := s.api(recent && method == "GET")
+	if api == "" {
+		return nil, s.down
+	}
+	// by the side too: a WSL distro's Alma answers at the same address
+	// as Windows' own
+	key := s.id + " " + api + path
 	almaRead.Lock()
 	if method != "GET" {
 		almaRead.at, almaRead.body = nil, nil
@@ -215,7 +338,7 @@ func almaSend(method, path string, body any, recent bool) ([]byte, error) {
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, strings.TrimRight(almaAPI, "/")+path, rd)
+	req, err := http.NewRequest(method, strings.TrimRight(api, "/")+path, rd)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +347,7 @@ func almaSend(method, path string, body any, recent bool) ([]byte, error) {
 	}
 	resp, err := almaClient.Do(req)
 	if err != nil {
-		return nil, errAlmaDown
+		return nil, s.down
 	}
 	defer resp.Body.Close()
 	b := almaBodyAgain(resp, prev)
@@ -306,10 +429,10 @@ func almaBodyAgain(resp *http.Response, prev []byte) []byte {
 // almaChunks are the buffers almaBodyAgain compares an answer through.
 var almaChunks = sync.Pool{New: func() any { return new([32 << 10]byte) }}
 
-// almaProviders lists Alma's providers; seen, as almaLook has them.
-func almaProviders() ([]almaProvider, error) {
+// providers lists Alma's providers; seen, as look has them.
+func (s *almaSide) providers() ([]almaProvider, error) {
 	var ps []almaProvider
-	err := almaDo("GET", "/api/providers", nil, &ps)
+	err := s.do("GET", "/api/providers", nil, &ps)
 	return ps, err
 }
 
@@ -320,11 +443,10 @@ func almaProviders() ([]almaProvider, error) {
 // magpie. What it gives is shared, only for reading, and holds each
 // provider's id, name, type, baseURL and enabled only: no models and no
 // key, which almaProviders reads for a change.
-func almaProvidersSeen() ([]almaProvider, error) {
-	if almaAPI == "" {
-		return nil, errAlmaDown
-	}
-	b, err := almaSend("GET", "/api/providers", nil, true)
+func almaProvidersSeen() ([]almaProvider, error) { return almaHere.providersSeen() }
+
+func (s *almaSide) providersSeen() ([]almaProvider, error) {
+	b, err := s.send("GET", "/api/providers", nil, true)
 	if err != nil {
 		return nil, err
 	}
@@ -375,24 +497,122 @@ var almaSeen struct {
 // an OpenAI-shaped one at the gateway. Nil if there is none. One named
 // magpie at another machine's address is the user's own, a magpie on a
 // server say (Alex on Discord), and never this magpie's.
-func almaMagpie(ps []almaProvider) *almaProvider {
+func almaMagpie(ps []almaProvider) *almaProvider { return almaHere.magpie(ps) }
+
+func (s *almaSide) magpie(ps []almaProvider) *almaProvider {
 	for i := range ps {
-		if ps[i].Name == magpieID && (ps[i].Type == "openai" || ps[i].Type == "custom") && !onAnotherMachine(ps[i].BaseURL) {
+		if ps[i].Name == magpieID && (ps[i].Type == "openai" || ps[i].Type == "custom") && s.ours(ps[i].BaseURL) {
 			return &ps[i]
 		}
 	}
 	for i := range ps {
-		if (ps[i].Type == "openai" || ps[i].Type == "custom") && ps[i].BaseURL != "" && sameHost(ps[i].BaseURL, gatewayV1()) {
+		if (ps[i].Type == "openai" || ps[i].Type == "custom") && ps[i].BaseURL != "" &&
+			(sameHost(ps[i].BaseURL, s.v1()) || chainsToGateway(ps[i].BaseURL, s.v1())) {
 			return &ps[i]
 		}
 	}
 	return nil
 }
 
+// prefix is what stands before the gateway's address in base, the baseURL
+// of magpie's provider in Alma: a local proxy's route
+// (billion-context's http://127.0.0.1:8787/bili/), which stays when magpie
+// writes the baseURL, after the gateway's port moved too. "" without one.
+func (s *almaSide) prefix(base string) string {
+	base = strings.TrimSuffix(strings.TrimSpace(base), "/")
+	if p, ok := strings.CutSuffix(base, s.v1()); ok && p != "" && loopbackWithPath(strings.TrimSuffix(p, "/")) {
+		return p
+	}
+	return biliToMagpie(base)
+}
+
+// almaThrough, in the stash, is the prefix AlmaThrough put magpie's
+// provider in Alma behind: what AlmaURL goes by while Alma is closed, and
+// whether magpie put it there.
+const almaThrough = "alma.through"
+
+// AlmaThrough points magpie's provider in Alma (a, this computer's Alma) at
+// the gateway through prefix, an address a local proxy takes the gateway's
+// after (billion-context's http://127.0.0.1:8787/bili/), or back at the
+// gateway with "". Alma must be running, and on magpie already. A model pick
+// and a sync keep the prefix (JohnWangggg on Discord).
+func AlmaThrough(a *Agent, prefix string) error {
+	if a == nil || a.ID != "alma" || a.through == nil {
+		return errors.New("not Alma")
+	}
+	return a.through(prefix)
+}
+
+// AlmaURL is the baseURL of magpie's provider in Alma (a, this computer's
+// Alma), "" without one. While Alma is closed, where only Alma can say, it is
+// the one AlmaThrough left there: the proxy is then up when Alma opens.
+func AlmaURL(a *Agent) string {
+	if a == nil || a.ID != "alma" {
+		return ""
+	}
+	return almaHere.url()
+}
+
+func (s *almaSide) url() string {
+	ps, err := s.providersSeen()
+	if err != nil {
+		if p := stashShared()[s.skey(almaThrough)]; p != "" {
+			return p + s.v1()
+		}
+		return ""
+	}
+	if p := s.magpie(ps); p != nil {
+		return p.BaseURL
+	}
+	return ""
+}
+
+// through is AlmaThrough on this side.
+func (s *almaSide) through(prefix string) error {
+	ps, err := s.providers()
+	if err != nil {
+		return err
+	}
+	p := s.magpie(ps)
+	if prefix != "" && (p == nil || !p.Enabled) {
+		return errors.New("connect Alma to magpie first: pick one of magpie's models for it on the Agents page")
+	}
+	if p != nil && p.BaseURL != prefix+s.v1() {
+		if err := s.repoint(p, map[string]any{"baseURL": prefix + s.v1()}); err != nil {
+			return err
+		}
+	}
+	if prefix != "" {
+		stash(map[string]string{s.skey(almaThrough): prefix})
+	} else {
+		s.unthrough()
+	}
+	return nil
+}
+
+// unthrough forgets the prefix AlmaThrough left.
+func (s *almaSide) unthrough() {
+	if stashShared()[s.skey(almaThrough)] != "" {
+		forget(s.skey(almaThrough))
+	}
+}
+
+// repoint sends body, a change with a baseURL in it, to p. Alma empties a
+// provider's availableModels when its baseURL changes (updateProvider in its
+// electron/server.ts), so magpie's list is put again after it, whatever p
+// listed before, with the overrides p had.
+func (s *almaSide) repoint(p *almaProvider, body map[string]any) error {
+	if err := s.do("PUT", "/api/providers/"+p.ID, body, nil); err != nil {
+		return err
+	}
+	return s.putModels(p)
+}
+
 // almaModels is magpie's catalog as Alma is shown it: the ids Alma offers,
 // and each one's name and what magpie knows it can do (almaCaps).
 func almaModels() (ids []string, known []map[string]any) {
 	ids, known = []string{}, []map[string]any{}
+	tiers := gateway.TiersFor("alma")
 	for _, m := range sharedModels("alma") {
 		ids = append(ids, m.ID)
 		k := map[string]any{"id": m.ID, "name": m.Name}
@@ -405,6 +625,11 @@ func almaModels() (ids []string, known []map[string]any) {
 		// answered with its DSML call text, shown raw (ethanchi on
 		// Discord). One the user set in Alma is kept (almaUserFirst).
 		caps["functionCalling"] = true
+		// Alma's composer has a Fast switch on a model with the priority
+		// tier, and asks for service_tier "priority" with it on (#11898)
+		if ts := tiers[m.ID]; len(ts) > 0 {
+			caps["serviceTiers"] = ts
+		}
 		k["capabilityOverrides"] = caps
 		known = append(known, k)
 	}
@@ -454,8 +679,12 @@ func almaEmbedders(ids []string, known []map[string]any) []map[string]any {
 	return out
 }
 
-// almaLevels are the reasoning levels Alma knows, in its order: its own
-// read of a provider's /models keeps these and drops the rest.
+// almaLevels are the reasoning levels of an API's that Alma knows, in its
+// order: its own read of a provider's /models keeps these and drops the
+// rest (KNOWN_LEVELS in its electron/gateway-model-hints.ts). Alma knows
+// persistent too since v0.4.2715, but that is a mode of Codex's own, which
+// magpie offers no other agent (provider.AgentEfforts); a user who switches
+// it on in Alma keeps it (almaKeeps).
 var almaLevels = []string{"low", "medium", "high", "xhigh", "max"}
 
 // almaCaps is what Alma is told of m, as the model's capabilityOverrides.
@@ -510,11 +739,57 @@ func almaCaps(m catalog.Model) map[string]any {
 // magpie only fills it in where it is missing.
 var almaUserFirst = []string{"functionCalling", "embedding"}
 
-// almaWithOverrides is known with each model's overrides laid over the ones
-// it has in Alma: the overrides sent take the place of a model's, so one
-// the user set there that magpie says nothing of (pricing) is sent back as
-// it was, and one of almaUserFirst stays as the user set it.
-func almaWithOverrides(p *almaProvider, known []map[string]any) []map[string]any {
+// almaOnlyOurs are the overrides Alma has no field of the user's for: one a
+// model has there is what magpie wrote, and goes when magpie no longer says
+// it, a model's Fast once its account lost it.
+var almaOnlyOurs = []string{"serviceTiers"}
+
+// almaWrote, in the stash, is what magpie last wrote as each model's
+// overrides in Alma, by model id, as JSON. Alma keeps the user's own there
+// too (Model Options), and doesn't say whose one is: one that differs from
+// what magpie wrote is the user's, and stays (almaKeeps).
+const almaWrote = "alma.wrote"
+
+// wrote is almaWrote, read.
+func (s *almaSide) wrote() map[string]map[string]any {
+	var m map[string]map[string]any
+	if v := stashShared()[s.skey(almaWrote)]; v != "" {
+		_ = json.Unmarshal([]byte(v), &m)
+	}
+	return m
+}
+
+// noteWrote puts on record what Alma has of magpie's now: known, and for an
+// override of the user's that stays, what magpie wrote before it.
+func (s *almaSide) noteWrote(p *almaProvider, known []map[string]any, wrote map[string]map[string]any) {
+	had := almaHad(p)
+	rec := map[string]map[string]any{}
+	for _, k := range known {
+		id, _ := k["id"].(string)
+		mine, _ := k["capabilityOverrides"].(map[string]any)
+		r := map[string]any{}
+		for key, v := range mine {
+			if slices.Contains(almaUserFirst, key) || slices.Contains(almaOnlyOurs, key) {
+				continue // neither asks the record
+			}
+			if w, ok := wrote[id][key]; ok && almaKeeps(key, had[id][key], v, wrote[id]) {
+				v = w
+			}
+			r[key] = v
+		}
+		if len(r) > 0 {
+			rec[id] = r
+		}
+	}
+	b, err := json.Marshal(rec)
+	if err != nil || string(b) == stashShared()[s.skey(almaWrote)] {
+		return
+	}
+	stash(map[string]string{s.skey(almaWrote): string(b)})
+}
+
+// almaHad is the overrides each model of p has in Alma, by model id.
+func almaHad(p *almaProvider) map[string]map[string]any {
 	had := map[string]map[string]any{}
 	for _, k := range p.Known {
 		id, _ := k["id"].(string)
@@ -522,14 +797,43 @@ func almaWithOverrides(p *almaProvider, known []map[string]any) []map[string]any
 			had[id] = o
 		}
 	}
+	return had
+}
+
+// almaKeeps reports whether had, the override a model has in Alma under
+// key, stays over magpie's own, mine: the user set it. wrote is what magpie
+// last wrote for the model. With nothing on record (a magpie before
+// almaWrote put its own back at every sync) only levels with persistent in
+// them are known to be the user's: no magpie had written that one.
+func almaKeeps(key string, had, mine any, wrote map[string]any) bool {
+	if had == nil || slices.Contains(almaOnlyOurs, key) || sameJSONValue(had, mine) {
+		return false
+	}
+	if slices.Contains(almaUserFirst, key) {
+		return true
+	}
+	if w, ok := wrote[key]; ok {
+		return !sameJSONValue(had, w)
+	}
+	levels, _ := had.([]any)
+	return key == "reasoningLevels" && slices.Contains(levels, any("persistent"))
+}
+
+// almaWithOverrides is known with each model's overrides laid over the ones
+// it has in Alma: the overrides sent take the place of a model's, so one
+// the user set there (almaKeeps), or that magpie says nothing of, is sent
+// back as it was, and one of almaOnlyOurs goes when magpie doesn't say it.
+func almaWithOverrides(p *almaProvider, known []map[string]any, wrote map[string]map[string]any) []map[string]any {
+	had := almaHad(p)
 	out := make([]map[string]any, len(known))
 	for i, k := range known {
 		id, _ := k["id"].(string)
 		o := had[id]
-		mine, ok := k["capabilityOverrides"].(map[string]any)
-		if len(o) == 0 || !ok {
-			// nothing of magpie's to say: no overrides sent, and Alma
-			// keeps the model's own
+		mine, _ := k["capabilityOverrides"].(map[string]any)
+		if len(o) == 0 {
+			// none of the user's to keep. A model with some gets them back
+			// even when magpie has nothing to say of it: after its baseURL
+			// changed Alma has none left to keep (repoint)
 			out[i] = k
 			continue
 		}
@@ -538,10 +842,15 @@ func almaWithOverrides(p *almaProvider, known []map[string]any) []map[string]any
 			merged[key] = v
 		}
 		for key, v := range mine {
-			if _, set := o[key]; set && slices.Contains(almaUserFirst, key) {
+			if almaKeeps(key, o[key], v, wrote[id]) {
 				continue
 			}
 			merged[key] = v
+		}
+		for _, key := range almaOnlyOurs {
+			if _, said := mine[key]; !said {
+				delete(merged, key)
+			}
 		}
 		kk := map[string]any{}
 		for key, v := range k {
@@ -554,8 +863,9 @@ func almaWithOverrides(p *almaProvider, known []map[string]any) []map[string]any
 }
 
 // almaSameModels reports whether Alma already offers these models, in this
-// order, each under its name and with what magpie says of it.
-func almaSameModels(p *almaProvider, ids []string, known []map[string]any) bool {
+// order, each under its name and with what magpie says of it, or what the
+// user set in its place.
+func almaSameModels(p *almaProvider, ids []string, known []map[string]any, wrote map[string]map[string]any) bool {
 	if !slices.Equal(p.Models, ids) || len(p.Known) != len(known) {
 		return false
 	}
@@ -563,13 +873,19 @@ func almaSameModels(p *almaProvider, ids []string, known []map[string]any) bool 
 		if p.Known[i]["id"] != k["id"] || p.Known[i]["name"] != k["name"] {
 			return false
 		}
+		id, _ := k["id"].(string)
 		mine, _ := k["capabilityOverrides"].(map[string]any)
 		had, _ := p.Known[i]["capabilityOverrides"].(map[string]any)
 		for key, v := range mine {
-			if _, set := had[key]; set && slices.Contains(almaUserFirst, key) {
+			if almaKeeps(key, had[key], v, wrote[id]) {
 				continue
 			}
 			if !sameJSONValue(had[key], v) {
+				return false
+			}
+		}
+		for _, key := range almaOnlyOurs {
+			if _, said := mine[key]; !said && had[key] != nil {
 				return false
 			}
 		}
@@ -586,28 +902,40 @@ func sameJSONValue(a, b any) bool {
 	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
-// almaSyncModels puts magpie's catalog into its provider in Alma, if it
+// syncModels puts magpie's catalog into its provider in Alma, if it
 // isn't there already.
-func almaSyncModels(p *almaProvider) error {
+func (s *almaSide) syncModels(p *almaProvider) error {
 	ids, known := almaModels()
-	if almaSameModels(p, ids, known) {
+	if wrote := s.wrote(); almaSameModels(p, ids, known, wrote) {
+		s.noteWrote(p, known, wrote)
 		return nil
 	}
-	return almaDo("PUT", "/api/providers/"+p.ID+"/models", map[string]any{"models": ids, "availableModels": almaWithOverrides(p, known)}, nil)
+	return s.putModels(p)
 }
 
-// almaWire makes sure Alma has magpie's provider, pointed at the gateway,
+// putModels is syncModels without asking whether they are there.
+func (s *almaSide) putModels(p *almaProvider) error {
+	ids, known := almaModels()
+	wrote := s.wrote()
+	if err := s.do("PUT", "/api/providers/"+p.ID+"/models", map[string]any{"models": ids, "availableModels": almaWithOverrides(p, known, wrote)}, nil); err != nil {
+		return err
+	}
+	s.noteWrote(p, known, wrote)
+	return nil
+}
+
+// wire makes sure Alma has magpie's provider, pointed at the gateway,
 // turned on and listing the catalog, and returns its id.
-func almaWire() (string, error) {
-	ps, err := almaProviders()
+func (s *almaSide) wire() (string, error) {
+	ps, err := s.providers()
 	if err != nil {
 		return "", err
 	}
-	p := almaMagpie(ps)
+	p := s.magpie(ps)
 	if p == nil {
 		var made almaProvider
 		body := map[string]any{"name": magpieID, "type": "openai",
-			"apiKey": almaKey(), "baseURL": gatewayV1(), "enabled": true, "icon": almaPresetID}
+			"apiKey": s.key(), "baseURL": s.v1(), "enabled": true, "icon": almaPresetID}
 		// under the id of Alma's own Magpie preset, so Alma's Providers
 		// page shows it as that preset, set up, and offers no second one
 		// (realLemonawa on X); a provider of that id already there, at
@@ -615,34 +943,31 @@ func almaWire() (string, error) {
 		if !slices.ContainsFunc(ps, func(o almaProvider) bool { return o.ID == almaPresetID }) {
 			body["id"] = almaPresetID
 		}
-		if err := almaDo("POST", "/api/providers", body, &made); err != nil {
+		if err := s.do("POST", "/api/providers", body, &made); err != nil {
 			return "", err
 		}
 		if made.ID == "" {
 			// a reply without the provider: look it up
-			if ps, err = almaProviders(); err != nil {
+			if ps, err = s.providers(); err != nil {
 				return "", err
 			}
-			if p = almaMagpie(ps); p == nil {
+			if p = s.magpie(ps); p == nil {
 				return "", errors.New("Alma didn't keep magpie's provider")
 			}
 			made = *p
 		}
 		p = &made
-	} else if p.BaseURL != gatewayV1() || !p.Enabled {
+	} else if base := s.prefix(p.BaseURL) + s.v1(); p.BaseURL != base || !p.Enabled {
 		if !p.Enabled && !almaMade(p) {
 			// a Magpie of the user's own in Alma, turned off: off again
 			// when magpie is (almaSet)
-			stash(map[string]string{almaWasOff: p.ID})
+			stash(map[string]string{s.skey(almaWasOff): p.ID})
 		}
-		if err := almaDo("PUT", "/api/providers/"+p.ID, map[string]any{"baseURL": gatewayV1(),
-			"apiKey": almaKey(), "enabled": true}, nil); err != nil {
-			return "", err
-		}
-	} else if err := almaKeyed(p); err != nil {
+		return p.ID, s.repoint(p, map[string]any{"baseURL": base, "apiKey": s.key(), "enabled": true})
+	} else if err := s.keyed(p); err != nil {
 		return "", err
 	}
-	return p.ID, almaSyncModels(p)
+	return p.ID, s.syncModels(p)
 }
 
 // almaPresetID is the id of Alma's own Magpie provider, its preset on
@@ -666,7 +991,7 @@ func almaMade(p *almaProvider) bool { return p.Name == magpieID }
 // almaKey is the key magpie's provider in Alma is given. Alma's requests
 // carry the AI SDK's User-Agent and nothing of Alma's, so the key is how
 // the gateway knows them for Alma's.
-func almaKey() string { return agentKey("alma") }
+func almaKey() string { return almaHere.key() }
 
 // almaKeyed gives magpie's provider the key almaKey in place of one magpie
 // gave it before: gateway.Token, from before there was one, or the key
@@ -674,28 +999,28 @@ func almaKey() string { return agentKey("alma") }
 // key, or the other way round (#1647); a key Alma gives back some other way
 // (encrypted) is left be. The key alone is sent: a baseURL, even the same
 // one, would have Alma drop its models.
-func almaKeyed(p *almaProvider) error {
-	if p.APIKey == almaKey() || !ourKey(p.APIKey) && p.APIKey != gateway.TokenFor("alma") {
+func (s *almaSide) keyed(p *almaProvider) error {
+	if p.APIKey == s.key() || !givenKey(p.APIKey, "alma") {
 		return nil
 	}
-	return almaDo("PUT", "/api/providers/"+p.ID, map[string]any{"apiKey": almaKey()}, nil)
+	return s.do("PUT", "/api/providers/"+p.ID, map[string]any{"apiKey": s.key()}, nil)
 }
 
 // almaSettings reads Alma's whole settings, every key kept as it is;
 // seen, as almaLook has them.
-func almaSettings() (map[string]any, error) { return almaSettingsOf(false) }
+func almaSettings() (map[string]any, error) { return almaHere.settingsOf(false) }
 
-func almaSettingsSeen() (map[string]any, error) { return almaSettingsOf(true) }
+func almaSettingsSeen() (map[string]any, error) { return almaHere.settingsOf(true) }
 
-func almaSettingsOf(recent bool) (map[string]any, error) {
-	var s map[string]any
-	if err := almaAsk("GET", "/api/settings", nil, &s, recent); err != nil {
+func (s *almaSide) settingsOf(recent bool) (map[string]any, error) {
+	var m map[string]any
+	if err := s.ask("GET", "/api/settings", nil, &m, recent); err != nil {
 		return nil, err
 	}
-	if s == nil {
-		s = map[string]any{}
+	if m == nil {
+		m = map[string]any{}
 	}
-	return s, nil
+	return m, nil
 }
 
 func almaDefault(s map[string]any) string {
@@ -708,11 +1033,10 @@ func almaDefault(s map[string]any) string {
 // (almaSettingsSeen), the one member read and an answer of the same bytes
 // read once: every Drift poll decoded all of Alma's settings into maps
 // for it, 2.8 GB in 4.5 hours of a live magpie with Alma on.
-func almaDefaultSeen() (string, error) {
-	if almaAPI == "" {
-		return "", errAlmaDown
-	}
-	b, err := almaSend("GET", "/api/settings", nil, true)
+func almaDefaultSeen() (string, error) { return almaHere.defaultSeen() }
+
+func (s *almaSide) defaultSeen() (string, error) {
+	b, err := s.send("GET", "/api/settings", nil, true)
 	if err != nil {
 		return "", err
 	}
@@ -759,21 +1083,21 @@ func almaDefaultOf(b []byte) (string, error) {
 
 // almaSetDefault sets chat.defaultModel, putting the rest of the settings
 // back as they were: Alma takes only the whole object.
-func almaSetDefault(v string) error {
-	s, err := almaSettings()
+func (s *almaSide) setDefault(v string) error {
+	m, err := s.settingsOf(false)
 	if err != nil {
 		return err
 	}
-	if almaDefault(s) == v {
+	if almaDefault(m) == v {
 		return nil
 	}
-	chat, ok := s["chat"].(map[string]any)
+	chat, ok := m["chat"].(map[string]any)
 	if !ok {
 		chat = map[string]any{}
-		s["chat"] = chat
+		m["chat"] = chat
 	}
 	chat["defaultModel"] = v
-	return almaDo("PUT", "/api/settings", s, nil)
+	return s.do("PUT", "/api/settings", m, nil)
 }
 
 // almaImage is Alma's image generation model, "" for Auto.
@@ -790,16 +1114,16 @@ func almaImage(s map[string]any) string {
 // choosing one of magpie's models for Alma, not Sync, which leaves an Auto
 // the user may have gone back to. One the user picked, theirs or magpie's,
 // is left as it is. Nothing when magpie draws with none.
-func almaSetImage(pid string, fill bool) error {
+func (s *almaSide) setImage(pid string, fill bool) error {
 	d := gateway.Drawer()
 	if d == "" {
 		return nil
 	}
-	s, err := almaSettings()
+	m, err := s.settingsOf(false)
 	if err != nil {
 		return err
 	}
-	cur, want := almaImage(s), pid+":"+d
+	cur, want := almaImage(m), pid+":"+d
 	if cur == want {
 		return nil
 	}
@@ -815,7 +1139,7 @@ func almaSetImage(pid string, fill bool) error {
 			return nil
 		}
 	}
-	return almaPutImage(s, want)
+	return s.putImage(m, want)
 }
 
 // almaEmbed is Alma's memory embedding model, "" for Alma's own.
@@ -830,96 +1154,98 @@ func almaEmbed(s map[string]any) string {
 // "" is how Alma's own picker says its default (saveEmbeddingModel); a
 // key left out of the PUT keeps its value there. With the provider gone
 // or off, Alma would send the model's id to another provider of its own.
-func almaUnsetEmbed(pid string) error {
-	s, err := almaSettings()
+func (s *almaSide) unsetEmbed(pid string) error {
+	m, err := s.settingsOf(false)
 	if err != nil {
 		return err
 	}
-	if p, _, _ := strings.Cut(almaEmbed(s), ":"); p != pid {
+	if p, _, _ := strings.Cut(almaEmbed(m), ":"); p != pid {
 		return nil
 	}
-	s["memory"].(map[string]any)["embeddingModel"] = ""
-	return almaDo("PUT", "/api/settings", s, nil)
+	m["memory"].(map[string]any)["embeddingModel"] = ""
+	return s.do("PUT", "/api/settings", m, nil)
 }
 
 // almaPutImage sets imageGen.model to v, the rest of the settings put
 // back as they were.
-func almaPutImage(s map[string]any, v string) error {
-	ig, ok := s["imageGen"].(map[string]any)
+func (s *almaSide) putImage(m map[string]any, v string) error {
+	ig, ok := m["imageGen"].(map[string]any)
 	if !ok {
 		ig = map[string]any{}
-		s["imageGen"] = ig
+		m["imageGen"] = ig
 	}
 	ig["model"] = v
-	return almaDo("PUT", "/api/settings", s, nil)
+	return s.do("PUT", "/api/settings", m, nil)
 }
 
-// almaGet is Alma's default model, one of magpie's as magpie/<model>. With
+// get is Alma's default model, one of magpie's as magpie/<model>. With
 // Alma not running it is what magpie last set there, so that isn't taken
 // for something else having changed it.
-func almaGet() string {
-	v, err := almaDefaultSeen()
+func (s *almaSide) get() string {
+	v, err := s.defaultSeen()
 	if err != nil {
-		if stashShared()[almaTakeOut] != "" {
+		if stashShared()[s.skey(almaTakeOut)] != "" {
 			return ""
 		}
-		return appliedOf("alma").Fields["model"]
+		return appliedOf(s.id).Fields["model"]
 	}
 	pid, model, ok := strings.Cut(v, ":")
 	if !ok {
 		return v
 	}
-	ps, err := almaProvidersSeen()
+	ps, err := s.providersSeen()
 	if err != nil {
-		return appliedOf("alma").Fields["model"]
+		return appliedOf(s.id).Fields["model"]
 	}
-	if p := almaMagpie(ps); p != nil && p.ID == pid {
+	if p := s.magpie(ps); p != nil && p.ID == pid {
 		return magpieID + "/" + model
 	}
 	return v
 }
 
-func almaSet(v string) (err error) {
+func (s *almaSide) set(v string) (err error) {
 	defer func() {
 		// put on magpie again: nothing is left to take out
-		if v != "" && err == nil && stashShared()[almaTakeOut] != "" {
-			forget(almaTakeOut)
+		if v != "" && err == nil && stashShared()[s.skey(almaTakeOut)] != "" {
+			forget(s.skey(almaTakeOut))
 		}
 	}()
 	if v == "" {
 		// back to Alma's own: its default model is its to pick, and
 		// magpie's provider comes out
-		s, err := almaSettings()
-		if errors.Is(err, errAlmaDown) && !almaInstalled() {
+		m, err := s.settingsOf(false)
+		if errors.Is(err, s.down) && !s.installed() {
 			// Alma uninstalled: nothing of it to change, and opening it
 			// to turn magpie off can't be done (aooo_han on X: "得先运行
 			// 起来"). Its data, which only it changes, loses magpie's
 			// provider if it is installed again (Sync).
-			stash(map[string]string{almaTakeOut: "1"})
+			stash(map[string]string{s.skey(almaTakeOut): "1"})
+			s.unthrough()
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		ps, err := almaProviders()
+		ps, err := s.providers()
 		if err != nil {
 			return err
 		}
-		p := almaMagpie(ps)
+		p := s.magpie(ps)
 		if p == nil {
+			s.unthrough()
 			return nil
 		}
-		if pid, _, _ := strings.Cut(almaDefault(s), ":"); pid == p.ID {
-			if err := almaSetDefault(""); err != nil {
+		if pid, _, _ := strings.Cut(almaDefault(m), ":"); pid == p.ID {
+			if err := s.setDefault(""); err != nil {
 				return err
 			}
 		}
 		// an image generation model of magpie's goes back to Auto too
-		if pid, _, _ := strings.Cut(almaImage(s), ":"); pid == p.ID {
-			if s, err = almaSettings(); err != nil {
+		if pid, _, _ := strings.Cut(almaImage(m), ":"); pid == p.ID {
+			if m, err = s.settingsOf(false); err != nil {
 				return err
 			}
-			if err := almaPutImage(s, ""); err != nil {
+			if err := s.putImage(m, ""); err != nil {
 				return err
 			}
 		}
@@ -927,54 +1253,64 @@ func almaSet(v string) (err error) {
 			// the user's own Magpie in Alma (its preset, set up there
 			// first): Alma no longer starts on it, and it stays, as it
 			// was before magpie used it, with an embedding model on it
-			// left as the user picked it while it stays on
-			if stashShared()[almaWasOff] == p.ID {
-				if err := almaUnsetEmbed(p.ID); err != nil {
+			// left as the user picked it while it stays on; off the
+			// proxy magpie put it behind, not off one the user did
+			if stashShared()[s.skey(almaThrough)] != "" {
+				if err := s.through(""); err != nil {
 					return err
 				}
-				if err := almaDo("PUT", "/api/providers/"+p.ID, map[string]any{"enabled": false}, nil); err != nil {
+			}
+			if stashShared()[s.skey(almaWasOff)] == p.ID {
+				if err := s.unsetEmbed(p.ID); err != nil {
 					return err
 				}
-				forget(almaWasOff)
+				if err := s.do("PUT", "/api/providers/"+p.ID, map[string]any{"enabled": false}, nil); err != nil {
+					return err
+				}
+				forget(s.skey(almaWasOff))
 			}
 			return nil
 		}
 		// a memory embedding model of magpie's goes back to Alma's own
-		if err := almaUnsetEmbed(p.ID); err != nil {
+		if err := s.unsetEmbed(p.ID); err != nil {
 			return err
 		}
-		return almaDo("DELETE", "/api/providers/"+p.ID, nil, nil)
+		if err := s.do("DELETE", "/api/providers/"+p.ID, nil, nil); err != nil {
+			return err
+		}
+		s.unthrough()
+		return nil
 	}
 	if ref, ok := strings.CutPrefix(v, magpieID+"/"); ok {
-		id, err := almaWire()
+		id, err := s.wire()
 		if err != nil {
 			return err
 		}
-		if err := almaSetDefault(id + ":" + ref); err != nil {
+		if err := s.setDefault(id + ":" + ref); err != nil {
 			return err
 		}
-		return almaSetImage(id, true)
+		return s.setImage(id, true)
 	}
 	if _, _, ok := strings.Cut(v, ":"); !ok {
 		return fmt.Errorf("expected providerId:model or magpie/<model>, got %q", v)
 	}
-	return almaSetDefault(v)
+	return s.setDefault(v)
 }
 
-// almaOwn lists the models Alma reaches through its other providers.
-func almaOwn() []Option {
+// own lists the models Alma reaches through its other providers.
+func (s *almaSide) own() []Option {
 	var ms []struct {
 		ID         string `json:"id"`
 		Name       string `json:"name"`
 		Provider   string `json:"provider"`
 		ProviderID string `json:"providerId"`
 	}
-	if almaLook("/api/models", &ms) != nil {
+	if s.look("/api/models", &ms) != nil {
 		return nil
 	}
-	ps, _ := almaProvidersSeen()
+	ps, _ := s.providersSeen()
 	mine := ""
-	if p := almaMagpie(ps); p != nil {
+	if p := s.magpie(ps); p != nil {
 		mine = p.ID
 	}
 	var out []Option
@@ -1030,26 +1366,38 @@ var almaOS = runtime.GOOS
 
 func alma() *Agent {
 	dir := almaDir(almaOS)
+	a := almaAgent(almaHere, dir, func() bool {
+		_, err := os.Stat(dir)
+		return dir != "" && err == nil
+	})
+	a.UA = []string{"alma"}
+	a.Path = almaAPI
+	a.through = almaHere.through
+	return a
+}
+
+// almaAgent is the agent of the side's Alma, whose data is in dir; there
+// says it has been opened, so there is something to keep current.
+func almaAgent(s *almaSide, dir string, there func() bool) *Agent {
 	a := &Agent{
-		ID: "alma", Name: "Alma", Icon: "alma",
-		UA:  []string{"alma"},
-		Dir: dir, Path: almaAPI,
+		ID: s.id, Name: "Alma", Icon: "alma",
+		Dir: dir,
 		Unwire: func() error {
-			if prefixed(almaGet()) {
+			if prefixed(s.get()) {
 				return nil
 			}
-			return almaSet("")
+			return s.set("")
 		},
 		Check: func() string {
-			def, err := almaDefaultSeen()
+			def, err := s.defaultSeen()
 			if err != nil {
 				return ""
 			}
-			ps, err := almaProvidersSeen()
+			ps, err := s.providersSeen()
 			if err != nil {
 				return ""
 			}
-			p := almaMagpie(ps)
+			p := s.magpie(ps)
 			if p == nil {
 				return ""
 			}
@@ -1057,64 +1405,67 @@ func alma() *Agent {
 				return ""
 			}
 			if !p.Enabled {
-				return "Alma's magpie provider is turned off, so Alma won't use its models"
+				return noticeProviderOff.say("agent", "Alma")
 			}
 			return wiringOff("Alma", "providers", func(k string) (string, bool) { return p.BaseURL, p.BaseURL != "" },
-				"baseURL", gatewayV1())
+				"baseURL", s.v1())
 		},
 		Sync: func() error {
-			if _, err := os.Stat(dir); almaAPI == "" || dir == "" || err != nil {
+			if almaAPI == "" || !there() {
 				return nil
 			}
-			ps, err := almaProviders()
+			ps, err := s.providers()
 			if err != nil {
 				return nil // not running: nothing to keep current
 			}
-			if stashShared()[almaTakeOut] != "" {
+			if stashShared()[s.skey(almaTakeOut)] != "" {
 				// turned off while Alma was gone, and here again
-				if err := almaSet(""); err != nil {
+				if err := s.set(""); err != nil {
 					return err
 				}
-				forget(almaTakeOut)
+				forget(s.skey(almaTakeOut))
 				return nil
 			}
-			p := almaMagpie(ps)
+			p := s.magpie(ps)
+			if p == nil || s.prefix(p.BaseURL) == "" {
+				s.unthrough() // taken off the proxy in Alma itself
+			}
 			if p == nil {
 				return nil
 			}
-			if !almaMade(p) && stashShared()["alma"+disconnectedKey] == "1" {
+			if !almaMade(p) && stashShared()[s.id+disconnectedKey] == "1" {
 				// the user's own Magpie in Alma, with magpie switched off
 				// for Alma: left as the user keeps it
 				return nil
 			}
-			if err := almaKeyed(p); err != nil {
+			if err := s.keyed(p); err != nil {
 				return err
 			}
-			if err := almaSyncModels(p); err != nil {
+			if err := s.syncModels(p); err != nil {
 				return err
 			}
-			return almaSetImage(p.ID, false)
+			return s.setImage(p.ID, false)
 		},
 		Fields: []Field{{
 			Key: "model", Label: "model",
-			Get: almaGet,
-			Set: almaSet,
+			Get: s.get,
+			Set: s.set,
 			Options: func(map[string]string) []Option {
-				return withVia(almaOwn(), "alma", magpieID+"/")
+				return withVia(s.own(), "alma", magpieID+"/")
 			},
 		}},
 	}
 	// A provider the user set up in Alma can be used directly as before.
 	// Its presence alone joins Alma only after magpie has connected it.
 	a.Joined = func() bool {
-		if !a.setUp() || stashShared()[almaTakeOut] != "" {
+		if !a.setUp() || stashShared()[s.skey(almaTakeOut)] != "" {
 			return false
 		}
-		ps, err := almaProvidersSeen()
+		ps, err := s.providersSeen()
 		if err != nil {
 			return false
 		}
-		p := almaMagpie(ps)
+		p := s.magpie(ps)
 		return p != nil && p.Enabled
 	}
 	return a

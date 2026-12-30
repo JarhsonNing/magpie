@@ -3,9 +3,14 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/yetone/magpie/internal/shelf"
 )
 
 // An assistant message in a Responses reply says its phase, as OpenAI's
@@ -27,7 +32,8 @@ const (
 )
 
 // heldMost is how many events may wait behind a message whose phase isn't
-// known yet; past it they go on, and the message without a phase.
+// known yet; past it, or past eventMost bytes of them, they go on, and the
+// message without a phase.
 const heldMost = 512
 
 // unphased reports whether an output item is an assistant message with no
@@ -109,8 +115,11 @@ type phaseTidy struct {
 	held [][]byte // events waiting on the first's message's phase
 	// heldAt is where the held message is in the reply
 	heldAt place
-	// added is every item added so far that isn't reasoning, in order
-	added []place
+	// heldSize is the bytes of held
+	heldSize int
+	// added is every item added so far that isn't reasoning
+	added  addedItems
+	places *relayPlaces
 }
 
 // place is where an output item is in a reply: its output_index (-1
@@ -128,41 +137,78 @@ func placeOf(data []byte) place {
 	return at
 }
 
-// before reports whether the item at a comes before the item at b in the
-// reply: by output_index where both have one, else by which was added
-// first. ok is false when neither says.
-func (t *phaseTidy) before(a, b place) (yes, ok bool) {
-	if a.index >= 0 && b.index >= 0 {
-		return a.index < b.index, true
-	}
-	ai, bi := -1, -1
-	for i, at := range t.added {
-		if a.id != "" && at.id == a.id && ai < 0 {
-			ai = i
-		}
-		if b.id != "" && at.id == b.id && bi < 0 {
-			bi = i
-		}
-	}
-	if ai < 0 || bi < 0 {
-		return false, false
-	}
-	return ai < bi, true
+// addedItems is what is asked of a reply's items in the order they were
+// added, answered without going through them: a reply may have a hundred
+// thousand, and each message done asks.
+type addedItems struct {
+	n int
+	// first is the place in the order each id was first added at
+	first map[string]int
+	// top is the item furthest on by output_index, and next the furthest of
+	// those with another id than it has
+	top, next place
+	// newest is the last of first, and bare the last of it among the items
+	// whose event gave no output_index
+	newest, bare int
 }
 
-// addedAfter reports whether an item that isn't reasoning, after the
-// message at msg in the reply, was added already: the message is then
-// commentary, whatever comes after its done.
-func (t *phaseTidy) addedAfter(msg place) bool {
-	for _, at := range t.added {
-		if msg.id != "" && at.id == msg.id {
-			continue
+// add is at, added after all the others.
+func (a *addedItems) add(at place) {
+	if a.first == nil {
+		a.first = map[string]int{}
+		a.top.index, a.next.index, a.newest, a.bare = -1, -1, -1, -1
+	}
+	if at.id != "" {
+		n, had := a.first[at.id]
+		if !had {
+			// a copy of its own: the event's would keep the event
+			n, at.id = a.n, strings.Clone(at.id)
+			a.first[at.id], a.newest = n, n
 		}
-		if yes, ok := t.before(msg, at); ok && yes {
-			return true
+		if at.index < 0 {
+			a.bare = max(a.bare, n)
 		}
 	}
-	return false
+	a.n++
+	switch {
+	case at.index < 0:
+	case a.top.index < 0 || at.id == a.top.id:
+		a.top = place{index: max(a.top.index, at.index), id: strings.Clone(at.id)}
+	case at.index > a.top.index:
+		a.top, a.next = place{index: at.index, id: strings.Clone(at.id)}, a.top
+	case at.index > a.next.index:
+		a.next = place{index: at.index, id: strings.Clone(at.id)}
+	}
+}
+
+// before reports whether the item at x comes before the item at y in the
+// reply: by output_index where both have one, else by which was added
+// first. ok is false when neither says.
+func (a *addedItems) before(x, y place) (yes, ok bool) {
+	if x.index >= 0 && y.index >= 0 {
+		return x.index < y.index, true
+	}
+	xn, had := a.first[x.id]
+	yn, has := a.first[y.id]
+	return xn < yn, had && has
+}
+
+// after reports whether an item that isn't reasoning, after the message at
+// msg in the reply, was added already: the message is then commentary,
+// whatever comes after its done.
+func (a *addedItems) after(msg place) bool {
+	if a.n == 0 {
+		return false
+	}
+	at, had := a.first[msg.id]
+	if msg.index < 0 {
+		return had && at < a.newest
+	}
+	far := a.top
+	if msg.id != "" && far.id == msg.id {
+		far = a.next
+	}
+	return msg.index < far.index || had && at < a.bare
 }
 
 func (t *phaseTidy) write(b []byte) []byte {
@@ -184,15 +230,85 @@ func (t *phaseTidy) write(b []byte) []byte {
 type stageBuf struct {
 	b     []byte
 	gone  int    // b's first gone bytes went on, as a view
+	seen  int    // how many of the bytes after them no event ends in (tidyEvents)
 	spare []byte // the array views were given from before b's
 	// b's and spare's arrays when take gave what was held, for free
 	taken, takenSpare []byte
+	set               *stageSet // a finished stage's arrays, for this one's
 }
 
-// stageArrays are the arrays finished replies' stages held, for the next
-// reply's: each stage grew two afresh for every reply, doubling to the
-// size of a read (~110 KB a stage, BenchmarkScratchLongStream).
-var stageArrays sync.Pool
+// stageSet is the arrays one finished stage held, largest first, for the
+// next reply's stage to take together.
+type stageSet struct {
+	a [4][]byte
+}
+
+// stageSets are the sets finished replies' stages held, for the next
+// reply's: each stage grew two arrays afresh for every reply, doubling to
+// the size of a read (~110 KB a stage, BenchmarkScratchLongStream). Not a
+// sync.Pool: what one P put first sits in that P's private slot, where a
+// reply's goroutine moved to another P never finds it, and half of long
+// replies grew ~82 KB again (#10159). As a sync.Pool's, what isn't taken
+// again goes at the second collection after it was given back: no reply's
+// arrays are held for good.
+var stageSets struct {
+	mu        sync.Mutex
+	sets, old []*stageSet // given back since the last collection, and before it
+	armed     bool        // a collection's end is watched
+}
+
+// stageSetsMost is the most sets held: some ten long replies at once.
+const stageSetsMost = 32
+
+func takeStageSet() *stageSet {
+	l := &stageSets
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, from := range [...]*[]*stageSet{&l.sets, &l.old} {
+		if n := len(*from); n > 0 {
+			set := (*from)[n-1]
+			(*from)[n-1] = nil
+			*from = (*from)[:n-1]
+			return set
+		}
+	}
+	return nil
+}
+
+func keepStageSet(set *stageSet) {
+	l := &stageSets
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.sets) >= stageSetsMost {
+		return
+	}
+	for len(l.sets)+len(l.old) >= stageSetsMost && len(l.old) > 0 {
+		n := len(l.old) - 1
+		l.old[n] = nil
+		l.old = l.old[:n]
+	}
+	l.sets = append(l.sets, set)
+	if !l.armed {
+		l.armed = true
+		afterStageGC()
+	}
+}
+
+// afterStageGC ages the sets at the end of the next collection: those
+// given back before it go, those given back since are old.
+func afterStageGC() {
+	type tick struct{ _ *byte } // a pointer keeps it off the tiny allocator
+	runtime.SetFinalizer(&tick{}, func(*tick) {
+		l := &stageSets
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		clear(l.old)
+		l.old, l.sets = l.sets, l.old[:0]
+		if l.armed = len(l.old) > 0; l.armed {
+			afterStageGC()
+		}
+	})
+}
 
 // stageArrayMost is the largest array kept for another reply: a stage
 // holding a reply asked whole grows to that reply's size. stageArrayLeast
@@ -203,25 +319,47 @@ const (
 	stageArrayMost  = 256 << 10
 )
 
-func stageArray() []byte {
-	if a, ok := stageArrays.Get().([]byte); ok {
-		return a
+// stageStart is what a stage with no array left to take starts in: room
+// for the few events a short reply's stage holds at once, which each of
+// them grew afresh from nothing, a doubling at a time. They are kept apart
+// from the sets, so none is in a long reply's way.
+const stageStart = 4 << 10
+
+var stageStarts = shelf.Of[[stageStart]byte]{New: func() *[stageStart]byte { return new([stageStart]byte) }}
+
+// array is the largest array left in the stage's set, the set taken from
+// the pool when the stage first needs one; when none is left a start, if
+// the n bytes to be held fit in one, else nil.
+func (s *stageBuf) array(n int) []byte {
+	if s.set == nil {
+		s.set = takeStageSet()
 	}
-	return nil
+	if s.set != nil {
+		for i, a := range s.set.a {
+			if a != nil {
+				s.set.a[i] = nil
+				return a
+			}
+		}
+	}
+	if n > stageStart {
+		return nil
+	}
+	return stageStarts.Get()[:0]
 }
 
 // add puts p after what is held, and is what is held.
 func (s *stageBuf) add(p []byte) []byte {
 	if s.gone > 0 {
 		if s.spare == nil {
-			s.spare = stageArray()
+			s.spare = s.array(len(s.b) - s.gone + len(p))
 		}
 		next := append(append(s.spare[:0], s.b[s.gone:]...), p...)
 		s.spare, s.b, s.gone = s.b[:0], next, 0
 		return s.b
 	}
 	if s.b == nil {
-		s.b = stageArray()
+		s.b = s.array(len(p))
 	}
 	s.b = append(s.b, p...)
 	return s.b
@@ -231,6 +369,7 @@ func (s *stageBuf) add(p []byte) []byte {
 func (s *stageBuf) give(n int) []byte {
 	v := s.b[s.gone : s.gone+n : s.gone+n]
 	s.gone += n
+	s.seen = max(0, s.seen-n)
 	return v
 }
 
@@ -242,38 +381,62 @@ func (s *stageBuf) take() []byte {
 	if s.taken == nil && s.takenSpare == nil {
 		s.taken, s.takenSpare = s.b, s.spare
 	}
-	s.b, s.spare, s.gone = nil, nil, 0
+	s.b, s.spare, s.gone, s.seen = nil, nil, 0, 0
 	return b
 }
 
-// free gives the stage's arrays to the next reply's stages, once nothing
-// it gave on is read again: the reply is over and its writes copied out.
+// free gives the stage's arrays to the next reply's stage, as one set,
+// once nothing it gave on is read again: the reply is over and its writes
+// copied out.
 func (s *stageBuf) free() {
+	set := s.set
+	var keep [4][]byte
+	n := 0
 	for _, a := range [...][]byte{s.b, s.spare, s.taken, s.takenSpare} {
-		keepStageArray(a)
+		if c := cap(a); c >= stageArrayLeast && c <= stageArrayMost {
+			keep[n] = a[:0]
+			n++
+		} else if c == stageStart {
+			stageStarts.Put((*[stageStart]byte)(a[:stageStart]))
+		}
+	}
+	if set != nil {
+		// arrays the stage didn't take are still the set's, and kept
+		for _, a := range set.a {
+			if a != nil && n < len(keep) {
+				keep[n] = a
+				n++
+			}
+		}
 	}
 	*s = stageBuf{}
-}
-
-func keepStageArray(a []byte) {
-	if c := cap(a); c >= stageArrayLeast && c <= stageArrayMost {
-		stageArrays.Put(a[:0])
+	if n == 0 {
+		return // the set, if any, goes: a stage would take it for nothing
 	}
+	slices.SortFunc(keep[:n], func(x, y []byte) int { return cap(y) - cap(x) })
+	if set == nil {
+		set = new(stageSet)
+	}
+	set.a = keep
+	keepStageSet(set)
 }
 
 // tidyEvents is each whole event held through event, the events gone from
 // what is held. Events event gives back as they came go on as a view of
 // the held bytes; from the first it changes or holds back, what goes on is
-// built anew.
+// built anew. What is left is looked through once, not again from its start
+// at every write: an event of 24 MB, a picture in its data, comes in some
+// 750 reads, and was 9 GB of looking for its end in each stage.
 func tidyEvents(s *stageBuf, event func(ev []byte) []byte) (out []byte) {
 	held := s.b[s.gone:]
-	at := 0
+	at, seen := 0, s.seen
 	var built []byte
 	for {
-		n := eventEnd(held[at:])
+		n := eventEndFrom(held[at:], seen)
 		if n < 0 {
 			break
 		}
+		seen = 0
 		ev := held[at : at+n : at+n]
 		r := event(ev)
 		if built == nil && sameBytes(r, ev) {
@@ -287,6 +450,7 @@ func tidyEvents(s *stageBuf, event func(ev []byte) []byte) (out []byte) {
 		at += n
 	}
 	v := s.give(at)
+	s.seen = eventUnended(held[at:])
 	if built != nil {
 		return built
 	}
@@ -294,6 +458,17 @@ func tidyEvents(s *stageBuf, event func(ev []byte) []byte) (out []byte) {
 		return nil
 	}
 	return v
+}
+
+// lineEnded is where held's last newline is, or -1. Only its last n bytes
+// are looked through, what this write added: a stage that sends on whole
+// lines holds none before them.
+func lineEnded(held []byte, n int) int {
+	from := max(0, len(held)-n)
+	if i := bytes.LastIndexByte(held[from:], '\n'); i >= 0 {
+		return from + i
+	}
+	return -1
 }
 
 // lineEdits is a stage's lines with some of their data written anew: nil
@@ -313,6 +488,14 @@ func (e *lineEdits) data(lines []byte, at int, nb, end []byte) {
 		e.b = append(make([]byte, 0, len(lines)+len(nb)), lines[:at]...)
 	}
 	e.b = append(append(append(e.b, "data: "...), nb...), end...)
+}
+
+// event is the line at at in lines, its SSE event name now name, ending in end.
+func (e *lineEdits) event(lines []byte, at int, name string, end []byte) {
+	if e.b == nil {
+		e.b = append(make([]byte, 0, len(lines)+len(name)), lines[:at]...)
+	}
+	e.b = append(append(append(e.b, "event: "...), name...), end...)
 }
 
 // or is the lines written anew, or lines when none changed.
@@ -377,9 +560,19 @@ func eventData(ev []byte) []byte {
 
 // withData is ev with its data lines put back as data.
 func withData(ev, data []byte) []byte {
-	var out []byte
 	put := false
-	for _, line := range bytes.SplitAfter(ev, []byte("\n")) {
+	if bytes.IndexByte(data, '\n') >= 0 {
+		// data of an event that came over several data lines (eventData
+		// joined them): each stays a data line of its own
+		data = bytes.ReplaceAll(data, []byte("\n"), []byte("\ndata: "))
+	}
+	out := make([]byte, 0, len(ev)+len("data: ")+len(data))
+	for len(ev) > 0 {
+		line := ev
+		if i := bytes.IndexByte(ev, '\n'); i >= 0 {
+			line = ev[:i+1]
+		}
+		ev = ev[len(line):]
 		body := bytes.TrimRight(line, "\r\n")
 		if bytes.HasPrefix(body, []byte("data:")) {
 			if !put {
@@ -393,9 +586,20 @@ func withData(ev, data []byte) []byte {
 	return out
 }
 
+// eventTypeIn is an event's type read where it lies in data, for a
+// reader that only compares it while data is there (phaseTidy.event):
+// topGet's copy of it was one allocation every event of a relayed reply,
+// most of what a Codex turn allocated on its way back.
+func eventTypeIn(data []byte) string {
+	if len(data) >= validMemoMin {
+		return topView(data, "type").String()
+	}
+	return gjson.Get(bytesStr(data), "type").String()
+}
+
 func (t *phaseTidy) event(ev []byte) []byte {
 	data := eventData(ev)
-	typ := topGet(data, "type").String()
+	typ := eventTypeIn(data)
 	if nb, ok := annotatedEvent(typ, data); ok {
 		ev, data = withData(ev, nb), nb
 	}
@@ -412,10 +616,10 @@ func (t *phaseTidy) event(ev []byte) []byte {
 			}
 			// another message, added before the held one was done
 			at := placeOf(data)
-			if yes, ok := t.before(t.heldAt, at); ok && yes {
+			if yes, ok := t.added.before(t.heldAt, at); ok && yes {
 				return append(t.release(phaseCommentary), t.event(ev)...)
 			}
-			if yes, ok := t.before(at, t.heldAt); ok && yes {
+			if yes, ok := t.added.before(at, t.heldAt); ok && yes {
 				if nb, ok := phasedEvent(data, phaseCommentary); ok {
 					ev = withData(ev, nb)
 				}
@@ -430,18 +634,19 @@ func (t *phaseTidy) event(ev []byte) []byte {
 	switch typ {
 	case "response.output_item.added":
 		if topGet(data, "item").Get("type").String() != "reasoning" {
-			t.added = append(t.added, placeOf(data))
+			t.added.add(placeOf(data))
+			t.places.saw(len(t.added.first))
 		}
 	case "response.output_item.done":
 		if unphasedDone(data) {
 			at := placeOf(data)
-			if t.addedAfter(at) {
+			if t.added.after(at) {
 				if nb, ok := phasedEvent(data, phaseCommentary); ok {
 					return withData(ev, nb)
 				}
 				return ev
 			}
-			t.held, t.heldAt = [][]byte{append([]byte(nil), ev...)}, at
+			t.held, t.heldAt, t.heldSize = [][]byte{append([]byte(nil), ev...)}, at, len(ev)
 			return nil
 		}
 	case "response.completed":
@@ -461,7 +666,8 @@ func unphasedDone(data []byte) bool {
 
 func (t *phaseTidy) hold(ev []byte) []byte {
 	t.held = append(t.held, append([]byte(nil), ev...))
-	if len(t.held) > heldMost {
+	t.heldSize += len(ev)
+	if len(t.held) > heldMost || t.heldSize > eventMost {
 		return t.release("")
 	}
 	return nil

@@ -1,9 +1,11 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// Settings › Models › Routing › Advanced (#1421, LoneFireBlossom: an agent
+// Settings › Models › Advanced (#1421, LoneFireBlossom: an agent
 // that retries and fails over by itself reads a failure's status, which a
 // held stream it was sent the 200 of can't give it): "Start a held stream
-// after" lives in a fold under Routing, closed while it is magpie's 3 s.
-// Opened, it offers 3 s, 10 s, 30 s and Never with 3 s pressed; Never saves
+// after" lives in Models' one Advanced, after Web search's rows and before
+// Translation (devjia on Discord: it had a fold of its own under Routing),
+// closed while it is magpie's 3 s.
+// Opened, it offers 3 s, 10 s, 30 s and Don't start early with 3 s pressed; Don't start early saves
 // keepHeldAfter -1 with the rest of the settings kept, and 3 s again saves
 // null (magpie's own), never 3. One set opens the fold with its value
 // pressed, a value set by hand in settings.json offered beside the others.
@@ -18,8 +20,8 @@ const { reach, watchSettingsReads, settingsDrawn } = require("./reader.cjs");
 const assets = path.resolve(__dirname, "../assets");
 const strings = [
   "Start a held stream after",
-  "A streamed request that may still go to another account. Until then a failure reaches the agent as an error status; after it, inside the stream. Never: always as a status",
-  "Never",
+  "A streamed request that may still go to another account. Until then a failure reaches the agent as an error status; after it, inside the stream. Don't start early: always as a status",
+  "Don't start early",
 ];
 
 function serve(lang, saved, set) {
@@ -71,8 +73,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await settingsDrawn(page);
       const w = await page.evaluate((ks) => Object.fromEntries(ks.map((k) => [k, t(k)])), [...strings, "Advanced"]);
       const secs = (n) => page.evaluate((n) => t("{n} s", { n }), n);
-      const fold = page.locator("#routeMore");
-      const row = page.locator("#routeMoreList #keepHeldAfterRow");
+      const fold = page.locator("#modelsMore");
+      const row = page.locator("#modelsMoreList #keepHeldAfterRow");
       await row.waitFor({ state: "attached" });
       // by its whole name: "3 s" is in "30 s"
       const btn = (name) => row.locator(".segs").getByRole("button", { name, exact: true });
@@ -95,14 +97,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
       assert.equal(await fold.evaluate((d) => d.open), false, "the fold stays closed while it is magpie's own");
       assert.equal(await fold.locator(":scope > summary").textContent(), w.Advanced);
-      assert.equal(await page.locator("#routeMore").evaluate((d) => d.previousElementSibling.id), "routeList", "under Routing");
+      assert.equal(await page.locator("#setPage-models details.adv-fold").count(), 1, "one Advanced");
+      await page.locator("#modelsMoreList #translateRow").waitFor({ state: "attached" });
+      // after it, the retry rules (#10287), then Translation
+      assert.equal(await row.evaluate((r) => r.nextElementSibling?.id), "retryCountRow", "before Retries");
+      assert.equal(await page.locator("#modelsMoreList #passCodesRow").evaluate((r) => r.nextElementSibling?.id), "translateRow", "the retry rules before Translation");
       await reach(page, fold.locator(":scope > summary"));
       await fold.locator(":scope > summary").click();
       await row.waitFor();
       assert.equal(await row.locator(".name").textContent(), w["Start a held stream after"]);
       assert.equal(await row.locator(".sub").textContent(), w[strings[1]]);
       const opts = await row.locator(".segs button").allTextContents();
-      assert.deepEqual(opts, [await secs(3), await secs(10), await secs(30), w.Never]);
+      assert.deepEqual(opts, [await secs(3), await secs(10), await secs(30), w["Don't start early"]]);
       assert.equal(await btn(await secs(3)).getAttribute("aria-pressed"), "true", "3 s at first");
       assert.equal(await page.locator("#view-settings select").count(), 0, "no native select");
       for (const part of [".name", ".segs"]) {
@@ -112,11 +118,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
         assert(fit, `${part} fits at ${width}`);
       }
-      const never = await press(w.Never);
+      const never = await press(w["Don't start early"]);
       assert.equal(never.keepHeldAfter, -1);
       assert.equal(never.redact, true, "the rest kept");
       assert.equal(never.lang, lang);
-      await page.waitForFunction((n) => document.querySelector("#keepHeldAfterRow .segs button[aria-pressed=true]")?.textContent === n, w.Never, { timeout: 10000 });
+      await page.waitForFunction((n) => document.querySelector("#keepHeldAfterRow .segs button[aria-pressed=true]")?.textContent === n, w["Don't start early"], { timeout: 10000 });
       assert.equal(await fold.evaluate((d) => d.open), true, "the fold stays as the reader left it");
       const back = await press(await secs(3));
       assert.ok("keepHeldAfter" in back && back.keepHeldAfter === null, `3 s is magpie's own, sent as null: ${JSON.stringify(back)}`);

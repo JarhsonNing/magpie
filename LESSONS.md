@@ -275,7 +275,18 @@ it ships: long runs, deep nesting and openers never closed.**
 - A same-origin exemption needs the Host checked too. A rebound page's GET
   carries no Origin at all.
 - When writing such a sentence, file an issue in the same commit.
-- Seen 1× (2026-10-10).
+- 12-30: .github/workflows/ui-preview.yml said, from 190248d204 (09-30,
+  the owner: 去掉批准吧) on, that its record job "holds the DeepSeek
+  key", with no approval asked: "any PR's code can read it, so the key
+  there is one with a low limit". 795a4d7130 let it check out a fork's
+  code under pull_request_target. Until 04b955eecb removed the workflow
+  on 12-30, 1,161 runs from 105 forks finished; in a sample of 30, 14
+  ran the job that held the key. A low limit bounds what the key
+  costs, not who has it.
+  - A secret in a job that runs a fork's code is a published secret.
+    Removing the job or its environment doesn't take it back: the key
+    is revoked at the vendor, in the same hour, and the commit says so.
+- Seen 2× (2026-10-10, 2026-12-30).
 
 **An origin exemption judges every Origin a browser can send, not only
 the http(s) names it expects.**
@@ -695,13 +706,16 @@ fail on before it lands.**
 
 **A bound that rests on a sync.Pool runs -count=20 before it lands.**
 - 9b8a08fcd9 (12-14) bounded a reply's bytes once a pool held the last
-  reply's stage arrays, and it passed on mote. The pool hands arrays
-  back in another order on another P, so the bound held in about half
-  the runs (300 rounds: 2 KB x155, 82 KB x145). macOS CI went red
-  (#10158, d2619e9b75 measures on one P), and the multi-P loss is
-  #10159. Its record also names "-race -run Stage ok" for a bound
-  skipped under -race.
-- A sync.Pool promises neither order nor keeping. Run the bound
+  reply's stage arrays, and it passed on mote. What a P puts first into
+  a sync.Pool sits in that P's private slot, which a goroutine on
+  another P never reads, so the bound held in about half the runs (300
+  rounds: 2 KB x155, 82 KB x145). macOS CI went red (#10158).
+  d2619e9b75 measured on one P and blamed the order arrays come back
+  in; 4b1d81bd85 (#10159) found the private slot, gave the sets to a
+  list every P reads, and measures on every P again. 9b8a08fcd9's
+  record also names "-race -run Stage ok" for a bound skipped under
+  -race.
+- A sync.Pool promises neither which P's items a Get sees nor keeping. Run the bound
   -count=20, then once with GOMAXPROCS=1 and once with the default, and
   write both numbers in the body.
 - Seen 1× (2026-12-14).
@@ -1310,7 +1324,15 @@ not only the files named for the row.**
   them all in both engines, or the whole suite. A test that passes only
   while the page fits its window shows the page's behaviour on a shorter
   screen, so the issue says so rather than the window being lengthened.
-- Seen 1× (2026-12-02).
+- 590388a42c (12-27) had the editor read `d.ruleOnly`, a new field, and
+  ran eight files, each on a saved group. A draft that isn't made from a
+  saved group had no such list, so New group threw and showed nothing:
+  routing-groups-back 15 of 15 red, back-forward and group-smart-create
+  one each. The list in groupEditor that gives every draft its arrays has
+  a comment about this very fault. A new field is tried from each way a
+  draft is made (New group, from a model, market, Smart, a copy), and the
+  body names the files left out, not only those run.
+- Seen 2× (2026-12-02, 2026-12-27).
 
 **A test that breaks a shared file puts its bytes back, and its cleanup
 checks the write.**
@@ -1478,6 +1500,22 @@ its run has ended"). See
 
 ## Red tests and releases
 
+**A dependency new to the build is built for every target the release
+builds, before it lands.**
+- aef73d9fce (12-23) put pion, Skydive's WebRTC, in the gateway. On
+  Android pion reads the network interfaces through wlynxg/anet, which
+  names net.zoneCache by go:linkname, and Go's linker has refused that
+  since 1.23. magpie-releases' cli job failed the same way for
+  v0.1.7221 (tagged 23:01) and the six tags after it, to v0.1.7227
+  (23:32), and none of the seven published. 27515d9fa6 fixed it at
+  23:38. CI's "cli (android/arm64, nogui)" job builds that target, but
+  the pushes in between had cancelled its runs.
+- A change to go.mod runs `make release-cli` (every target in the
+  Makefile's TARGETS, Android included). After a release fails, the
+  next tag waits until its run is read: seven tags in 31 minutes failed
+  on one line of the log.
+- Seen 1× (2026-12-23).
+
 **Code moved into a lazily loaded file runs later and throws somewhere
 else. Run every GUI file that reaches it, and fix a red your own move
 made before the next push.**
@@ -1569,6 +1607,13 @@ cause:
     and pushed it as 49f49c41c. Neither said it was on it. The review's
     copy was dropped. File the red (or comment on its issue) before the
     first edit, and `git fetch` before a long run as well as after.
+  - 12-30: again. TestCarries/tcp went red on ubuntu CI at c5a2a56337.
+    The review's loop found the cause (a packet counted after its
+    Write), but filed #11959 only after a pause put in by hand had
+    proved it. That was already an edit. Another session pushed the same
+    fix as dd5bc5a6e0 with no issue, minutes before. A fetch before the
+    commit caught it, and #11959 was closed on it. The issue goes in
+    first, with the CI output alone; the cause can be added to it later.
 - 10-12/10-13: #1794 got four "seen again" comments before anyone took
   it (fixed in 6ae6b3402), and #1543 was seen three times with no owner
   (097479dab). A comment that a red came back is not work on it: take it
@@ -1964,6 +2009,23 @@ update feed and the tap, unless the publish step checks.**
   back, fix the step that does it.
 - Seen 2× (2026-10-15, 2026-10-28).
 
+**A bundle a pull request changes is rebuilt from its source before it
+is merged.**
+- The plugins repo publishes each package's committed files as they are.
+  Until plugins 1e19dd2 nothing rebuilt a committed bundle (fingerprint's
+  dist/, agent-console's 1MB app/app.js, vendored three, katex, echarts)
+  from its source, and a review reads only the source. On 12-30 #3039 and
+  #3006 were open with new minified dist/cli.js and dist/plugin.js. All
+  ten such files on main were rebuilt then and matched, byte for byte.
+- pr.yml's `built` job now rebuilds what a pull request touches and fails
+  on a minified file with no recipe in `scripts/built.mjs`. It runs the
+  base's copy, so a new bundle gets its recipe on main first.
+- A pull request opened before the job gets it only after a new push,
+  and the job passes a base without the script ("the base has no
+  scripts/built.mjs"). Before merging one that changes a bundle, read
+  that its `built` job rebuilt it.
+- Seen 1× (2026-12-30).
+
 **A publish run that stays red for one known package hides every new
 failure behind it.**
 - think-tags 0.1.1 can't publish (E404, publish.yml isn't its trusted
@@ -2115,6 +2177,23 @@ is in the code standards since 12-03. See
 the code standards since 11-13. See
 [Moved to the code standards](#moved-to-the-code-standards).
 
+**A plugin from outside never goes into magpie-community/plugins: not
+into `registry.json`, not into `packages/`.** What that repository holds, it
+distributes under its own name, and a vendor writes to us about it.
+- magpie-bohr (aqiu817, 7e6eab76) reversed Bohrium's private Sigma LLM
+  gateway, took the desktop's session token and forged the
+  x-scix-execution header. It was listed by a merged PR, so DP Technology
+  asked us, not its author, to take it down within 48 hours (d68d7524,
+  12-17).
+- Since 12-19 `registry.json` lists only `packages/` (81 entries from
+  outside moved out), `scripts/check.mjs` fails any other entry, and the
+  pull request's `ours-only` job fails a new folder in `packages/` from
+  anyone but the owner or a collaborator. An outside author lists their
+  plugin themselves with the `magpie-plugin` topic, which shows it as
+  unreviewed under their name. A PR adding one is closed with that
+  pointer, never merged with the check overridden.
+- Seen 1× (2026-12-17).
+
 **A community PR that changes how a page looks is not merged on review
 alone.**
 - #1354 (Nxir) rearranged the Routing page with no issue asking for it. It
@@ -2139,6 +2218,13 @@ standards since 10-18, widened to a worktree and its logs. See
   CI, until da6dc9bde4 (#10100). The 12-09 and 12-10 evidence (five
   budgets, the pool that must be warm, 9b5082f62f's count of what the
   pool made) is in the code standards' row.
+- **A change runs every package built on what it changes** was missed
+  on 12-14: 2eedb0befd gave every saved provider an Edited stamp, ran
+  provider, davsync and backup, and its body said no other package
+  "compares a provider's JSON whole that I found". internal/gui's
+  TestProviderSaveLocalPresetAtItsURLs did, red on ubuntu and macOS CI
+  until 9532a6a7ca. A new field on a saved struct runs every package
+  that reads the file; a grep for one is not that run.
 - **Chosen tests inside a package miss that package's guards** was
   missed again on 12-13: d7a85c7896 added the first agent field with no
   Options, ran internal/agent with a `-run` of its own words, and the
@@ -2322,6 +2408,11 @@ each one.
   TestCodexSocketThinkingIsNotDead at 200ms. That one went red on macOS
   CI at f6b8c4b240 until bffa0e1308. When a timing bound is widened,
   grep the other tests that use the same fake for that bound.
+  On 12-30 885ede2bd4 stopped a sync from writing over the settings a
+  user had set on a model in Alma, and named neither #11168 nor
+  CodeArts: the same loss in codearts.json, open since 12-22 with two
+  contributors' patches on it. Before fixing what a sync writes over in
+  one agent's file, search the issues for the other agents it writes.
 - **A change re-derives everything built on what it changes** (10-05,
   10-06, 10-07). On 10-07: click-scroll red since 5d871723, four GUI tests
   left red by page-only test runs, and ee2588c2's test race (3e38bd76).
@@ -2401,9 +2492,33 @@ each one.
   10-08, 10-12, 10-13). v0.1.1192/1193 tagged one commit; v0.1.1213 and
   v0.1.1218 never published (#1846). `npm view --prefer-online` a plugin
   version before naming it.
+  - Missed from 12-14 to 12-30. Of 1,680 tags, 25 never published.
+    Eight, v0.1.7811 to 7818, were held back on purpose because they
+    carried #11664's broken New group, and the issue says so: done
+    right. The other 17 have no issue: v0.1.7221 to 7227 (the Android
+    link, under Red tests and releases), 8042 (mac intel build), 8043
+    (arm64 notarising), 7421 and 7631 (mac intel), 7243 (cancelled),
+    and 6484, 6506, 6605, 6655 and 6672, not looked into. Seven more
+    published on magpie-releases and were never copied to this repo,
+    four on an upload GitHub dropped (d22ad0ebcb tries again).
+  - From 12-23 to 12-30, 786 of main's 997 Test runs were cancelled by
+    the next push (115 green, 96 red). The Android cli job went red
+    first at 036eace11d (27515d9fa6 says so); the pushes before it had
+    cancelled theirs. A tag waits for a run of its own commit, or a
+    later one, that finished.
 - **A large commit has a body with what was run** (10-08, 10-12, 10-13).
   ea3d480ed and 1cd814004 (community, no record); 3ccbe6bc1's "push notes"
   hid two red GUI tests (2dcc51417, ba0712888).
+  - 12-30: 608cb77dcc added Dynamic routing (36 files, +4324) with a
+    body of feature bullets and no record of a run. The next push
+    cancelled its own CI run, and it went out in v0.1.8066. It added
+    `dynamic` to GROUP_ROUTE_OPTS, a list two tests hold copies of.
+    The first run to cover it (bb9b333216) was red in
+    site/groups.test.mjs, so a shared Dynamic group's page said
+    "Another way" (#11961, d8dc40ff92). routing-group-strategy, a GUI
+    file CI never runs, was red in 14 of 18 cases (#11962). A value
+    added to a list the app shows: grep the tests and site/ for the
+    list's last entry, and run each file that has it.
 - **What the daily logs taught, kept short.** From 10-08 to 11-15 this
   section kept a log of each day's misses and wins. The rules above
   hold most of it; what they don't say is below, one line each, with

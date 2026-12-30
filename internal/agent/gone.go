@@ -5,10 +5,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	syncatomic "sync/atomic"
 
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/desktopdir"
+	"github.com/yetone/magpie/internal/provider"
 )
 
 // An agent uninstalled outside magpie leaves its folder behind (~/.dsh,
@@ -75,6 +77,15 @@ func (a *Agent) cliHeld() (held, known bool) {
 		}
 	case "opencode":
 		at = []string{filepath.Join(home, ".opencode", "bin", exe("opencode"))}
+	case "penguin":
+		// its install.sh and install.ps1: <PENGUIN_INSTALL_DIR, else
+		// ~/.penguin>/bin, put on PATH by a link in ~/.local/bin or the
+		// user's Path in the registry, neither with --no-modify-path
+		root := appdir.Getenv("PENGUIN_INSTALL_DIR")
+		if !filepath.IsAbs(root) {
+			root = filepath.Join(home, ".penguin")
+		}
+		at = []string{filepath.Join(root, "bin", "penguin"), filepath.Join(root, "bin", "penguin.cmd")}
 	case "codex":
 		at = []string{filepath.Join(home, ".codex", "packages", "standalone")}
 	case "agy":
@@ -104,6 +115,10 @@ func (a *Agent) cliHeld() (held, known bool) {
 	// keeps Claude Code's and Codex's under agent-host's cache, and reads
 	// the folder's .complete as its own sign that the copy is whole
 	if agentHostSDK(home, a.ID) {
+		return true, true
+	}
+	// run by npx alone
+	if _, ok := a.npxCopy(); ok {
 		return true, true
 	}
 	// On Windows the programs that read a shared folder can't all be
@@ -190,7 +205,7 @@ func claudeOnlyCindys(a *Agent, home string) bool {
 	if filepath.Clean(a.Dir) != filepath.Join(home, ".claude") || !cindyClaudeHere() {
 		return false
 	}
-	if a.ownBin() != "" {
+	if a.BinPath() != "" {
 		return false
 	}
 	if isFile(filepath.Join(home, ".claude", "local", exe("claude"))) {
@@ -224,7 +239,7 @@ func codexOnlyCindys(a *Agent, home string) bool {
 	if a.WSL != "" || filepath.Clean(a.Dir) != filepath.Join(home, ".codex") || !cindyCodexHere() {
 		return false
 	}
-	if a.ownBin() != "" {
+	if a.BinPath() != "" {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(home, ".codex", "packages", "standalone")); err == nil {
@@ -326,19 +341,8 @@ func agentHostSdkDirs(home, id string) []string {
 // in each fork's (~/.cursor, ~/.windsurf, ~/.vscode-oss, ~/.trae, …) and
 // in VS Code Server's.
 func extensionHere(home, id string) bool {
-	es, err := os.ReadDir(home)
-	if err != nil {
-		return false
-	}
-	for _, e := range es {
-		if !strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		xs, err := os.ReadDir(filepath.Join(home, e.Name(), "extensions"))
-		if err != nil {
-			continue
-		}
-		for _, x := range xs {
+	for _, f := range extensionFolders(home) {
+		for _, x := range f.entries {
 			if n := strings.ToLower(x.Name()); x.IsDir() && strings.HasPrefix(n, id+"-") {
 				return true
 			}
@@ -346,6 +350,43 @@ func extensionHere(home, id string) bool {
 	}
 	return false
 }
+
+// extensionFolder is an editor's extensions folder in home
+// (~/.vscode/extensions, ~/.cursor/extensions, …) and what is in it.
+type extensionFolder struct {
+	root    string
+	entries []os.DirEntry
+}
+
+// extensionFolders are the extensions folders of home's dot-folders, read
+// once a poll: detection asks for Claude Code's, Codex's and Cline's
+// extensions, and the Codexes the extensions carry, and each ask listed
+// home and looked in every dot-folder of it again.
+func extensionFolders(home string) []extensionFolder {
+	return provider.Held("agent extensions\x00"+home, func() []extensionFolder {
+		extensionListings.Add(1)
+		es, err := os.ReadDir(home)
+		if err != nil {
+			return nil
+		}
+		var out []extensionFolder
+		for _, e := range es {
+			if !strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			root := filepath.Join(home, e.Name(), "extensions")
+			xs, err := os.ReadDir(root)
+			if err != nil {
+				continue
+			}
+			out = append(out, extensionFolder{root: root, entries: xs})
+		}
+		return out
+	})
+}
+
+// extensionListings counts extensionFolders' listings of home, for a test.
+var extensionListings syncatomic.Int64
 
 // appHere reports whether one of the bundles names is in a Mac's app
 // folders, or a folder of theirs one level down (inAppFolders).

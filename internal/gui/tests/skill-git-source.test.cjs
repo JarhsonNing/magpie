@@ -1,8 +1,8 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // sunset on Discord: skills from GitLab, and from a company's own GitLab.
 // The add box says any git repository's address works. A skill from one
-// (kind "git") shows where it came from (a link for an https address, the
-// address as text for an SSH one), has its own Update naming the
+// (kind "git") shows where it came from in its sheet and its row's tooltip
+// (a link for an https address, the address as text for an SSH one), has its own Update naming the
 // repository, and Check for updates is offered for it. A probe of one
 // names the repository. In English and Chinese, in Chromium and WebKit,
 // wide and narrow. No backend: the API is faked here.
@@ -11,6 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { skillPart, skillSource } = require("./skill-find.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/sunset";
@@ -36,6 +37,7 @@ function server(lang, posts) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return route.fulfill({ json: { agents: [], profiles: [], settings: { lang, theme: "light" } } });
     if (url.pathname === "/api/library") return route.fulfill({ json: lib() });
+    if (url.pathname === "/api/library/skill") return route.fulfill({ json: { file: "SKILL.md", files: ["SKILL.md"], text: "# x\n", path: `${HOME}/.magpie/library/skills/x` } });
     if (url.pathname === "/api/library/skills/probe") { posts.push(req.postDataJSON()); return route.fulfill({ json: probe }); }
     if (url.pathname.startsWith("/api/library/skills/")) { posts.push(url.pathname.split("/").pop()); return route.fulfill({ json: { ...lib(), result: { changed: [] } } }); }
     if (url.pathname === "/api/plugins") return route.fulfill({ json: { plugins: [] } });
@@ -50,9 +52,9 @@ function server(lang, posts) {
 }
 
 const words = {
-  en: { ph: "owner/repo, a GitHub or GitLab link, any git repository's address, or a folder on this computer", upd: "Update from gitlab.corp.example/team/skills", updSSH: "Update from " + SSH, check: "Check for updates", found: "1 skill in gitlab.corp.example/team/skills",
+  en: { ph: "Search skills.sh and GitHub, or enter owner/repo, a git address or a folder…", upd: "Update from gitlab.corp.example/team/skills", updSSH: "Update from " + SSH, check: "Check for updates", found: "1 skill in gitlab.corp.example/team/skills",
     tip: "You changed it since it was fetched from " + SSH + ". Updating asks before it replaces your changes.", ask: "Replace your changes to review with the version in " + SSH + "?" },
-  zh: { ph: "owner/repo、GitHub 或 GitLab 链接、任意 git 仓库地址，或本机上的文件夹", upd: "从 gitlab.corp.example/team/skills 更新", updSSH: "从 " + SSH + " 更新", check: "检查更新", found: null,
+  zh: { ph: "搜索 skills.sh 和 GitHub，或输入 owner/repo、git 地址、文件夹…", upd: "从 gitlab.corp.example/team/skills 更新", updSSH: "从 " + SSH + " 更新", check: "检查更新", found: null,
     tip: "从 " + SSH + " 获取后你在本地改动过它。更新前会先询问，不会直接覆盖你的改动。", ask: "用 " + SSH + " 中的版本替换你对 review 的改动？" },
 };
 
@@ -78,7 +80,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await t.test(`${lang} at ${width}px`, async () => {
         const ctx = await browser.newContext({ viewport: { width, height: 1200 }, reducedMotion: "reduce" });
         try {
-          await ctx.addInitScript(() => { localStorage.setItem("magpie.libTab", "skills"); });
+          await ctx.addInitScript(() => { localStorage.setItem("magpie.libTab", "skills"); localStorage.setItem("magpie.skillPart", "library"); });
           const page = await ctx.newPage();
           page.setDefaultTimeout(5000);
           page.setDefaultNavigationTimeout(60000);
@@ -130,7 +132,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await t.test(`${lang} at ${width}px`, async () => {
         const w = words[lang], posts = [];
         const ctx = await browser.newContext({ viewport: { width, height: 900 } });
-        await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "skills"); } catch {} });
+        await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "skills"); localStorage.setItem("magpie.skillPart", "library"); } catch {} });
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
@@ -139,18 +141,33 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.goto("http://magpie.test/");
         await page.locator('button[data-view="library"]').click();
         const v = page.locator("#view-library");
-        const src = v.locator('input[data-lib="source"]');
+        const src = await skillSource(page);
         await src.waitFor();
         assert.equal(await src.getAttribute("placeholder"), w.ph);
 
+        await skillPart(page, "library");
         const row = (name) => v.locator(".lib-skill", { has: page.locator(".name", { hasText: new RegExp("^" + name) }) });
         await row("pdf").waitFor();
-        const link = row("pdf").locator("a.lib-srclink");
+        // where it came from: a line of the row's tooltip, and its sheet
+        assert.equal((await row("pdf").getAttribute("title")).split("\n")[1], HTTPS.replace("https://", ""));
+        assert.equal((await row("review").getAttribute("title")).split("\n")[1], SSH);
+        const sheet = page.locator("#modal .lib-skillfile");
+        const read = async (n) => {
+          await row(n).locator(".name").click();
+          await sheet.locator(".lib-mdview").waitFor();
+        };
+        await read("pdf");
+        const link = sheet.locator(".lib-skillsrc a.lib-srclink");
         assert.equal(await link.getAttribute("href"), HTTPS);
         assert.equal((await link.textContent()).trim(), HTTPS.replace("https://", ""));
-        const ssh = row("review").locator(".lib-src .lib-srclink");
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
+        await read("review");
+        const ssh = sheet.locator(".lib-skillsrc .lib-srclink");
         assert.equal(await ssh.evaluate((e) => e.tagName), "SPAN", "an SSH address isn't a link");
         assert.equal((await ssh.textContent()).trim(), SSH);
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
         assert.equal(await row("pdf").locator(".lib-rowacts button.lib-icon").first().getAttribute("title"), w.upd);
         assert.equal((await row("review").locator(".lib-rowacts button.lib-icon").first().getAttribute("title")).split("\n")[0], w.updSSH);
         // under the heading's ⋯ (library-bar-more)
@@ -175,6 +192,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.keyboard.press("Escape");
         await modal.waitFor({ state: "detached" });
 
+        await skillPart(page, "discover");
         await src.fill("https://gitlab.corp.example/team/skills");
         await src.press("Enter");
         const head = v.locator(".lib-probehead .note");

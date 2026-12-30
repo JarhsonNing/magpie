@@ -32,7 +32,7 @@ func SetOffFor(id string, until time.Time) error {
 
 // OffUntilAt is when a provider switched off for a while is on again, for
 // its row: nil while it is on, or off with no time.
-func (p Provider) OffUntilAt() *time.Time {
+func (p *Provider) OffUntilAt() *time.Time {
 	if !p.Off {
 		return nil
 	}
@@ -98,7 +98,7 @@ func wakeTimedOffProviders() bool {
 		// time came may not
 		ps := []Provider{*p}
 		wakeProvidersDue(ps, now)
-		if Save(ps[0]) == nil {
+		if saveKept(ps[0]) == nil { // its time came: no edit of the user's
 			woke = true
 		}
 	}

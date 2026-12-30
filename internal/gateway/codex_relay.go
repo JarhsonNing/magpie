@@ -5,9 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yetone/magpie/internal/masking"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // CodexRelay is what serves Codex's own ChatGPT sign-in at the gateway's
@@ -21,13 +19,21 @@ import (
 // as the gateway does a turn on one of Codex's own models, signed by the
 // caller's own Authorization; it adds no credential of its own. What only
 // the running magpie could do is refused with a reason Codex shows: a
-// magpie model, a turn on one of magpie's accounts, masking (Settings ›
-// Privacy) that would have masked it. Its answer at "/" never says it is
-// magpie (ServedBy), so the next magpie starting asks it to leave.
+// magpie model, a turn on one of magpie's accounts, anything masking would
+// have masked (relayRefuses). Its answer at "/" never says it is magpie
+// (ServedBy), so the next magpie starting asks it to leave.
 func CodexRelay() http.Handler {
 	// the caller's sign-in goes to the ChatGPT backend's origin only
 	client := &http.Client{Transport: upstreamTransport(), CheckRedirect: provider.KeepsCredentials}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Codex given the local key in its path, while a key is asked
+		// on this computer (localkey.go), has it taken off: the relay
+		// passes on Codex's own sign-in alone, whatever key it names
+		if seg, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); ok && LocalKeySegment(seg) && r.URL.RawPath == "" {
+			r = r.Clone(r.Context())
+			r.URL.Path = "/" + rest
+			r.RequestURI = r.URL.RequestURI()
+		}
 		// anything but Codex's own path is told magpie isn't running
 		// before who asks is judged: a browser extension or a page calling
 		// the gateway's address while magpie is quit was told the relay
@@ -55,7 +61,10 @@ func CodexRelay() http.Handler {
 			relayError(w, status, err.Error())
 			return
 		}
-		if r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact") {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			// not a turn alone: codexBackend masks everything Codex posts,
+			// its web search's queries, a picture's prompt and the threads
+			// it makes memories from among them
 			if msg := relayRefuses(r, body); msg != "" {
 				// 400, not 503: Codex retries a 5xx five times over for
 				// a refusal that a retry doesn't change (seen with codex
@@ -63,6 +72,8 @@ func CodexRelay() http.Handler {
 				relayError(w, http.StatusBadRequest, msg)
 				return
 			}
+		}
+		if r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact") {
 			// as codexBackend sends a turn of Codex's own to its sign-in
 			body = plainItemIDs(boundCallIDs(callItemIDs(body)))
 			body, _ = codexInput(body, false)
@@ -94,11 +105,7 @@ func CodexRelay() http.Handler {
 			return
 		}
 		defer res.Body.Close()
-		for k, vs := range res.Header {
-			if !hopHeader(k) {
-				w.Header()[k] = vs
-			}
-		}
+		passHead(w, res.Header, hopHeader)
 		w.WriteHeader(res.StatusCode)
 		flush := http.NewResponseController(w)
 		buf := make([]byte, 32<<10)
@@ -124,9 +131,10 @@ const relayGone = "magpie isn't running: only Codex threads open when it quit ar
 // Codex's path, or one at a name other than this computer's.
 const relayNoPages = "magpie isn't running: only Codex threads on this computer that were open when it quit are passed on, never a web page's or a browser extension's call. Open magpie for everything else."
 
-// relayRefuses says why a turn can't be passed on with magpie gone, ""
-// when it can: what only the running gateway serves, and a turn masking
-// would have masked, which never goes unmasked.
+// relayRefuses says why a request can't be passed on with magpie gone, ""
+// when it can: what only the running gateway serves, and one masking would
+// have masked, as Settings › Privacy & Security says or as Codex's own page
+// does (agentRedacted), which never goes unmasked.
 func relayRefuses(r *http.Request, body []byte) string {
 	model := modelOf(body)
 	if strings.Contains(model, "/") {
@@ -135,8 +143,8 @@ func relayRefuses(r *http.Request, body []byte) string {
 	if r.Header.Get(AccountHeader) != "" {
 		return AccountHeader + " names one of magpie's Codex accounts, and magpie isn't running. Open magpie to go on with this thread."
 	}
-	if masking.Wanted(settings.Shared()) {
-		return "magpie isn't running, and Settings › Privacy masks what is sent: this turn is not sent unmasked. Open magpie to go on with this thread."
+	if redactionWantedFor(agentRedacted(r).Context()) {
+		return "magpie isn't running, and it is set to mask what Codex sends: this is not sent unmasked. Open magpie to go on with this thread."
 	}
 	return ""
 }

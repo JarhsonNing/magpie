@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/backup"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -37,7 +38,11 @@ func withParked(c Config, b *backup.Bundle) error {
 	if !c.SignIns || !c.SignInsPark || b.SignIns == nil {
 		return nil
 	}
-	set, err := provider.Parkable(c.SignInsExcept)
+	out, err := c.signInsOut()
+	if err != nil {
+		return err
+	}
+	set, err := provider.Parkable(out)
 	if err != nil || len(set) == 0 {
 		return err
 	}
@@ -96,11 +101,18 @@ func park(c Config, st *state, local, remote *provider.SignIns, merged *backup.B
 		taken[me] = t
 		changed = true
 	}
-	// asked to take another computer's set
+	// asked to take another computer's set: allowed even when Sign-ins sync
+	// is off on this computer (a freshly reinstalled computer joining sync
+	// shouldn't have to turn Sign-ins on just to claim its parked set;
+	// migken, plugins#2476).
 	st.took = nil
-	if from := st.take; from != "" && from != me && c.SignIns {
+	if from := st.take; from != "" && from != me {
 		if p, ok := parked[from]; ok {
-			set := provider.WithoutExcept(p.Plugins, c.SignInsExcept)
+			out, err := c.signInsOut()
+			if err != nil {
+				return changed, err
+			}
+			set := provider.WithoutExcept(p.Plugins, out)
 			res, err := provider.TakeParked(set)
 			if err != nil {
 				return changed, err
@@ -189,15 +201,21 @@ func ownParked(local *provider.SignIns, me string) provider.ParkedSignIns {
 }
 
 // offers are the parked sets of s this computer can take: another
-// computer's, its subscriptions not left out here, newest first.
+// computer's, its subscriptions not left out here, newest first. Offered
+// even before Sign-ins sync is turned on here so a reinstalled computer
+// sees what is waiting on the server (migken, plugins#2476).
 func offers(c Config, s *provider.SignIns) []Parked {
-	if s == nil || !c.SignIns {
+	if s == nil {
 		return nil
+	}
+	except, err := c.signInsOut()
+	if err != nil {
+		return nil // which are left out isn't known: none is offered
 	}
 	me, _ := usage.Computer()
 	var out []Parked
 	for id, p := range s.Parked {
-		set := provider.WithoutExcept(p.Plugins, c.SignInsExcept)
+		set := provider.WithoutExcept(p.Plugins, except)
 		if id == me || len(set) == 0 {
 			continue
 		}
@@ -219,8 +237,6 @@ func TakeParked(ctx context.Context, from string) (provider.SignInsResult, error
 		return provider.SignInsResult{}, errors.New("no computer named")
 	case !ok:
 		return provider.SignInsResult{}, errors.New("sync is off")
-	case !c.SignIns:
-		return provider.SignInsResult{}, errors.New("sign-ins aren't synced on this computer: turn Sign-ins on in Sync first")
 	case c.FollowServer:
 		// a computer that follows writes nothing, so the computer the set
 		// came from would never be told it was taken
@@ -234,4 +250,29 @@ func TakeParked(ctx context.Context, from string) (provider.SignInsResult, error
 		return provider.SignInsResult{}, errors.New("those sign-ins aren't kept on the server any more")
 	}
 	return *took, nil
+}
+
+// ForgetPicks removes the settings kept of the subscriptions ids that no
+// account here is signed in to (Status().SignIn): their model picks and
+// what was set for them. The removal goes to the other computers with the
+// next sync, as any change to the providers does; no sign-in is touched. An
+// agent on one of their models is moved as when a provider is removed. A
+// computer that follows the server sends nothing and would only be given
+// them again, so there it is refused (CyberCaius on Discord).
+func ForgetPicks(ids []string) error {
+	c, ok := Load()
+	switch {
+	case !ok:
+		return errors.New("sync is off")
+	case c.FollowServer:
+		return errors.New("this computer follows the server and sends nothing to it, so these settings would only come back: remove them on the computer they come from, or stop following first")
+	}
+	_, err := agent.Reseat(func() error {
+		out, err := provider.ForgetPicks(ids)
+		if err == nil && len(out) == 0 {
+			err = errors.New("none of these has settings here without a sign-in any more")
+		}
+		return err
+	})
+	return err
 }

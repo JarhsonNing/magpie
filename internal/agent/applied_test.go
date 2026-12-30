@@ -157,11 +157,21 @@ func TestClaudeBridgePromptsArentBypass(t *testing.T) {
 	at := time.Now().Add(-5 * time.Minute).UnixMilli()
 	var lines string
 	for _, project := range []string{
+		"/private/var/folders/xz/6c5sgg_n3sgdlpc209dpp2n80000gn/T/claude-work-501",
+		"/tmp/claude-work-1000/",
+		`C:\\Users\\me\\AppData\\Local\\Temp\\claude-work`,
+		"C:/Users/me/AppData/Local/Temp/claude-work",
+		"/mnt/c/Users/me/AppData/Local/Temp/claude-work",
 		"/private/var/folders/xz/6c5sgg_n3sgdlpc209dpp2n80000gn/T/bittunnel-claude-work-501", // the reporter's Mac
 		"/tmp/bittunnel-claude-work-1000/",
 		`C:\\Users\\me\\AppData\\Local\\Temp\\bittunnel-claude-work`,
 		"C:/Users/me/AppData/Local/Temp/bittunnel-claude-work",
 		"/mnt/c/Users/me/AppData/Local/Temp/bittunnel-claude-work",
+		"/private/var/folders/xz/6c5sgg_n3sgdlpc209dpp2n80000gn/T/magpie-claude-work-501", // legacy, reporter's Mac
+		"/tmp/magpie-claude-work-1000/",
+		`C:\\Users\\me\\AppData\\Local\\Temp\\magpie-claude-work`,
+		"C:/Users/me/AppData/Local/Temp/magpie-claude-work",
+		"/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-work",
 	} {
 		lines += fmt.Sprintf(`{"display":"[Pasted text #1 +30 lines]","timestamp":%d,"project":"%s","sessionId":"s"}`+"\n", at, project)
 	}
@@ -214,6 +224,10 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 	os.WriteFile(filepath.Join(home, ".astrbot", "data", "cmd_config.json"), []byte(astrbotConfig), 0o644)
 	// QwenPaw, once it has written its agents' settings
 	qwenpawFixture(t, home)
+	// Open DeepTutor, once it has made its model catalog
+	deeptutorFixture(t, home)
+	// Pi Roam, once it has started a Pi
+	piRoamAdd(t, home, "default", "")
 	for _, a := range All() {
 		// agy's gateway is in the command that starts it, in no file (its
 		// Check is TestAgy's)

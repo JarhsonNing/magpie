@@ -74,10 +74,12 @@ type meta struct {
 	DigestNoWhy bool                         `json:"digestNoWhy,omitempty"`
 	Published   time.Time                    `json:"published,omitzero"`
 	Dismissed   []string                     `json:"dismissed,omitempty"`
-	Removed     map[string]time.Time         `json:"removed,omitempty"`
-	Declined    []string                     `json:"declined,omitempty"`
-	Used        map[string]use               `json:"used,omitempty"`
-	Written     map[string]string            `json:"written,omitempty"`
+	// DismissedScoped: file.DismissedScoped
+	DismissedScoped map[string][]string  `json:"dismissedScoped,omitempty"`
+	Removed         map[string]time.Time `json:"removed,omitempty"`
+	Declined        []string             `json:"declined,omitempty"`
+	Used            map[string]use       `json:"used,omitempty"`
+	Written         map[string]string    `json:"written,omitempty"`
 }
 
 // use is when a search last returned a memory, and how often, and the
@@ -248,6 +250,15 @@ type index struct {
 	Files   map[string]*entry `json:"files"`
 }
 
+// settled is how far from now a memory file's time is before the index
+// keeps the file. A file system's clock stands still for some milliseconds
+// at a time (4 on many Linux kernels), so a file written twice in one of
+// those, to the same size, has one size and time for both texts, and the
+// index would go on giving the first: a change was read as it was before,
+// and the next one, its file not being what was read, was taken for the
+// user's own edit and dropped. A test sets it.
+var settled = time.Second
+
 // loadIndex is index.json, empty when it isn't there or can't be read: it
 // is only a cache.
 func loadIndex() *index {
@@ -320,6 +331,12 @@ func cloneFileDeep(src *file) *file {
 		}
 	}
 	out.Dismissed = slices.Clone(src.Dismissed)
+	if src.DismissedScoped != nil {
+		out.DismissedScoped = make(map[string][]string, len(src.DismissedScoped))
+		for k, v := range src.DismissedScoped {
+			out.DismissedScoped[k] = slices.Clone(v)
+		}
+	}
 	out.Removed = maps.Clone(src.Removed)
 	out.Declined = slices.Clone(src.Declined)
 	out.seen = maps.Clone(src.seen)
@@ -500,6 +517,7 @@ func readShared() (*file, error) {
 		}
 		f.metaB = b
 		f.Projects, f.Digest, f.DigestFor, f.DigestNoWhy, f.Published, f.Dismissed, f.Removed, f.Declined = mt.Projects, mt.Digest, mt.DigestFor, mt.DigestNoWhy, mt.Published, mt.Dismissed, mt.Removed, mt.Declined
+		f.DismissedScoped = mt.DismissedScoped
 		if mt.Written != nil {
 			f.written = mt.Written
 		}
@@ -573,10 +591,15 @@ func readShared() (*file, error) {
 				cacheable = false
 				continue
 			}
-			x.Files[name] = &entry{Size: info.Size(), Mod: info.ModTime(), Hash: h, Memory: m}
+			if time.Since(info.ModTime()).Abs() >= settled {
+				x.Files[name] = &entry{Size: info.Size(), Mod: info.ModTime(), Hash: h, Memory: m}
+				dirty = true
+			} else if x.Files[name] != nil {
+				delete(x.Files, name)
+				dirty = true
+			}
 			c := *m
 			m = &c
-			dirty = true
 		}
 		f.seen[id] = h
 		if f.metaB != nil && f.written[id] != h {
@@ -642,7 +665,7 @@ func writeMetaOnly(f *file) error {
 		written = map[string]string{}
 	}
 	mt := meta{Version: 1, Projects: f.Projects, Digest: f.Digest, DigestFor: f.DigestFor, DigestNoWhy: f.DigestNoWhy, Published: f.Published, Dismissed: f.Dismissed,
-		Removed: f.Removed, Declined: f.Declined, Written: written}
+		Removed: f.Removed, Declined: f.Declined, Written: written, DismissedScoped: f.DismissedScoped}
 	kept := make(map[string]bool, len(f.Memories))
 	for _, m := range f.Memories {
 		if !validID(m.ID) || f.broken[m.ID] || kept[m.ID] {
@@ -717,7 +740,7 @@ func write(f *file) error {
 		written = map[string]string{}
 	}
 	mt := meta{Version: 1, Projects: f.Projects, Digest: f.Digest, DigestFor: f.DigestFor, DigestNoWhy: f.DigestNoWhy, Published: f.Published, Dismissed: f.Dismissed,
-		Removed: f.Removed, Declined: f.Declined, Written: written}
+		Removed: f.Removed, Declined: f.Declined, Written: written, DismissedScoped: f.DismissedScoped}
 	var ops []op
 	kept := map[string]bool{}
 	for _, m := range f.Memories {

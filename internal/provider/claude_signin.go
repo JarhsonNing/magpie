@@ -165,7 +165,7 @@ func (c claudeCLI) proxied(choice string, env []string) ([]string, error) {
 func startClaudeSignIn(s *signInFlow) error {
 	cli, ok := findClaudeCLI()
 	if !ok {
-		return errors.New("install Claude Code first, the `claude` command line (the Claude desktop app is not it): magpie signs in to Claude through it; " + claudecode.InstallHint)
+		return errors.New("install Claude Code first, the `claude` command line (the Claude desktop app is not it): magpie signs in to Claude through it; " + claudecode.Hint())
 	}
 	if err := os.MkdirAll(claudeDirsRoot(), 0o700); err != nil {
 		return err
@@ -435,7 +435,7 @@ func claudeSignedIn(cli claudeCLI, dir, proxy string) (savedLogin, error) {
 		return savedLogin{}, err
 	}
 	cmd.Env = cli.env(env)
-	b, _ := cmd.Output()
+	b, _ := proc.OutputOf(cmd)
 	var status struct {
 		Email            string `json:"email"`
 		OrgName          string `json:"orgName"`

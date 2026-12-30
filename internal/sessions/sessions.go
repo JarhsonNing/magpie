@@ -119,10 +119,13 @@ type CodexIdentity struct {
 // Session is one agent session.
 type Session struct {
 	ReadOnly bool `json:"read_only,omitempty"`
+	// Crew also saves reports with only assistant messages. Conversion
+	// needs a prompt, which the listing already counted.
+	crewHasPrompt bool
 	// Gateway: seen only through magpie's gateway, with no file of the
 	// agent's on this computer (external.go)
 	Gateway       bool          `json:"gateway,omitempty"`
-	Agent         string        `json:"agent"` // magpie agent id: claude, codex, opencode, pi, omp, zcode, dsh, cline, qoder, qoder-cn, grok, workbuddy, workbuddy-ai, codebuddy, droid, cursor, hermes, alma, openmausbot, catpaw, liveagent, kimi, minimax-code, agy, dim, devin
+	Agent         string        `json:"agent"` // magpie agent id: claude, codex, opencode, pi, omp, zcode, dsh, cline, qoder, qoder-cn, grok, workbuddy, workbuddy-ai, codebuddy, droid, cursor, hermes, alma, openmausbot, catpaw, liveagent, kirocrew, kimi, minimax-code, agy, dim, devin
 	ID            string        `json:"id"`
 	Cwd           string        `json:"cwd"`
 	Title         string        `json:"title"` // the name it was given, else the agent's own title, else the first prompt
@@ -267,6 +270,7 @@ type state struct {
 // through more() and a write through own(), as a nil one has no fields.
 type StateMore struct {
 	DBRevision            string            `json:"db_revision,omitempty"`
+	CrewHasPrompt         bool              `json:"crew_has_prompt,omitempty"`
 	CodexIdentityConflict bool              `json:"codex_identity_conflict,omitempty"`
 	CodexNickname         string            `json:"codex_nickname,omitempty"`
 	CodexSpawnNames       map[string]string `json:"codex_spawn_names,omitempty"`
@@ -322,8 +326,10 @@ type StateMore struct {
 	// Cline: the messages file its counts were read from
 	Cline *clineCarry `json:"cline,omitempty"`
 	// WorkBuddy: the time of the reply Msg counted, to take back its
-	// share in peak hours with it (useAt)
-	MsgAt time.Time `json:"msg_at,omitzero"`
+	// share in peak hours with it (useAt), and the last messageId already
+	// counted as a Reply across lines and incremental reads (#10987)
+	MsgAt    time.Time `json:"msg_at,omitzero"`
+	ReplyMsg string    `json:"reply_msg,omitempty"`
 	// Antigravity: the response ids and usage that other databases may copy.
 	AntigravityCalls []agAppUsage `json:"antigravity_calls,omitempty"`
 }
@@ -437,13 +443,13 @@ func moreOf(m StateMore) *StateMore {
 
 // zero: m holds nothing a state would keep (TestStateMoreZeroKnowsEveryField).
 func (m *StateMore) zero() bool {
-	return m == nil || m.DBRevision == "" && !m.CodexIdentityConflict && m.CodexNickname == "" &&
+	return m == nil || m.DBRevision == "" && !m.CrewHasPrompt && !m.CodexIdentityConflict && m.CodexNickname == "" &&
 		len(m.CodexSpawnNames) == 0 && len(m.CodexSpawnConflicts) == 0 && len(m.CodexAgentIDs) == 0 &&
 		len(m.CodexAgentConflicts) == 0 && m.Named == "" && m.Custom == "" && m.First == "" && !m.ForkHead &&
 		len(m.Convs) == 0 && len(m.ResponseIDs) == 0 && len(m.SeedConvs) == 0 && len(m.TurnConvs) == 0 &&
 		m.Root == "" && m.Leaf == "" && len(m.Compacts) == 0 && m.Since.IsZero() &&
 		m.Grok == nil && m.Droid == nil && m.Kimi == nil && m.Agy == nil && m.Dsh == nil && m.Cline == nil && m.MsgAt.IsZero() &&
-		len(m.AntigravityCalls) == 0
+		m.ReplyMsg == "" && len(m.AntigravityCalls) == 0
 }
 
 // day is one local date's share of a file: tokens by model, and the time
@@ -708,7 +714,20 @@ type file struct {
 	// cold: the WSL distro the file is in isn't running, and the file, as
 	// last listed, is not to be opened (that would start the distro)
 	cold bool
-	more *fileMore // nil for a file with none of it; shared by copies
+	// changedDelta is whole seconds (rounded up) NTFS ChangeTime is past mod,
+	// kept in the 4-byte padding before more so file stays 80 bytes.
+	changedDelta uint32
+	more         *fileMore // nil for a file with none of it; shared by copies
+}
+
+// changedTime is f's NTFS ChangeTime (rounded up to a second) when Windows
+// left mod behind it, else f.mod.Time().
+func (f file) changedTime() time.Time {
+	t := f.mod.Time()
+	if f.changedDelta == 0 || t.IsZero() {
+		return t
+	}
+	return t.Add(time.Duration(f.changedDelta) * time.Second)
 }
 
 // modTime is a file's modification time in unix nanoseconds, 0 for none:
@@ -897,7 +916,7 @@ func stat(f *file) bool {
 	if err != nil || !fi.Mode().IsRegular() {
 		return false
 	}
-	f.size, f.mod = fi.Size(), modOf(fi.ModTime())
+	f.size, f.mod, f.changedDelta = fi.Size(), modOf(fi.ModTime()), dirent.ChangedDelta(f.path, fi.ModTime())
 	return true
 }
 
@@ -936,16 +955,17 @@ func statFiles(files []file, follow bool) []file {
 				return
 			}
 			if s.Mode == 0 {
-				f.size, f.mod, ok[i] = s.Size, modOf(s.ModTime()), true
+				f.size, f.mod, f.changedDelta, ok[i] = s.Size, modOf(s.ModTime()), s.ChangedDelta(), true
 				return
 			}
 		}
 		fi, err := statOne(f.path, follow)
 		switch {
 		case err == nil && fi.Mode().IsRegular():
-			f.size, f.mod, ok[i] = fi.Size(), modOf(fi.ModTime()), true
-			if last, seen := statMemo.Load(f.path); !seen || last != (statGood{f.size, f.mod}) {
-				statMemo.Store(f.path, statGood{f.size, f.mod})
+			delta := dirent.ChangedDelta(f.path, fi.ModTime())
+			f.size, f.mod, f.changedDelta, ok[i] = fi.Size(), modOf(fi.ModTime()), delta, true
+			if last, seen := statMemo.Load(f.path); !seen || last != (statGood{f.size, f.mod, delta}) {
+				statMemo.Store(f.path, statGood{f.size, f.mod, delta})
 			}
 		case err != nil && !errors.Is(err, fs.ErrNotExist):
 			// A stat that failed for any reason but the file's absence says
@@ -953,7 +973,7 @@ func statFiles(files []file, follow bool) []file {
 			// it last was, or the session vanishes until the next good poll.
 			if last, seen := statMemo.Load(f.path); seen {
 				g := last.(statGood)
-				f.size, f.mod, ok[i] = g.size, g.mod, true
+				f.size, f.mod, f.changedDelta, ok[i] = g.size, g.mod, g.changedDelta, true
 			}
 		default:
 			statMemo.Delete(f.path)
@@ -974,8 +994,9 @@ func statFiles(files []file, follow bool) []file {
 // statGood is a file's size and time as statFiles last read them; statMemo
 // holds them by path for a stat that fails and says nothing of the file.
 type statGood struct {
-	size int64
-	mod  modTime
+	size         int64
+	mod          modTime
+	changedDelta uint32
 }
 
 var statMemo sync.Map
@@ -1174,9 +1195,9 @@ func allFilesWith(kept *filesKept, zcode func() []file) []file {
 	}
 	fullPasses.Add(1)
 	lists := callFileLists(codexFiles())
-	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
+	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy", "opencode")), zcode())
 	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
-		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), minimaxFiles(), agyFiles(),
+		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kiroCrewFiles(), kimiFiles(), minimaxFiles(), agyFiles(),
 		antigravityFiles(), // #2190
 		devinFiles())       // cryingLiu on X
 	// each lister asked Reads already; a file listed under another
@@ -1296,6 +1317,7 @@ func Dirs() []string {
 		{CatPawDir(), catpawDB()},
 		{DimDir(), dimDB()},
 		{LiveAgentDir(), liveagentSessions()},
+		{kiroCrewDir(), kiroCrewSessions()},
 		{MiniMaxDir(), minimaxSessions()},
 		{KimiCodeDir(), kimiSessions()},
 		{AntigravityAppDir(), antigravityConversations()},
@@ -1578,12 +1600,12 @@ func listedRollouts(root string) ([]file, bool) {
 				}
 				if len(seen) > 0 && filepath.Base(seen[0].path) == name {
 					f := seen[0]
-					f.size, f.mod = e.Size, modOf(e.ModTime())
+					f.size, f.mod, f.changedDelta = e.Size, modOf(e.ModTime()), e.ChangedDelta()
 					out.add(f)
 					continue
 				}
 				if m := rolloutName.FindStringSubmatch(name); m != nil {
-					out.add(file{agent: "codex", key: "codex:" + m[1], path: filepath.Join(shown, name), main: true, size: e.Size, mod: modOf(e.ModTime())})
+					out.add(file{agent: "codex", key: "codex:" + m[1], path: filepath.Join(shown, name), main: true, size: e.Size, mod: modOf(e.ModTime()), changedDelta: e.ChangedDelta()})
 				}
 			}
 		}
@@ -1641,7 +1663,7 @@ var (
 )
 
 // CachePath is where the parses are kept between runs.
-func CachePath() string { return filepath.Join(filepath.Dir(catalog.CachePath()), "sessions.json") }
+func CachePath() string { return appdir.Join(filepath.Dir(catalog.CachePath()), "sessions.json") }
 
 // cacheVersion changes when a parse would come out differently, so the
 // parses kept by an older magpie are read again.
@@ -1721,11 +1743,13 @@ func readsVersion(v int) bool { return v == cacheVersion || v == cacheBeforePeak
 // workbuddy 1, workbuddy-ai 1, codebuddy 1: a session's first prompt is
 // its <user_query> when WorkBuddy wrote it in one block with its context
 // (wbTyped).
+// workbuddy 2, workbuddy-ai 2, codebuddy 2: Prompts, Replies (deduped by
+// providerData.messageId), tool calls and Skills (#10987).
 // claude 1: a fork subagent's copy of its parent's reply (ForkHead).
 // dim 1: the id the gateway keys its requests by, from its first prompt
 // (Convs, DimConv).
 // antigravity 4: the calls named by a response id, for listing-wide de-duplication.
-var parseVersions = map[string]int{"codex": 3, "zcode": 1, "dsh": 3, "antigravity": 4, "agy": 2, "pi": 1, "raft": 1, "cindy": 1, "workbuddy": 1, "workbuddy-ai": 1, "codebuddy": 1, "claude": 1, "dim": 1}
+var parseVersions = map[string]int{"codex": 3, "zcode": 1, "dsh": 3, "antigravity": 4, "agy": 2, "pi": 1, "raft": 1, "cindy": 1, "workbuddy": 2, "workbuddy-ai": 2, "codebuddy": 2, "claude": 1, "dim": 1}
 
 type cacheFile struct {
 	Version int    `json:"version"`
@@ -1785,12 +1809,13 @@ func saveCacheWithin(gap time.Duration) {
 	snap := save{cacheFile{Version: cacheVersion, Zone: zone(), Parsers: parseVersions, Files: savable()}, CachePath()}
 	saving.Lock()
 	defer saving.Unlock()
+	was := saving.gap
 	if saving.next == nil || gap < saving.gap {
 		saving.gap = gap
 	}
 	saving.next = &snap
 	if saving.running {
-		if gap < saveGap {
+		if saving.gap < was {
 			select { // a save waiting out a longer gap looks again
 			case saveNow <- struct{}{}:
 			default:
@@ -1811,12 +1836,13 @@ func saveCacheWithin(gap time.Duration) {
 				select {
 				case <-time.After(wait):
 				case <-saveNow:
-					continue // hurried, or a shorter gap asked: look again
 				}
+				// hurried, or the gap asked is another by now: look again
+				continue
 			}
 			saving.Lock()
 			f := saving.next
-			saving.next = nil
+			saving.next, saving.read = nil, 0
 			if f == nil {
 				saving.running, saving.hurry = false, false
 				select { // a Saved's wake-up, unused, cuts no later gap
@@ -1844,6 +1870,27 @@ func saveCacheWithin(gap time.Duration) {
 // read again then. Saved does not wait it out.
 var saveGap = time.Minute
 
+// A poll catching up with live sessions reads the few KB they gained, and
+// its save waits pollSaveGap: at saveGap an open Usage page wrote the whole
+// index, 22.6 MB for a real history, once a minute for as long as an agent
+// worked. Once the polls since the last save have read pollSaveRead, theirs
+// waits saveGap again, so a magpie that never got to its end (a crash, the
+// power gone) has no more than that to read twice.
+var (
+	pollSaveGap        = 10 * time.Minute
+	pollSaveRead int64 = 32 << 20
+)
+
+// pollGap is the gap for the save of a poll that read n bytes.
+func pollGap(n int64) time.Duration {
+	saving.Lock()
+	defer saving.Unlock()
+	if saving.read += n; saving.read >= pollSaveRead {
+		return saveGap
+	}
+	return max(pollSaveGap, saveGap)
+}
+
 // A refresh that reads scanFiles files or more is a scan (a first start, a
 // lost or outdated index), not a poll catching up with a live session. Its
 // checkpoints wait scanSaveGap, not saveGap, and its last save waits for
@@ -1856,7 +1903,8 @@ var (
 	scanSaveGap = 15 * time.Second
 )
 
-// saveNow wakes a save waiting out saveGap once saving.hurry is set.
+// saveNow wakes a save waiting out its gap once saving.hurry is set, or a
+// shorter gap is asked.
 var saveNow = make(chan struct{}, 1)
 
 var saving struct {
@@ -1865,6 +1913,7 @@ var saving struct {
 	running bool
 	next    *save
 	gap     time.Duration // the shortest gap the saves folded into next asked
+	read    int64         // what polls have read that no save written has (pollGap)
 	wrote   time.Time     // when the last save was written
 	hurry   bool          // Saved is waiting: no save waits out saveGap
 	// failed says the last write didn't reach the disk: the parses in
@@ -1902,6 +1951,7 @@ func saved() {
 	ccRestIDWrites.Wait()
 	ccUUIDWait()
 	flushCallPack()
+	writeResting(time.Time{})
 }
 
 // saveHook, when a test sets it, runs before each save is written.
@@ -1940,6 +1990,44 @@ func writeCache(c *save) {
 	writeCodexWindows(c.Files)
 }
 
+// unread reports whether f is to be parsed: s, the parse kept of it, is nil
+// or was read before f last changed.
+func unread(f *file, s *state) bool {
+	if s == nil || s.Size != f.size || s.Mod != f.mod.UnixNano() || ccStale(*f, s) {
+		return true
+	}
+	switch f.agent {
+	case "hermes":
+		return f.m().hermes == nil || f.m().rev == "" || s.more().DBRevision != f.m().rev
+	case "kirocrew", "alma", "openmausbot", "catpaw", "dim", "cursor", "agy", "antigravity":
+		return s.more().DBRevision != f.m().rev
+	}
+	return false
+}
+
+// unnamed reports whether s, a parse of f that stands, is to be marked with
+// f's agent, or as one whose folder was read (refresh).
+func unnamed(f *file, s *state) bool {
+	return s.Agent != f.agent || f.agent == "claude" && !s.CdRead
+}
+
+// holdsCache reports whether every parse kept is of a file of all, whose
+// paths are each there once (distinctPaths): then as many of them have a
+// parse as there are parses. Nearly every refresh finds it so, and the set
+// of every path it makes otherwise is one of ~25k.
+func holdsCache(all []file) bool {
+	if len(all) < len(cache) {
+		return false
+	}
+	n := 0
+	for i := range all {
+		if _, ok := cache[all[i].path]; ok {
+			n++
+		}
+	}
+	return n == len(cache)
+}
+
 // refresh parses those of want that changed since their parse was kept, a
 // few files at a time, and keeps the parses of every file still on disk
 // (all of them), read by List or by Stats. With no all-set it leaves other
@@ -1952,7 +2040,7 @@ func refresh(want, all []file) {
 		if f.cold {
 			continue // in a stopped WSL distro: what was read of it stands
 		}
-		if s := parsed(f.path); s == nil || s.Size != f.size || s.Mod != f.mod.UnixNano() || ccStale(f, s) || (f.agent == "hermes" && (f.m().hermes == nil || f.m().rev == "" || s.more().DBRevision != f.m().rev)) || ((f.agent == "alma" || f.agent == "openmausbot" || f.agent == "catpaw" || f.agent == "dim" || f.agent == "cursor" || f.agent == "agy" || f.agent == "antigravity") && s.more().DBRevision != f.m().rev) {
+		if s := parsed(f.path); unread(&f, s) {
 			if parsing[f.path] != nil {
 				// a refresh is reading it, another or this one (a path
 				// listed twice): its last parse stands until that one is
@@ -1967,7 +2055,7 @@ func refresh(want, all []file) {
 			// publish closed a nil channel (#2932)
 			parsing[f.path] = make(chan struct{})
 			todo = append(todo, f)
-		} else if (s.Agent != f.agent || f.agent == "claude" && !s.CdRead) && parsing[f.path] == nil {
+		} else if unnamed(&f, s) && parsing[f.path] == nil {
 			// kept by a magpie that didn't name the agent: named now, so
 			// a raise of another agent's parseVersions keeps it. A Claude
 			// Code parse whose folder is the file's (not ccStale) is as a
@@ -1984,7 +2072,7 @@ func refresh(want, all []file) {
 		defer waitParsing(waits)
 	}
 	gone := false
-	if len(cache) > 0 && all != nil {
+	if len(cache) > 0 && all != nil && !holdsCache(all) {
 		on := pathSet()
 		defer putPathSet(on)
 		for _, f := range all {
@@ -2000,7 +2088,7 @@ func refresh(want, all []file) {
 	trimSummaryRevisions(time.Now())
 	if len(todo) == 0 {
 		if gone || named {
-			saveCache()
+			saveCacheWithin(pollGap(0))
 		}
 		return
 	}
@@ -2084,9 +2172,10 @@ func refresh(want, all []file) {
 	// end: a first read of a long history on a slow disk runs for minutes,
 	// and a magpie quit before the end (its CPU full, #1665) kept nothing
 	// of it, so the next start read it all again.
-	checkpointGap, endGap := saveGap, saveGap
-	if len(jobs) >= scanFiles {
-		checkpointGap, endGap = min(scanSaveGap, saveGap), 0
+	checkpointGap, endGap := min(scanSaveGap, saveGap), time.Duration(0)
+	if len(jobs) < scanFiles {
+		endGap = pollGap(total)
+		checkpointGap = endGap
 	}
 	tick := time.NewTicker(checkpointEvery)
 	defer tick.Stop()
@@ -2272,15 +2361,18 @@ func Reset() {
 	resetCalls()
 	forgetKeptReads()
 	forgetGoneSeen()
+	forgetKeptMarks()
 	droidCallers.reset()
 	grokKinds.reset()
+	kiroCrewDialogue.reset()
 	wslReset()
-	forgetHermesPrints()
+	forgetHermes()
 	dimForget()
 	forgetAgySummaries()
 	forgetThere()
 	forgetPIDesktopTitles()
 	gatewayIdentityTitles.Clear()
+	codexRows.drop()
 	mu.Lock()
 	defer mu.Unlock()
 	saved()
@@ -2327,6 +2419,7 @@ func listSessions(limit int) []Session {
 // listing is the listing at limit, kept or made now, and keptList.made
 // for it: none when the kept one is made, the number the caller had.
 func listing(limit, made int) ([]Session, int, bool) {
+	readHermesAhead()
 	storeMu.RLock()
 	defer storeMu.RUnlock()
 	if limit <= 0 {
@@ -2350,63 +2443,64 @@ func listing(limit, made int) ([]Session, int, bool) {
 		return slices.Clone(out), keptList.made, false
 	}
 	price, titles = keepListing(files, limit, price, titles)
+	orca := orcaTitleOf()
 	files = antigravityUsage(files)
 	groups := byKey(files, nil)
-	latest := make(map[string]time.Time, len(groups))
-	for _, f := range files {
-		if f.mod.After(modOf(latest[f.key])) {
-			latest[f.key] = f.mod.Time()
-		}
+	places := make([]listPlace, 0, len(groups))
+	for key, fs := range groups {
+		places = append(places, placeOf(key, fs))
 	}
-	keys := make([]string, 0, len(groups))
-	for k := range groups {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if !latest[keys[i]].Equal(latest[keys[j]]) {
-			return latest[keys[i]].After(latest[keys[j]])
-		}
-		return keys[i] < keys[j]
-	})
-	// the keys are not truncated yet: assemble below drops an empty
-	// session, and a nonempty one must take its place rather than the
-	// page going short - an empty file is not a session (#1320)
-	identities := codexIdentitySnapshot(files)
-	taskTitles := codexSubagentTaskTitles(files)
-
-	copies, branches := ccFamily(files)
-	copyIDs := copiesByKeeper(copies, groups)
+	slices.SortFunc(places, listPlace.compare)
+	// the keys are not truncated yet: row below drops an empty session, and
+	// a nonempty one must take its place rather than the page going short -
+	// an empty file is not a session (#1320)
+	from := listFromOf(files)
+	copyIDs := copiesByKeeper(from.copies, groups)
 
 	// made for the page at once, not grown an append at a time (#2278)
-	out := make([]Session, 0, min(limit, len(keys)))
-	for _, k := range keys {
-		if copies[k] != "" {
-			continue
-		}
-		if s, ok := assemble(groups[k], price, titles); ok {
-			s.Copies = copyIDs[k]
-			setBranch(&s, branches[k], groups)
-			setSessionCodexIdentity(&s, identities)
-			setSessionCodexTaskTitle(&s, taskTitles)
-			out = append(out, s)
+	out := make([]Session, 0, min(limit, len(places)))
+	listed := places[:0]
+	for _, p := range places {
+		if s, ok := from.row(p.key, groups, copyIDs, price, titles, orca); ok {
+			out, listed = append(out, s), append(listed, p)
 			if len(out) == limit {
 				break
 			}
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Last.After(out[j].Last) })
-	keepList(out)
+	var last listPlace
+	if len(listed) > 0 {
+		last = listed[len(listed)-1]
+	}
+	order := make([]int, len(out))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(i, j int) int { return out[j].Last.Compare(out[i].Last) })
+	kept, places := make([]Session, len(out)), make([]listPlace, len(out))
+	for i, j := range order {
+		kept[i], places[i] = out[j], listed[j]
+	}
+	copy(out, kept)
+	keepList(kept, places, last, from)
 	return out, keptList.made, false
 }
 
 // sortSessionFiles puts a session's own file first; for Codex the earliest
 // segment.
 func sortSessionFiles(fs []file) {
-	sort.SliceStable(fs, func(i, j int) bool {
-		if fs[i].main != fs[j].main {
-			return fs[i].main
+	// most sessions are one file, and each is sorted twice as it is listed
+	if len(fs) < 2 {
+		return
+	}
+	slices.SortStableFunc(fs, func(a, b file) int {
+		if a.main != b.main {
+			if a.main {
+				return -1
+			}
+			return 1
 		}
-		return filepath.Base(fs[i].path) < filepath.Base(fs[j].path)
+		return strings.Compare(filepath.Base(a.path), filepath.Base(b.path))
 	})
 }
 
@@ -2444,8 +2538,8 @@ func subIDs(fs []file, id string) []string {
 }
 
 // assemble puts a session together from its files' parses.
-func assemble(fs []file, price func(string) *catalog.Price, codexTitle func(string) string) (Session, bool) {
-	s, ok := assembleListed(fs, price, codexTitle)
+func assemble(fs []file, price func(string) *catalog.Price, codexTitle func(string) string, orca func(agent, id string) orcaName) (Session, bool) {
+	s, ok := assembleListed(fs, price, codexTitle, orca)
 	if !ok {
 		return s, false
 	}
@@ -2464,7 +2558,7 @@ func assemble(fs []file, price func(string) *catalog.Price, codexTitle func(stri
 // agent, id, title and usage. The stats ask it of every session on each
 // poll, and building every session's subagents there read each Claude Code
 // subagent's file again (3.5 GB of a live magpie's 6.3 GB of scans).
-func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle func(string) string) (Session, bool) {
+func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle func(string) string, orca func(agent, id string) orcaName) (Session, bool) {
 	sortSessionFiles(fs)
 	s := Session{Agent: fs[0].agent, Path: fs[0].path, Models: []Model{}, WSL: fs[0].m().wsl}
 	for _, f := range fs {
@@ -2531,6 +2625,9 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 			}
 			m.add(t)
 		}
+		if s.Agent == "kirocrew" {
+			s.crewHasPrompt = st.more().CrewHasPrompt
+		}
 		for _, d := range st.Days.all() {
 			if d != nil && d.Peaks != nil {
 				peaks = peaksOf(peaks, d)
@@ -2549,7 +2646,7 @@ func assembleListed(fs []file, price func(string) *catalog.Price, codexTitle fun
 		custom = cmp.Or(DesktopTitles([]string{s.ID})[s.ID], custom)
 	}
 	if s.WSL == "" && orcaAgentBit(s.Agent) != 0 {
-		custom = orcaTitle(s.Agent, s.ID).over(custom)
+		custom = orca(s.Agent, s.ID).over(custom)
 	}
 	s.Title = cmp.Or(custom, named, s.Title, first)
 	// in the models' order: summed in the map's, the cost came out a last
@@ -2609,6 +2706,8 @@ func parserFor(agent string) sessionParser {
 		return sessionParser{grow: parseDim}
 	case "liveagent":
 		return sessionParser{whole: parseLiveAgent}
+	case "kirocrew":
+		return sessionParser{whole: parseKiroCrew}
 	case "devin":
 		return sessionParser{whole: parseDevin}
 	case "opencode", "zcode":
@@ -3277,7 +3376,7 @@ func priceOf(s settings.Settings, model string) (catalog.Price, bool) {
 		// model, not by time, so the window of the hour it is read in
 		// would price all of them at it, and the same session read 3× at
 		// the peak and 1× off it
-		if pr, ok, _ := provider.BasePriceIn(s, pid, rest); ok {
+		if pr, ok, _ := provider.BasePriceIn(&s, pid, rest); ok {
 			return pr, true
 		}
 	}
@@ -3291,6 +3390,11 @@ func priceOf(s settings.Settings, model string) (catalog.Price, bool) {
 			return pr, true
 		}
 	}
+	// the model the user said it is priced like goes before a price only its
+	// name without a snapshot's date has, as in the ledger
+	if pr, ok := provider.SaidBeforeDated(&s, "", bare); ok {
+		return pr, true
+	}
 	// a Grok id at an effort (grok-4.7-high) at its model's price, and a
 	// version spelled with a dot (Copilot's claude-opus-4.6) at its maker's
 	// claude-opus-4-6
@@ -3303,33 +3407,23 @@ func priceOf(s settings.Settings, model string) (catalog.Price, bool) {
 			return provider.AgyScoped(m, pr), true
 		}
 	}
-	// a Claude id models.dev doesn't price under its name, at Anthropic's
-	// own price as Usage counts it (MakerPrice): what Anthropic told the
-	// user's Claude Code it costs, or a Mythos at its Fable's. PricedName
-	// above gives such an id back as it is once Claude Code has priced it,
-	// and models.dev has no entry for it: Claude Code's claude-mythos-5-2
-	// sessions were unpriced here while Usage priced their calls
-	// (shangyuan0818 on X). Only a Claude id: another maker's bare id is
-	// priced by the catalog above alone, as before.
-	for _, id := range []string{bare, dated.ReplaceAllString(bare, "")} {
-		if !strings.HasPrefix(id, "claude-") {
-			continue
-		}
+	// a model whose maker isn't in makers() above (Tencent's hy4, StepFun,
+	// Xiaomi MiMo, LongCat, ByteDance…) or a Claude id models.dev doesn't
+	// list under its name (claude-mythos-5-2, shangyuan0818 on X): ask
+	// provider.MakerPrice, the same unified maker catalog Usage and
+	// /api/model-price use (Kelen_Yc on X: Sessions marked hy4 unpriced
+	// while /api/model-price returned its maker price and hid the price
+	// link controls). Grok Build's fast variant (grok-4.7-build-fast) is
+	// at twice its model's price there too (TradingLife on Discord).
+	for _, id := range []string{bare, dated.ReplaceAllString(bare, ""), provider.PricedName(bare)} {
 		if pr, ok := provider.MakerPrice(id); ok {
+			pr.Peak = provider.MakerPeak(id, pr)
 			return provider.AgyScoped(m, pr), true
-		}
-	}
-	// Grok Build's fast variant (grok-4.7-build-fast), which only the Grok
-	// CLI names, at twice its model's price, as a Grok account's call on it
-	// is (TradingLife on Discord)
-	if base, ok := provider.GrokBuildFast(bare); ok {
-		if pr, ok := catalog.PricedBy(makers(base), base); ok {
-			return pr.Times(provider.GrokFastTimes), true
 		}
 	}
 	// the model the user said it is priced like from any provider (Usage's
 	// Set price…, Kelen_Yc on X), last, as the ledger reads it
-	if like := provider.PriceLikeIn(s, bare); like != "" {
+	if like := provider.PriceLikeIn(&s, bare); like != "" {
 		return provider.MakerPrice(like)
 	}
 	return catalog.Price{}, false
@@ -3395,7 +3489,7 @@ func resumeCommand(distro, agent, id, cwd, path string) string {
 	case "opencode":
 		run = "opencode --session " + id
 	case "pi":
-		run = "pi --session " + id
+		run = piStart(distro) + " --session " + id
 	case "stepcode":
 		run = "step --session " + id
 	case "cline":
@@ -3448,11 +3542,46 @@ func resumeCommand(distro, agent, id, cwd, path string) string {
 		return run
 	}
 	if runtime.GOOS == "windows" {
-		return "Set-Location -LiteralPath '" + strings.ReplaceAll(cwd, "'", "''") + "'; " + run
+		return "Set-Location -LiteralPath " + proc.PowerShellQuote(cwd) + "; " + run
 	}
-	return "cd " + shellQuote(cwd) + " && " + run
+	return "cd " + proc.ShellQuote(cwd) + " && " + run
 }
 
+// WSLPi, when set (package agent sets it), is the pi of a WSL distro that
+// a terminal there may not have on its PATH, by its path; "" otherwise.
+var WSLPi func(distro string) string
+
+// plainPath is a Linux path no shell needs quoted.
+var plainPath = lazyre.New(`^/[A-Za-z0-9._/@+-]+$`)
+
+// piStart is what a terminal starts Pi with, here or in distro: its command,
+// or its path when it is in the bin folder of Pi's own install script
+// alone, which adds that to a shell's PATH only when told to
+// (proc.PiOffPath; huoxin on X).
+func piStart(distro string) string {
+	if distro != "" {
+		if WSLPi != nil {
+			// inside wslResume's quotes, so not one that needs its own
+			if p := WSLPi(distro); plainPath.MatchString(p) {
+				return p
+			}
+		}
+		return "pi"
+	}
+	switch p := proc.PiOffPath(); {
+	case p == "":
+		return "pi"
+	case runtime.GOOS == "windows":
+		return "& " + proc.PowerShellQuote(p)
+	case plainPath.MatchString(p):
+		return p
+	default:
+		return proc.ShellQuote(p)
+	}
+}
+
+// shellQuote quotes s in a command a converted session shows its agent ran,
+// as sh reads it; a line for the user's own shell takes proc.ShellQuote.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // Find is a session by agent and id: a listed one, else one Get finds
@@ -3555,6 +3684,7 @@ func Titles(keys []string) map[string]string {
 			}
 		}
 	}
+	readHermesAhead()
 	mu.Lock()
 	defer mu.Unlock()
 	loadCache()
@@ -3606,9 +3736,9 @@ func Titles(keys []string) map[string]string {
 	titleFiles := append(append([]file(nil), fs...), parents...)
 	taskTitles := codexSubagentTaskTitles(titleFiles)
 	identities := codexIdentitySnapshot(fs)
-	price, titles := pricer(), codexTitleOf()
+	price, titles, orca := pricer(), codexTitleOf(), orcaTitleOf()
 	for k, g := range groups {
-		if s, ok := assembleListed(g, price, titles); ok {
+		if s, ok := assembleListed(g, price, titles, orca); ok {
 			setSessionCodexIdentity(&s, identities)
 			setSessionCodexTaskTitle(&s, taskTitles)
 			if s.Title == "" {
@@ -3657,6 +3787,7 @@ func Get(key string) (Session, bool) {
 // get is Get, and whether key has files at all: ok is false for a session
 // nothing was said in, which found still says is there.
 func get(key string) (s Session, ok, found bool) {
+	readHermesAhead()
 	mu.Lock()
 	defer mu.Unlock()
 	loadCache()
@@ -3695,7 +3826,7 @@ func get(key string) (s Session, ok, found bool) {
 	} else {
 		refresh(fs, files)
 	}
-	s, ok = assemble(fs, pricer(), codexTitleOf())
+	s, ok = assemble(fs, pricer(), codexTitleOf(), orcaTitle)
 	setSessionCodexIdentity(&s, identities)
 	setSessionCodexTaskTitle(&s, taskTitles)
 	if parserFor(fs[0].agent).claude {

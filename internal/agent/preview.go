@@ -167,7 +167,7 @@ func DisconnectPreview(a *Agent, exe string) ([]FileChange, error) {
 		return nil, errors.New("the agent's files are outside home")
 	}
 	sweepPreviews()
-	tmp, err := os.MkdirTemp("", "bittunnel-preview-")
+	tmp, err := appdir.MkdirTemp("", "bittunnel-preview-")
 	if err != nil {
 		return nil, err
 	}

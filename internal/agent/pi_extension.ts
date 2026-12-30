@@ -1,10 +1,11 @@
 // bittunnel: written by bittunnel, and written again as its models change.
 // bittunnel's decision models (System One) and image models (Settings ›
 // Images), for codemode's models.classify() and models.generateImages().
-// Pi's models.json holds chat models only, so they are registered here,
-// as providers bittunnel-systemone and bittunnel-images. Take Pi off bittunnel in
-// bittunnel to have this file gone; with this first line changed, bittunnel
-// leaves the file to you.
+// Pi's models.json takes such models only since Pi 1.11: an older Pi reads
+// one there as a chat model, and Pi's own image APIs ask in OpenRouter's
+// shape. So they are registered here, as providers bittunnel-systemone and
+// bittunnel-images. Take Pi off bittunnel in bittunnel to have this file gone;
+// with this first line changed, bittunnel leaves the file to you.
 const MAGPIE = __MAGPIE__;
 
 export default async function (pi) {
