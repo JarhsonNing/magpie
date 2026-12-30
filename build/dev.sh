@@ -80,7 +80,11 @@ relevant() {
 }
 
 # builds to a new file and moves it in, never over a running binary
-build() { go build -tags dev -o bittunnel-dev.new . && cp bittunnel-dev.new bittunnel-dev-backend.new && mv bittunnel-dev-backend.new bittunnel-dev-backend; }
+build() {
+	local ver="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null | tr -cd 'A-Za-z0-9._+-')}"
+	[ -n "$ver" ] || ver="dev"
+	go build -tags dev -ldflags="-X main.version=$ver" -o bittunnel-dev.new . && cp bittunnel-dev.new bittunnel-dev-backend.new && mv bittunnel-dev-backend.new bittunnel-dev-backend
+}
 
 build || exit 1
 mv bittunnel-dev.new bittunnel-dev

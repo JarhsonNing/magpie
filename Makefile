@@ -219,5 +219,5 @@ dev:
 	else $(MAKE) --no-print-directory dev-once; fi
 
 dev-once:
-	@go build -tags dev -o bittunnel-dev . && echo "  bittunnel-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
+	@go build -tags dev -ldflags="-X main.version=$(VERSION)" -o bittunnel-dev . && echo "  bittunnel-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
 	@BITTUNNEL_ADDR=$(DEV_ADDR) BITTUNNEL_DEV_UI=$(DEV_UI) ./bittunnel-dev app

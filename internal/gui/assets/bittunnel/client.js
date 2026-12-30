@@ -6,7 +6,26 @@ const embeddedFrames = new Map();
 const message = find('#message');
 const panel = new URLSearchParams(location.search).get('mode') === 'panel';
 const desktop = !window.bootPrefs?.web;
+const rawVersion = String(window.bootPrefs?.version || '').trim();
 const runtime = desktop ? import('/wails/runtime.js').catch(() => null) : Promise.resolve(null);
+
+function shortVersion(v = rawVersion) {
+  if (!v) return '';
+  if (v === 'dev') return 'dev';
+  const match = v.match(/^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/);
+  if (match) return 'v' + match[1].replace(/-\d+-g[0-9a-f]+(-dirty)?$/i, '');
+  return v;
+}
+
+function applyVersion(node) {
+  if (!node) return;
+  const label = shortVersion();
+  node.textContent = label;
+  node.title = rawVersion || label;
+  node.hidden = !label;
+}
+
+applyVersion(find('#app-version'));
 let session;
 let page = 'Account';
 let period = '7d';
@@ -119,6 +138,7 @@ function login() {
   const sendCodeBtn = form.querySelector('.send-code');
 
   for (const node of entry.querySelectorAll('[data-text]')) node.textContent = t(node.dataset.text);
+  applyVersion(entry.querySelector('.brand-version'));
 
   const { username, email, verificationCode, password, confirmPassword, affCode, remember } = form.elements;
   username.placeholder = t('Enter username');
@@ -960,7 +980,10 @@ function renderPanelGuest(state) {
   const body = element('div', 'panel-guest-body',
     element('p', 'panel-guest-title', t('Sign in to your BitTunnel account')),
     element('p', 'panel-guest-desc', t('Sign in to view your balance, plans, and usage.')));
+  const versionNode = element('span', 'panel-version');
+  applyVersion(versionNode);
   const foot = element('div', 'panel-foot',
+    versionNode,
     element('div', 'panel-foot-actions',
       button('Quit', () => windowAction('quit'), 'panel-ghost'),
       button('Open BitTunnel', () => windowAction('main'), 'primary')));
@@ -1070,7 +1093,10 @@ function renderPanel(state, data, syncing = false, errorText = '') {
     }
   }
 
+  const versionNode = element('span', 'panel-version');
+  applyVersion(versionNode);
   const foot = element('div', 'panel-foot',
+    versionNode,
     element('div', 'panel-foot-actions',
       button('Quit', () => windowAction('quit'), 'panel-ghost'),
       button('Close', () => windowAction('hide'), 'panel-ghost')));
