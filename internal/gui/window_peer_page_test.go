@@ -53,6 +53,12 @@ func TestAppAddressAnswersItsOwnPageOnly(t *testing.T) {
 	if p := ask("skydive", "GET", "/plugins/skydive/window.html?at=1", ""); p.Code != 200 || !strings.Contains(p.Body.String(), key) || p.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("Skydive's window has no key, or keeps it: %d %s %v", p.Code, p.Body, p.Header())
 	}
+	for _, embedded := range []string{"/agents.html", "/usage.html", "/groups.html"} {
+		p := ask("main", "GET", embedded, "")
+		if p.Code != 200 || !strings.Contains(p.Body.String(), key) || p.Header().Get("Cache-Control") != "no-store" || p.Header().Get("Content-Security-Policy") != "frame-ancestors 'self'" {
+			t.Errorf("%s embedded app frame: %d %v", embedded, p.Code, p.Header())
+		}
+	}
 	if p := ask("main", "GET", "/plugins/skydive/page.html", ""); strings.Contains(p.Body.String(), key) {
 		t.Error("the key is in more than the app's own pages")
 	}

@@ -71,16 +71,26 @@ func appPageOnly(key string, next http.Handler) http.Handler {
 	})
 }
 
-// windowPage serves the app's page, and Skydive's window's, with key in it, put on every write the
+func isEmbeddedAppPage(path string) bool {
+	switch path {
+	case "/agents.html", "/usage.html", "/groups.html":
+		return true
+	}
+	return false
+}
+
+// windowPage serves the app's page, Skydive's window's, and BitTunnel's
+// same-origin embedded app frames with key in them, put on every write the
 // page makes, Wails' runtime's too: both ask through window.fetch. A page of
 // another origin can load this one but not read it. Held in a frame, where
 // clicks can be led to it, it has no key, so it writes nothing: WebKit
 // doesn't hold a custom scheme's page to frame-ancestors. It is never kept:
 // the key is another at the app's next start.
 func windowPage(key string, next http.Handler) http.Handler {
-	script := []byte(`<head><script>(() => {
+	wrap := func(guard string) []byte {
+		return []byte(`<head><script>(() => {
   document.currentScript.remove();
-  if (window !== top) return;
+  ` + guard + `
   const ask = window.fetch;
   window.fetch = (what, how) => {
     const to = new URL(what instanceof Request ? what.url : what, document.baseURI);
@@ -91,8 +101,12 @@ func windowPage(key string, next http.Handler) http.Handler {
     return ask(what, { ...how, headers });
   };
 })()</script>`)
+	}
+	topScript := wrap(`if (window !== top) return;`)
+	frameScript := wrap(`try { if (window === top || parent !== top || parent.location.protocol !== location.protocol || parent.location.host !== location.host || parent.location.pathname !== "/") return; } catch { return; }`)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/" && r.URL.Path != skydiveAsset {
+		embedded := isEmbeddedAppPage(r.URL.Path)
+		if r.Method != http.MethodGet || (!embedded && r.URL.Path != "/" && r.URL.Path != skydiveAsset) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -104,10 +118,16 @@ func windowPage(key string, next http.Handler) http.Handler {
 		next.ServeHTTP(page, r)
 		body := page.body.Bytes()
 		if page.status == http.StatusOK {
+			script := topScript
+			csp := "frame-ancestors 'none'"
+			if embedded {
+				script = frameScript
+				csp = "frame-ancestors 'self'"
+			}
 			body = bytes.Replace(body, []byte("<head>"), script, 1)
 			w.Header().Del("ETag")
 			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+			w.Header().Set("Content-Security-Policy", csp)
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(page.status)
